@@ -1,0 +1,225 @@
+// Små syntljud med Web Audio, så att spelet inte behöver några ljudfiler.
+let ctx = null;
+let muted = false;
+let musicOn = true;
+try { muted = localStorage.getItem('valvet.muted') === '1'; musicOn = localStorage.getItem('valvet.music') !== '0'; } catch {}
+let master = null, sfxBus = null, musicBus = null, reverb = null;
+
+// Syntetisk efterklang: brus som klingar av, så att det låter som ett stort stenvalv
+function makeReverb(sec = 3.2) {
+  const len = Math.floor(ctx.sampleRate * sec);
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+  }
+  const cv = ctx.createConvolver();
+  cv.buffer = buf;
+  return cv;
+}
+
+function setupGraph() {
+  master = ctx.createGain();
+  master.gain.value = muted ? 0 : 1;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 3;
+  master.connect(comp).connect(ctx.destination);
+  reverb = makeReverb();
+  const wet = ctx.createGain(); wet.gain.value = 0.55;
+  reverb.connect(wet).connect(master);
+  sfxBus = ctx.createGain(); sfxBus.gain.value = 1;
+  sfxBus.connect(master);
+  const sfxSend = ctx.createGain(); sfxSend.gain.value = 0.18;
+  sfxBus.connect(sfxSend).connect(reverb);
+  musicBus = ctx.createGain(); musicBus.gain.value = 0;
+  musicBus.connect(master);
+  const musSend = ctx.createGain(); musSend.gain.value = 0.9;
+  musicBus.connect(musSend).connect(reverb);
+}
+
+export function unlockAudio() {
+  if (!ctx) {
+    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); setupGraph(); } catch { ctx = null; return; }
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+  startMusic();
+}
+export const isMuted = () => muted;
+export function setMuted(m) {
+  muted = m;
+  try { localStorage.setItem('valvet.muted', m ? '1' : '0'); } catch {}
+  if (master) master.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, 0.05);
+}
+export const isMusicOn = () => musicOn;
+export function setMusicOn(on) {
+  musicOn = on;
+  try { localStorage.setItem('valvet.music', on ? '1' : '0'); } catch {}
+  applyMusicLevel();
+}
+
+function tone(f0, f1, dur, type = 'sine', vol = 0.15, delay = 0) {
+  if (!ctx || muted) return;
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(sfxBus);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+
+function noise(dur, vol = 0.12, freq = 800) {
+  if (!ctx || muted) return;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const f = ctx.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = freq;
+  const g = ctx.createGain();
+  g.gain.value = vol;
+  src.connect(f).connect(g).connect(sfxBus);
+  src.start();
+}
+
+const SFX = {
+  plateOn: () => tone(320, 480, 0.12, 'triangle', 0.12),
+  plateOff: () => tone(400, 260, 0.1, 'triangle', 0.08),
+  doorOpen: () => { noise(0.35, 0.1, 500); tone(110, 160, 0.35, 'sawtooth', 0.05); },
+  doorClose: () => { noise(0.25, 0.12, 300); tone(160, 90, 0.25, 'sawtooth', 0.05); },
+  lever: () => tone(600, 300, 0.08, 'square', 0.07),
+  mirror: () => tone(900, 1300, 0.1, 'triangle', 0.08),
+  push: () => noise(0.18, 0.15, 260),
+  fill: () => { noise(0.5, 0.2, 200); tone(90, 50, 0.5, 'sine', 0.2); },
+  lantern: () => tone(700, 1100, 0.18, 'sine', 0.1),
+  freeze: () => { tone(1800, 600, 0.4, 'triangle', 0.08); tone(2400, 1200, 0.3, 'sine', 0.05, 0.05); },
+  link: () => { tone(500, 1000, 0.12, 'square', 0.06); tone(1000, 1500, 0.12, 'square', 0.05, 0.1); },
+  bridge: () => { for (let i = 0; i < 4; i++) tone(400 + i * 150, 500 + i * 150, 0.1, 'triangle', 0.08, i * 0.05); },
+  bridgeEnd: () => tone(500, 200, 0.25, 'triangle', 0.06),
+  magnet: () => tone(150, 300, 0.4, 'sawtooth', 0.06),
+  charged: () => { tone(500, 500, 0.15, 'sine', 0.1); tone(750, 750, 0.25, 'sine', 0.1, 0.12); },
+  die: () => { tone(400, 60, 0.5, 'sawtooth', 0.12); noise(0.3, 0.1, 900); },
+  respawn: () => tone(300, 700, 0.3, 'sine', 0.08),
+  shard: () => { [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.18, 'sine', 0.09, i * 0.07)); },
+  checkpoint: () => tone(440, 880, 0.3, 'triangle', 0.1),
+  complete: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.35, 'triangle', 0.1, i * 0.12)); },
+  fail: () => tone(200, 150, 0.12, 'square', 0.05),
+  ping: () => { tone(1200, 1200, 0.08, 'sine', 0.1); tone(1600, 1600, 0.1, 'sine', 0.08, 0.09); },
+  ui: () => tone(660, 880, 0.06, 'triangle', 0.06),
+};
+
+export function sfx(name) {
+  try { SFX[name]?.(); } catch {}
+}
+
+// ---------- Generativ stämningsmusik ----------
+// Långsamma ackordmattor, en djup bas och glesa klockplock i pentatonisk skala.
+// Allt skapas i stunden, så musiken låter lite olika varje gång.
+const MOODS = {
+  menu: { vol: 0.5, cut: 1400, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 66]], pluck: 0.55, tempo: 9 },
+  play: { vol: 0.32, cut: 1100, chords: [[50, 57, 60, 65], [46, 53, 57, 62], [48, 55, 58, 64], [45, 52, 57, 60]], pluck: 0.4, tempo: 10 },
+  dark: { vol: 0.34, cut: 700, chords: [[45, 52, 55, 60], [44, 51, 55, 58], [41, 48, 53, 56], [43, 50, 53, 58]], pluck: 0.25, tempo: 12 },
+  win: { vol: 0.45, cut: 1800, chords: [[48, 55, 60, 64], [53, 57, 60, 65], [55, 59, 62, 67], [48, 55, 64, 72]], pluck: 0.8, tempo: 6 },
+};
+let mood = 'menu', moodSeed = 0, timer = null, nextChord = 0, chordIx = 0, nextPluck = 0;
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+function applyMusicLevel() {
+  if (!musicBus) return;
+  const v = musicOn ? MOODS[mood].vol : 0;
+  musicBus.gain.setTargetAtTime(v, ctx.currentTime, 1.2);
+}
+
+export function setMusicMood(m, seed = 0) {
+  if (!MOODS[m]) return;
+  const changed = m !== mood || seed !== moodSeed;
+  mood = m; moodSeed = seed;
+  if (changed && ctx) { chordIx = Math.abs(seed) % 4; nextChord = ctx.currentTime + 0.5; }
+  applyMusicLevel();
+}
+
+function pad(midi, t, dur, cut) {
+  const f = mtof(midi);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.05, t + dur * 0.35);
+  g.gain.linearRampToValueAtTime(0.0001, t + dur * 1.15);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass'; lp.Q.value = 0.7;
+  lp.frequency.setValueAtTime(cut * 0.6, t);
+  lp.frequency.linearRampToValueAtTime(cut, t + dur * 0.5);
+  lp.frequency.linearRampToValueAtTime(cut * 0.5, t + dur * 1.1);
+  lp.connect(g).connect(musicBus);
+  for (const [type, det] of [['sawtooth', -7], ['sawtooth', 7], ['triangle', 0]]) {
+    const o = ctx.createOscillator();
+    o.type = type; o.frequency.value = f; o.detune.value = det + (Math.random() - 0.5) * 4;
+    const og = ctx.createGain(); og.gain.value = type === 'triangle' ? 0.9 : 0.35;
+    o.connect(og).connect(lp);
+    o.start(t); o.stop(t + dur * 1.2);
+  }
+}
+
+function bass(midi, t, dur) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'sine'; o.frequency.value = mtof(midi - 12);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.11, t + 1.5);
+  g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(musicBus);
+  o.start(t); o.stop(t + dur + 0.1);
+}
+
+function bell(midi, t, vol = 0.05) {
+  const f = mtof(midi);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
+  g.connect(musicBus);
+  for (const [mul, v] of [[1, 1], [2.01, 0.3], [3.98, 0.12]]) {
+    const o = ctx.createOscillator(), og = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = f * mul; og.gain.value = v;
+    o.connect(og).connect(g);
+    o.start(t); o.stop(t + 3);
+  }
+}
+
+function tick() {
+  if (!ctx || ctx.state !== 'running') return;
+  const now = ctx.currentTime, M = MOODS[mood];
+  if (nextChord < now) nextChord = now + 0.1;
+  while (nextChord < now + 1.5) {
+    const ch = M.chords[chordIx % M.chords.length];
+    const dur = M.tempo;
+    ch.forEach((n) => pad(n, nextChord, dur, M.cut));
+    bass(ch[0], nextChord, dur);
+    chordIx++;
+    nextChord += dur;
+    if (nextPluck < nextChord - dur) nextPluck = nextChord - dur + 1;
+  }
+  while (nextPluck < now + 1.5) {
+    if (Math.random() < M.pluck) {
+      const ch = M.chords[(chordIx + M.chords.length - 1) % M.chords.length];
+      const scale = [0, 2, 3, 7, 10, 12, 14, 15];
+      const n = ch[0] + 12 + scale[Math.floor(Math.random() * scale.length)];
+      bell(n, nextPluck, 0.035 + Math.random() * 0.03);
+      if (Math.random() < 0.25) bell(n + 7, nextPluck + 0.22, 0.025);
+    }
+    nextPluck += [0.9, 1.35, 1.8, 2.7][Math.floor(Math.random() * 4)];
+  }
+}
+
+function startMusic() {
+  if (!ctx || timer) return;
+  nextChord = ctx.currentTime + 0.3;
+  nextPluck = ctx.currentTime + 2;
+  timer = setInterval(tick, 300);
+  tick();
+  applyMusicLevel();
+}

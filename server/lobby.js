@@ -1,0 +1,378 @@
+// Rum, rumskoder, snabbmatchning och själva spelloopen på servern.
+import { Sim, TICK, SPEED, DIRS } from '../shared/sim.js';
+import { randomCode } from './store.js';
+
+const RECONNECT_MS = 120000;
+const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
+const num = (v, lo, hi) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : 0);
+const EMOTES = ['ok', 'wait', 'help', 'here', 'go', 'love'];
+
+class Room {
+  constructor(lobby, code) {
+    this.lobby = lobby;
+    this.code = code;
+    this.slots = [null, null];
+    this.phase = 'lobby';
+    this.ref = { type: 'campaign', index: 0 };
+    this.sim = null;
+    this.ready = [false, false];
+    this.votes = [false, false];
+    this.loop = null;
+    this.sentRev = -1;
+    this.quick = false;
+    this.created = Date.now();
+  }
+  get io() { return this.lobby.io; }
+  emit(ev, data) { this.io.to(this.code).emit(ev, data); }
+  count() { return this.slots.filter(Boolean).length; }
+  bothHere() { return this.slots.every((s) => s && s.connected); }
+  host() { return this.slots.findIndex((s) => s && s.connected); }
+
+  add(socket) {
+    const idx = this.slots.findIndex((s) => !s);
+    if (idx < 0) return -1;
+    this.slots[idx] = { cid: socket.data.cid, name: socket.data.name, progress: socket.data.progress, socket, connected: true, left: 0, lastIn: 0 };
+    this.attach(socket, idx);
+    return idx;
+  }
+
+  attach(socket, idx) {
+    const s = this.slots[idx];
+    s.socket = socket; s.connected = true; s.left = 0; s.name = socket.data.name;
+    socket.data.room = this;
+    socket.data.slot = idx;
+    socket.join(this.code);
+    this.sendRoom();
+    if (this.sim && this.phase !== 'lobby') this.sendLevel(socket);
+  }
+
+  detach(socket) {
+    const idx = this.slots.findIndex((s) => s && s.socket === socket);
+    if (idx < 0) return;
+    this.slots[idx].connected = false;
+    this.slots[idx].left = Date.now();
+    this.slots[idx].socket = null;
+    this.sendRoom();
+  }
+
+  remove(idx) {
+    const s = this.slots[idx];
+    if (!s) return;
+    if (s.socket) { s.socket.leave(this.code); s.socket.data.room = null; }
+    this.slots[idx] = null;
+    if (this.phase !== 'lobby') this.toLobby();
+    this.sendRoom();
+  }
+
+  info(you) {
+    return {
+      code: this.code, you, host: this.host() === you, phase: this.phase, quick: this.quick,
+      ref: this.ref, refName: this.levelName(this.ref),
+      players: this.slots.map((s) => s && { name: s.name, connected: s.connected, ready: false }),
+      ready: this.ready, votes: this.votes,
+    };
+  }
+  sendRoom() { this.slots.forEach((s, i) => s?.socket?.emit('room', this.info(i))); }
+
+  levelName(ref) {
+    const raw = this.lobby.resolve(ref);
+    return raw ? raw.name : '';
+  }
+
+  sendLevel(target) {
+    const lines = this.phase === 'intro' ? this.sim.level.intro : this.phase === 'outro' ? this.sim.level.outro : [];
+    (target || this.io.to(this.code)).emit('level', {
+      level: this.sim.level, ref: this.ref, phase: this.phase, lines, ready: this.ready,
+      hasNext: this.hasNext(), stats: this.stats || null,
+      snap: this.sim.snapshot(true),
+    });
+  }
+
+  hasNext() { return this.ref.type === 'campaign' && !!this.lobby.campaignLevel(this.ref.index + 1); }
+
+  start(ref) {
+    const raw = this.lobby.resolve(ref);
+    if (!raw) return false;
+    this.stopLoop();
+    this.ref = ref.type === 'custom' ? { type: 'custom', code: ref.code } : { type: 'campaign', index: ref.index };
+    this.sim = new Sim(raw);
+    this.phase = 'intro';
+    this.ready = [false, false];
+    this.votes = [false, false];
+    this.stats = null;
+    this.sentRev = -1;
+    if (!this.sim.level.intro.length) { this.phase = 'play'; this.startLoop(); }
+    this.sendLevel();
+    this.sendRoom();
+    return true;
+  }
+
+  toLobby() {
+    this.stopLoop();
+    this.phase = 'lobby';
+    this.sim = null;
+    this.ready = [false, false];
+    this.emit('lobby', {});
+  }
+
+  setReady(idx) {
+    if (this.phase !== 'intro' && this.phase !== 'outro') return;
+    this.ready[idx] = true;
+    this.emit('ready', this.ready);
+    if (!this.ready.every(Boolean)) return;
+    if (this.phase === 'intro') {
+      this.phase = 'play';
+      this.ready = [false, false];
+      this.emit('play', {});
+      this.sendRoom();
+      this.startLoop();
+    } else if (this.hasNext()) {
+      this.start({ type: 'campaign', index: this.ref.index + 1 });
+    } else {
+      const done = this.ref.type === 'campaign';
+      this.toLobby();
+      this.emit('end', { campaign: done });
+      this.sendRoom();
+    }
+  }
+
+  startLoop() {
+    this.stopLoop();
+    this.loop = setInterval(() => {
+      try { this.tick(); } catch (e) { console.error('tick', e); }
+    }, TICK * 1000);
+  }
+  stopLoop() { if (this.loop) clearInterval(this.loop); this.loop = null; }
+
+  tick() {
+    if (this.phase !== 'play' || !this.sim) return;
+    if (!this.bothHere()) return; // pausat tills medspelaren är tillbaka
+    const sim = this.sim;
+    sim.update(TICK);
+    const withTiles = sim.rev !== this.sentRev;
+    this.sentRev = sim.rev;
+    this.emit('snap', sim.snapshot(withTiles, sim.takeEvents()));
+    if (sim.complete) {
+      this.stopLoop();
+      this.phase = 'outro';
+      this.ready = [false, false];
+      this.stats = { time: Math.round(sim.time), deaths: sim.deaths, shards: sim.shards, total: sim.totalShards };
+      this.emit('outro', { lines: sim.level.outro, stats: this.stats, ref: this.ref, hasNext: this.hasNext() });
+      this.sendRoom();
+    }
+  }
+
+  input(idx, d) {
+    if (this.phase !== 'play' || !this.sim || !d) return;
+    const p = this.sim.players[idx];
+    const slot = this.slots[idx];
+    p.mx = num(d.mx, -1, 1);
+    p.my = num(d.my, -1, 1);
+    if (Array.isArray(d.d) && Object.values(DIRS).some((v) => v[0] === d.d[0] && v[1] === d.d[1])) p.dir = [d.d[0], d.d[1]];
+    if (d.w !== p.warp || d.ep !== this.sim.epoch) return; // gammal position från före en återuppståndelse
+    const now = Date.now();
+    const elapsed = Math.min(0.5, (now - (slot.lastIn || now - 50)) / 1000);
+    slot.lastIn = now;
+    if (this.sim.acceptPosition(p, +d.x, +d.y, SPEED * elapsed * 1.5 + 0.15)) p.warp++;
+  }
+
+  act(idx, a) { if (this.phase === 'play' && this.sim) this.sim.action(idx, clean(a, 12)); }
+
+  restartVote(idx) {
+    if (this.phase !== 'play' || !this.sim) return;
+    this.votes[idx] = !this.votes[idx];
+    if (this.votes.every(Boolean)) {
+      this.votes = [false, false];
+      this.sim.reset();
+      this.sentRev = -1;
+      this.emit('toast', { text: 'The level restarts.' });
+    }
+    this.emit('votes', this.votes);
+  }
+}
+
+export class Lobby {
+  constructor(io, { campaign, levels, store }) {
+    this.io = io;
+    this.campaign = campaign;
+    this.levels = levels;
+    this.store = store;
+    this.rooms = new Map();
+    this.queue = [];
+    io.on('connection', (s) => this.onConnect(s));
+    setInterval(() => this.cleanup(), 10000);
+  }
+
+  campaignLevel(i) { const id = this.campaign[i]; return id ? this.levels[id] : null; }
+  resolve(ref) {
+    if (!ref) return null;
+    if (ref.type === 'custom') return this.store.get(ref.code);
+    return this.campaignLevel(ref.index | 0);
+  }
+  campaignInfo() { return this.campaign.map((id, i) => ({ index: i, id, name: this.levels[id].name })); }
+
+  newRoom() {
+    let code;
+    do code = randomCode(4); while (this.rooms.has(code));
+    const room = new Room(this, code);
+    this.rooms.set(code, room);
+    return room;
+  }
+
+  leaveAll(socket) {
+    this.queue = this.queue.filter((s) => s !== socket);
+    const room = socket.data.room;
+    if (room) {
+      const idx = room.slots.findIndex((s) => s && s.socket === socket);
+      if (idx >= 0) room.remove(idx);
+      if (!room.count()) this.closeRoom(room);
+    }
+    socket.data.room = null;
+  }
+
+  closeRoom(room) { room.stopLoop(); this.rooms.delete(room.code); }
+
+  cleanup() {
+    const now = Date.now();
+    for (const room of this.rooms.values()) {
+      room.slots.forEach((s, i) => { if (s && !s.connected && now - s.left > RECONNECT_MS) room.remove(i); });
+      if (!room.count()) this.closeRoom(room);
+    }
+  }
+
+  onConnect(socket) {
+    socket.data = { cid: null, name: 'Player', progress: 0, room: null, saveT: 0 };
+    const on = (ev, fn) => socket.on(ev, (d, cb) => {
+      const reply = typeof cb === 'function' ? cb : () => {};
+      try { fn(d || {}, reply); } catch (e) { console.error(ev, e); reply({ ok: false, error: 'Server error' }); }
+    });
+    const room = () => socket.data.room;
+    const slot = () => socket.data.slot;
+
+    on('hello', (d, reply) => {
+      socket.data.cid = clean(d.cid, 40) || randomCode(12);
+      socket.data.name = clean(d.name, 16) || 'Player';
+      socket.data.progress = num(d.progress, 0, 999) | 0;
+      // Återanslut till ett rum där samma spelare tappade anslutningen
+      let rejoined = null;
+      for (const r of this.rooms.values()) {
+        const idx = r.slots.findIndex((s) => s && s.cid === socket.data.cid && !s.connected);
+        if (idx >= 0) { r.attach(socket, idx); rejoined = r.code; break; }
+      }
+      reply({ ok: true, campaign: this.campaignInfo(), rejoined });
+    });
+
+    on('name', (d) => {
+      socket.data.name = clean(d.name, 16) || 'Player';
+      const r = room();
+      if (r && r.slots[slot()]) { r.slots[slot()].name = socket.data.name; r.sendRoom(); }
+    });
+
+    on('room:create', (d, reply) => {
+      this.leaveAll(socket);
+      const r = this.newRoom();
+      r.add(socket);
+      if (d.ref) this.select(r, d.ref);
+      reply({ ok: true, code: r.code });
+    });
+
+    on('room:join', (d, reply) => {
+      const code = clean(d.code, 4).toUpperCase();
+      const r = this.rooms.get(code);
+      if (!r) return reply({ ok: false, error: 'There is no room with the code ' + code + '.' });
+      if (r === room()) return reply({ ok: true, code });
+      const back = r.slots.findIndex((s) => s && s.cid === socket.data.cid);
+      this.leaveAll(socket);
+      if (back >= 0) { r.attach(socket, back); return reply({ ok: true, code }); }
+      if (r.add(socket) < 0) return reply({ ok: false, error: 'The room is full.' });
+      reply({ ok: true, code });
+    });
+
+    on('room:leave', (d, reply) => { this.leaveAll(socket); reply({ ok: true }); });
+
+    on('queue:join', (d, reply) => {
+      this.leaveAll(socket);
+      this.queue = this.queue.filter((s) => s.connected && s.data.cid !== socket.data.cid);
+      const other = this.queue.shift();
+      if (!other) { this.queue.push(socket); return reply({ ok: true, waiting: true }); }
+      const r = this.newRoom();
+      r.quick = true;
+      r.add(other);
+      r.add(socket);
+      let index = Math.min(other.data.progress, socket.data.progress);
+      if (!this.campaignLevel(index)) index = 0;
+      r.start({ type: 'campaign', index });
+      other.emit('matched', { code: r.code });
+      reply({ ok: true, waiting: false, code: r.code });
+    });
+    on('queue:leave', (d, reply) => { this.queue = this.queue.filter((s) => s !== socket); reply({ ok: true }); });
+
+    on('room:swap', () => {
+      const r = room();
+      if (!r || r.phase !== 'lobby') return;
+      r.slots.reverse();
+      r.slots.forEach((s) => { if (s?.socket) s.socket.data.slot = r.slots.indexOf(s); });
+      r.sendRoom();
+    });
+
+    on('room:select', (d, reply) => {
+      const r = room();
+      if (!r || r.phase !== 'lobby' || r.host() !== slot()) return reply({ ok: false });
+      reply(this.select(r, d.ref));
+    });
+
+    on('room:start', (d, reply) => {
+      const r = room();
+      if (!r || r.host() !== slot()) return reply({ ok: false, error: 'Only the player who created the room can start.' });
+      if (!r.bothHere()) return reply({ ok: false, error: 'You need to be two players.' });
+      reply({ ok: r.start(r.ref) });
+    });
+
+    on('ready', () => room()?.setReady(slot()));
+    on('in', (d) => room()?.input(slot(), d));
+    on('act', (d) => room()?.act(slot(), d.a));
+    on('restart', () => room()?.restartVote(slot()));
+    on('quit', () => { const r = room(); if (r && r.phase !== 'lobby') { r.toLobby(); r.sendRoom(); } });
+    on('ping', (d) => {
+      const r = room();
+      if (r) r.emit('ping', { p: slot(), x: num(d.x, -5, 80), y: num(d.y, -5, 80), k: d.k === 'look' ? 'look' : 'here' });
+    });
+    on('emote', (d) => {
+      const r = room();
+      if (r && EMOTES.includes(d.k)) r.emit('emote', { p: slot(), k: d.k });
+    });
+
+    on('level:save', (d, reply) => {
+      const now = Date.now();
+      if (now - socket.data.saveT < 4000) return reply({ ok: false, errors: ['Wait a few seconds between saves.'] });
+      socket.data.saveT = now;
+      reply(this.store.save({ ...d.level, author: socket.data.name }));
+    });
+    on('level:get', (d, reply) => {
+      const level = this.store.get(d.code);
+      reply(level ? { ok: true, level } : { ok: false, error: 'No level found with that code.' });
+    });
+    on('level:list', (d, reply) => reply({ ok: true, levels: this.store.list(60) }));
+
+    socket.on('disconnect', () => {
+      this.queue = this.queue.filter((s) => s !== socket);
+      const r = socket.data.room;
+      if (r) r.detach(socket);
+    });
+  }
+
+  select(r, ref) {
+    if (!ref) return { ok: false };
+    if (ref.type === 'custom') {
+      const code = clean(ref.code, 8).toUpperCase();
+      if (!this.store.get(code)) return { ok: false, error: 'No level found with the code ' + code + '.' };
+      r.ref = { type: 'custom', code };
+    } else {
+      const index = num(ref.index, 0, 999) | 0;
+      if (!this.campaignLevel(index)) return { ok: false };
+      r.ref = { type: 'campaign', index };
+    }
+    r.sendRoom();
+    return { ok: true };
+  }
+}

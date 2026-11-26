@@ -1,0 +1,110 @@
+{
+  "id": "01-awakening",
+  "name": "Awakening",
+  "chapter": 1,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "hint": "Stand on your plate to open the other player's door. The lever in the middle holds both doors open. The last door only opens briefly when both plates are pressed at the same time.",
+  "tiles": [
+    "###################",
+    "#.....#....s#.....#",
+    "#..N..#..L..#..K..#",
+    "#..1..A.....B..2..#",
+    "#.....#.....#.....#",
+    "######.......######",
+    "#.................#",
+    "#..3...........4..#",
+    "#.................#",
+    "#########C#########",
+    "#.......EEE.......#",
+    "###################"
+  ],
+  "legend": {
+    "1": {
+      "type": "plate",
+      "out": "a"
+    },
+    "2": {
+      "type": "plate",
+      "out": "b"
+    },
+    "A": {
+      "type": "door",
+      "needs": [
+        "b",
+        "l"
+      ],
+      "mode": "any"
+    },
+    "B": {
+      "type": "door",
+      "needs": [
+        "a",
+        "l"
+      ],
+      "mode": "any"
+    },
+    "L": {
+      "type": "lever",
+      "out": "l"
+    },
+    "3": {
+      "type": "plate",
+      "out": "c"
+    },
+    "4": {
+      "type": "plate",
+      "out": "d"
+    },
+    "C": {
+      "type": "door",
+      "needs": [
+        "c",
+        "d"
+      ],
+      "mode": "all",
+      "timer": 5
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "Beneath Beacon Peak lies the Vault, built by a people who believed no one should walk alone."
+    },
+    {
+      "who": "story",
+      "text": "The heart of the beacon has gone dark. Two apprentices, Nova and Ask, wake in separate cells far below the ground."
+    },
+    {
+      "who": "nova",
+      "text": "Ask? I can see you through the crack in the wall! There is a plate on the floor here."
+    },
+    {
+      "who": "ask",
+      "text": "Same here. Stand on yours and let us see what happens."
+    },
+    {
+      "who": "vault",
+      "text": "TWO SHALL ENTER. TWO SHALL LEAVE."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "The last door only gave way when we each stood on a plate at the same time."
+    },
+    {
+      "who": "nova",
+      "text": "As if the Vault wanted to see that we can trust each other."
+    },
+    {
+      "who": "story",
+      "text": "Further down, the light has never reached."
+    }
+  ]
+}

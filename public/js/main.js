@@ -1,0 +1,833 @@
+// Valvet – klientens huvudprogram: menyer, rum, berättelse, kontroller och spelloop.
+import { Renderer, COLORS } from './render.js';
+import { Input } from './input.js';
+import { sfx, unlockAudio, isMuted, setMuted, isMusicOn, setMusicOn, setMusicMood } from './audio.js';
+import { NetSession, LocalSession, connect, call } from './session.js';
+import { Sim, ABILITIES, ROLE_NAMES } from '../shared/sim.js';
+import { VERSION } from './config.js';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('valvet.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('valvet.' + k, JSON.stringify(v)); } catch {} },
+};
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const params = new URLSearchParams(location.search);
+
+// Klient-id per flik (sessionStorage), så att två flikar blir två spelare men en omladdning återansluter
+let cid = null;
+try { cid = sessionStorage.getItem('valvet.cid'); } catch {}
+if (!cid) {
+  cid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  try { sessionStorage.setItem('valvet.cid', cid); } catch {}
+}
+
+const ICONS = {
+  lantern: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 2.5h6M12 2.5v2.5"/><path d="M8 7h8l1 3v6a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4v-6z"/><circle cx="12" cy="13.5" r="2.4" fill="currentColor"/></svg>',
+  freeze: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10"/><path d="M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="18" r="2" fill="currentColor"/><path d="M10 14a5.5 5.5 0 0 1 0-7.8M14 18a9.5 9.5 0 0 0 0-13.4M18 21.5a14 14 0 0 0 0-19.8"/></svg>',
+  bridge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 9h20M2 15h20"/><path d="M5 9v6M9.5 9v6M14.5 9v6M19 9v6"/></svg>',
+  magnet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3v9a7 7 0 0 0 14 0V3h-4v9a3 3 0 0 1-6 0V3z"/><path d="M5 7h4M15 7h4"/></svg>',
+};
+const FAIL = {
+  freeze: 'Nothing to freeze in range. Face your target.',
+  link: 'No terminal within six tiles.',
+  bridge: 'No pit in front of you. Stand at the edge and face it.',
+  magnet: 'No metal crate in the direction you face.',
+};
+const DEATH = { laser: 'got burned by a laser beam', sentry: 'got caught by a sentry', fall: 'fell into the darkness' };
+const WHO = { nova: 'Nova', ask: 'Ask', story: 'Narrator', vault: 'The Vault' };
+
+const app = {
+  sock: null, ready: null, room: null, session: null, phase: 'menu',
+  campaign: [], acts: [], pings: [], emotes: {}, ref: null, test: false,
+  dlg: null, abBtns: [], abList: [], backdrop: null, banner: '', connected: false,
+};
+
+window.valvet = app; // för felsökning i konsolen
+const canvas = $('#cv');
+const renderer = new Renderer(canvas);
+const input = new Input(canvas, $('#joy'));
+
+// ---------- Små hjälpfunktioner för gränssnittet ----------
+const SCREENS = ['menu', 'queue', 'lobby', 'solo', 'community', 'help'];
+function screen(name) {
+  for (const s of SCREENS) $('#scr-' + s).hidden = s !== name;
+  $('#hud').hidden = !!name;
+}
+const overlayOpen = () => !$('#scr-pause').hidden || !$('#dlg').hidden || !$('#scr-wait').hidden;
+
+let lastToast = { text: '', t: 0 };
+function toast(text, cls = '') {
+  if (!text) return;
+  if (text === lastToast.text && performance.now() - lastToast.t < 2000) return;
+  lastToast = { text, t: performance.now() };
+  const el = document.createElement('div');
+  el.className = 'toast ' + cls;
+  el.textContent = text;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), 3300);
+  while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
+}
+function status(sel, text, err) {
+  const el = $(sel);
+  el.textContent = text || '';
+  el.classList.toggle('err', !!err);
+}
+const myName = () => ($('#in-name').value.trim() || 'Player').slice(0, 16);
+const progress = () => store.get('progress', 0);
+const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+// ---------- Kampanjens banor ----------
+const levelCache = {};
+async function fetchLevel(id) {
+  if (!levelCache[id]) levelCache[id] = fetch(`shared/levels/${id}.json?v=${VERSION}`).then((r) => r.json());
+  return levelCache[id];
+}
+async function loadCampaign() {
+  const c = await fetch(`shared/levels/campaign.json?v=${VERSION}`).then((r) => r.json());
+  app.acts = c.acts;
+  let i = 0;
+  for (const act of c.acts) {
+    for (const id of act.levels) {
+      const lv = await fetchLevel(id);
+      app.campaign.push({ index: i++, id, name: lv.name, act: act.name });
+    }
+  }
+}
+
+function levelButtons(container, { selected, onPick, disabled }) {
+  container.innerHTML = '';
+  let act = null;
+  const done = progress();
+  for (const l of app.campaign) {
+    if (l.act !== act) {
+      act = l.act;
+      const h = document.createElement('div');
+      h.className = 'act';
+      h.textContent = act;
+      container.appendChild(h);
+    }
+    const b = document.createElement('button');
+    const locked = l.index > done;
+    b.className = (l.index < done ? 'done ' : '') + (selected === l.index ? 'sel' : '');
+    b.innerHTML = `<span class="n">${locked ? '🔒' : l.index + 1}</span><span>${esc(l.name)}</span>`;
+    b.disabled = locked || disabled;
+    b.onclick = () => onPick(l.index);
+    container.appendChild(b);
+  }
+}
+
+// ---------- Nätverk ----------
+function ensureNet() {
+  if (app.ready) return app.ready;
+  app.sock = connect();
+  const sock = app.sock;
+  app.ready = new Promise((resolve) => {
+    sock.on('connect', async () => {
+      app.connected = true;
+      const r = await call(sock, 'hello', { cid, name: myName(), progress: progress() });
+      if (r.ok) resolve();
+      updateWait();
+    });
+  });
+  sock.on('connect_error', () => {
+    if (!app.session) status('#m-status', 'Cannot reach the game server right now. Retrying …', true);
+  });
+  sock.on('disconnect', () => { app.connected = false; updateWait(); });
+  sock.on('room', (info) => {
+    app.room = info;
+    if (app.session?.local) return;
+    if (info.phase === 'lobby' && !app.session) showLobby();
+    updateLobby();
+    updateWait();
+    updateHud(true);
+  });
+  sock.on('level', (d) => startNet(d));
+  sock.on('snap', (s) => { if (app.session && !app.session.local) handleEvents(app.session.applySnap(s)); });
+  sock.on('play', () => { app.phase = 'play'; closeDialog(); });
+  sock.on('outro', (d) => {
+    app.phase = 'outro';
+    if (d.ref?.type === 'campaign') store.set('progress', Math.max(progress(), d.ref.index + 1));
+    setTimeout(() => showStory(d.lines, 'outro', { stats: d.stats, hasNext: d.hasNext }), 700);
+  });
+  sock.on('ready', (r) => updateDialogWait(r));
+  sock.on('votes', (v) => {
+    const other = app.room ? 1 - app.room.you : 1;
+    if (v[other] && !v[app.room?.you]) setBanner(`${partnerName()} wants to restart the level. Choose Restart in the menu to agree.`);
+    else if (v[app.room?.you] && !v[other]) setBanner(`You want to restart. Waiting for ${partnerName()} …`);
+    else setBanner('');
+  });
+  sock.on('lobby', () => { endSession(); showLobby(); });
+  sock.on('end', (d) => { if (d.campaign) toast('You have cleared the whole campaign! More halls are on the way.'); });
+  sock.on('ping', (d) => addPing(d));
+  sock.on('emote', (d) => addEmote(d.p, d.k));
+  sock.on('toast', (d) => toast(d.text));
+  return app.ready;
+}
+
+const partnerName = () => {
+  const r = app.room;
+  return (r && r.players[1 - r.you]?.name) || 'your partner';
+};
+
+async function net(ev, data) {
+  status('#m-status', 'Connecting …');
+  await ensureNet();
+  status('#m-status', '');
+  return call(app.sock, ev, data);
+}
+
+function startNet(d) {
+  const me = app.room ? app.room.you : 0;
+  app.session = new NetSession(app.sock, d.level, me, d.snap);
+  app.ref = d.ref;
+  app.phase = d.phase;
+  app.test = false;
+  setupLevelUI();
+  screen(null);
+  renderer.cam.init = false;
+  if (d.phase === 'intro') showStory(d.lines, 'intro', { ready: d.ready });
+  else if (d.phase === 'outro') showStory(d.lines, 'outro', { stats: d.stats, hasNext: d.hasNext, ready: d.ready });
+  else closeDialog();
+}
+
+function endSession() {
+  app.session = null;
+  setMusicMood('menu');
+  app.phase = 'menu';
+  closeDialog();
+  $('#scr-pause').hidden = true;
+  $('#scr-wait').hidden = true;
+  input.enabled = false;
+  setBanner('');
+}
+
+// ---------- Lokalt spel (övning och test från editorn) ----------
+async function startLocal(level, ref, test = false) {
+  endSession();
+  app.session = new LocalSession(level, { me: soloRole(), bot: true });
+  app.ref = ref;
+  app.test = test;
+  app.phase = 'intro';
+  app.room = null;
+  setupLevelUI();
+  screen(null);
+  renderer.cam.init = false;
+  const lines = app.session.sim.level.intro;
+  if (lines.length && !test) showStory(lines, 'intro', {});
+  else { app.phase = 'play'; closeDialog(); }
+}
+
+async function nextLocal() {
+  const ref = app.ref;
+  if (ref?.type === 'campaign' && app.campaign[ref.index + 1]) {
+    const l = app.campaign[ref.index + 1];
+    startLocal(await fetchLevel(l.id), { type: 'campaign', index: l.index });
+  } else if (app.test) location.href = 'editor.html';
+  else { endSession(); screen('menu'); }
+}
+
+// ---------- Banans gränssnitt ----------
+function setupLevelUI() {
+  const s = app.session;
+  setMusicMood(s.sim.level.dark ? 'dark' : 'play', [...(s.sim.level.name || '')].reduce((a, c) => a + c.charCodeAt(0), 0));
+  $('#hud-level').textContent = s.sim.level.name;
+  $('#btn-switch').hidden = !(s.local && app.test);
+  $('#botbar').hidden = !s.bot;
+  $('#btn-ping small').textContent = s.bot ? 'Come here' : 'Ping';
+  if (s.bot) buildBotBar();
+  $('#ps-editor').hidden = !app.test;
+  $('#ps-leave').hidden = s.local;
+  $('#emotes').hidden = true;
+  app.pings = [];
+  app.emotes = {};
+  buildAbilities();
+  updateHud(true);
+}
+
+function buildAbilities() {
+  const s = app.session;
+  const p = s.player;
+  const el = $('#abilities');
+  el.innerHTML = '';
+  app.abBtns = [];
+  app.abList = [];
+  for (const a of s.sim.level.abilities[p.role]) {
+    const info = ABILITIES[a];
+    if (info.passive) {
+      const tag = document.createElement('div');
+      tag.className = 'passive';
+      tag.textContent = info.name + ': walk into blocks';
+      el.appendChild(tag);
+      continue;
+    }
+    const b = document.createElement('button');
+    b.className = 'act ' + p.role;
+    b.style.color = p.role === 'nova' ? COLORS.nova : COLORS.ask;
+    b.innerHTML = `${ICONS[a] || ''}<small>${info.name}</small><div class="cd"></div><div class="cdn"></div>`;
+    b.title = info.desc;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); useAbility(a); });
+    el.appendChild(b);
+    app.abBtns.push({ a, b, cd: b.querySelector('.cd'), cdn: b.querySelector('.cdn') });
+    app.abList.push(a);
+  }
+}
+
+function useAbility(a) {
+  unlockAudio();
+  if (app.phase !== 'play' || !app.session) return;
+  app.session.action(a);
+  navigator.vibrate?.(10);
+}
+
+let hudT = 0;
+function updateHud(force) {
+  const s = app.session;
+  if (!s) return;
+  const sim = s.sim, p = s.player;
+  for (const ab of app.abBtns) {
+    const info = ABILITIES[ab.a];
+    const left = Math.max(0, (p.cd[ab.a] || 0) - sim.time);
+    const frac = info.cooldown ? left / info.cooldown : 0;
+    ab.cd.style.background = frac > 0 ? `conic-gradient(rgba(0,0,0,0.62) ${frac * 360}deg, transparent 0)` : '';
+    ab.cdn.textContent = left > 0.05 ? Math.ceil(left) : '';
+    ab.b.classList.toggle('on', ab.a === 'lantern' && p.lantern);
+    ab.b.classList.toggle('has-target', !!app.targets?.[ab.a]);
+  }
+  if (!force && (hudT += 1) % 10) return;
+  const role = ROLE_NAMES[p.role];
+  let sub;
+  if (s.bot) sub = `You are ${role} · ${ROLE_NAMES[sim.players[s.bot.i].role]} is a bot` + (app.test ? ' · swap with ⇄' : '');
+  else if (s.local) sub = `You control ${role} · swap with ⇄`;
+  else sub = `You are ${role} · ${partnerName()} is ${ROLE_NAMES[s.sim.players[1 - s.me].role]}`;
+  $('#hud-sub').textContent = sub;
+  $('#hud-shards').hidden = !sim.totalShards;
+  $('#hud-shards').textContent = `◆ ${sim.shards}/${sim.totalShards}`;
+}
+
+function setBanner(text) {
+  app.banner = text;
+  $('#banner').hidden = !text;
+  $('#banner').textContent = text;
+}
+
+// ---------- Händelser från simuleringen ----------
+function handleEvents(evs) {
+  const s = app.session;
+  if (!s) return;
+  const me = s.me;
+  const name = (i) => (i === me ? 'You' : s.local ? ROLE_NAMES[s.sim.players[i].role] : partnerName());
+  for (const e of evs) {
+    switch (e.t) {
+      case 'die':
+        renderer.addFx('burst', e.x, e.y, e.p === 0 ? COLORS.nova : COLORS.ask);
+        sfx('die');
+        toast(`${name(e.p)} ${DEATH[e.why] || 'fell'}.`, 'warn');
+        if (e.p === me) navigator.vibrate?.(120);
+        break;
+      case 'respawn': sfx('respawn'); break;
+      case 'fill': renderer.addFx('dust', e.x + 0.5, e.y + 0.5); sfx('fill'); break;
+      case 'push': sfx('push'); break;
+      case 'heavy': if (e.p === me) toast('Too heavy! Ask can push blocks.'); break;
+      case 'linkOnly':
+        if (e.p === me) toast(s.sim.has(s.player, 'link') ? 'Use Link to wake the terminal.' : 'The terminal can only be woken by Nova\'s Link.');
+        break;
+      case 'fail': if (e.p === me) { toast(FAIL[e.a]); sfx('fail'); } break;
+      case 'freeze': renderer.addFx('ring', e.x, e.y, COLORS.ice); sfx('freeze'); break;
+      case 'link': renderer.addFx('ring', e.x, e.y, '#3dfc9a'); sfx('link'); break;
+      case 'bridge': renderer.addFx('ring', e.x, e.y, COLORS.bridge); sfx('bridge'); break;
+      case 'magnet': renderer.addFx('ring', e.x, e.y, '#ff6fa8'); sfx('magnet'); break;
+      case 'shard': renderer.addFx('burst', e.x, e.y, '#d6b8ff'); sfx('shard'); toast('You found a memory shard!'); updateHud(true); break;
+      case 'checkpoint': renderer.addFx('ring', e.x, e.y, COLORS.nova); sfx('checkpoint'); break;
+      case 'charged': renderer.addFx('ring', e.x, e.y, '#ff9fb0'); sfx('charged'); break;
+      case 'complete':
+        sfx('complete');
+        if (s.local) {
+          app.phase = 'outro';
+          if (app.ref?.type === 'campaign') store.set('progress', Math.max(progress(), app.ref.index + 1));
+          const sim = s.sim;
+          const stats = { time: Math.round(sim.time), deaths: sim.deaths, shards: sim.shards, total: sim.totalShards };
+          const hasNext = !app.test && app.ref?.type === 'campaign' && !!app.campaign[app.ref.index + 1];
+          setTimeout(() => showStory(app.test ? [] : sim.level.outro, 'outro', { stats, hasNext }), 700);
+        }
+        break;
+      default:
+        if (['lantern', 'lever', 'mirror', 'plateOn', 'plateOff', 'doorOpen', 'doorClose', 'bridgeEnd'].includes(e.t)) sfx(e.t);
+    }
+  }
+}
+
+function addPing(d) {
+  app.pings.push({ ...d, t0: renderer.t });
+  app.pings = app.pings.slice(-6);
+  sfx('ping');
+}
+function addEmote(p, k) { app.emotes[p] = { k, until: renderer.t + 2.6 }; sfx('ui'); }
+
+function sendPing(x, y, k) {
+  const s = app.session;
+  if (!s) return;
+  if (s.local) {
+    addPing({ p: s.me, x, y, k });
+    if (s.bot && app.phase === 'play') { if (k === 'here') s.bot.follow(); else s.bot.pingAt(x, y + (k === 'look' ? 0 : 0.2)); }
+  }
+  else app.sock.emit('ping', { x, y, k });
+}
+
+// ---------- Berättelse och resultat ----------
+function showStory(lines, kind, opts = {}) {
+  if (kind === 'outro') setMusicMood('win');
+  app.dlg = { lines: lines || [], i: 0, kind, ...opts };
+  $('#dlg').hidden = false;
+  renderDialog();
+}
+
+function renderDialog() {
+  const d = app.dlg;
+  const atEnd = d.i >= d.lines.length - 1;
+  const line = d.lines[d.i];
+  const showStats = d.kind === 'outro' && atEnd && d.stats;
+  const box = $('#dlg .dlg-box');
+  box.className = 'dlg-box ' + (line?.who || '');
+  const tx = $('#dlg-text');
+  tx.style.animation = 'none'; void tx.offsetWidth; tx.style.animation = '';
+  if (line) {
+    $('#dlg-avatar').className = 'avatar ' + (line.who || 'story');
+    $('#dlg-who').textContent = WHO[line.who] || 'Narrator';
+    $('#dlg-text').textContent = line.text;
+    $('#dlg-text').className = line.who === 'vault' ? 'vault' : '';
+  } else {
+    $('#dlg-avatar').className = 'avatar vault';
+    $('#dlg-who').textContent = d.kind === 'hint' ? 'Hint' : 'Level complete';
+    $('#dlg-text').textContent = d.kind === 'hint' ? d.text : 'Well done, you made it through the hall together!';
+    $('#dlg-text').className = '';
+  }
+  $('#dlg-step').textContent = d.lines.length > 1 ? `${d.i + 1} / ${d.lines.length}` : '';
+  $('#dlg-stats').hidden = !showStats;
+  if (showStats) {
+    const st = d.stats;
+    $('#dlg-stats').innerHTML = `<div><b>${fmtTime(st.time)}</b><small>Time</small></div><div><b>${st.deaths}</b><small>Falls</small></div>` +
+      (st.total ? `<div><b>${st.shards}/${st.total}</b><small>Shards</small></div>` : '');
+  }
+  const btn = $('#dlg-next');
+  btn.disabled = false;
+  if (!atEnd) btn.textContent = 'Continue';
+  else if (d.kind === 'intro') btn.textContent = 'We are ready!';
+  else if (d.kind === 'hint') btn.textContent = 'Close';
+  else btn.textContent = d.hasNext ? 'Next hall' : app.test ? 'To the editor' : 'Done';
+  status('#dlg-wait', '');
+  if (atEnd && d.waiting) waitingText();
+}
+
+function waitingText() {
+  status('#dlg-wait', `Waiting for ${partnerName()} …`);
+  $('#dlg-next').disabled = true;
+}
+
+function updateDialogWait(ready) {
+  if (!app.dlg || !app.room) return;
+  const me = app.room.you;
+  if (ready[me]) { app.dlg.waiting = true; waitingText(); }
+  else if (ready[1 - me]) status('#dlg-wait', `${partnerName()} is ready.`);
+}
+
+$('#dlg-next').onclick = () => {
+  unlockAudio();
+  sfx('ui');
+  const d = app.dlg;
+  if (!d) return;
+  if (d.i < d.lines.length - 1) { d.i++; renderDialog(); return; }
+  if (d.kind === 'hint') { closeDialog(); return; }
+  if (app.session?.local) {
+    if (d.kind === 'intro') { app.phase = 'play'; closeDialog(); }
+    else nextLocal();
+    return;
+  }
+  if (!d.hasNext && d.kind === 'outro') toast('Back to the room.');
+  app.sock.emit('ready');
+  d.waiting = true;
+  waitingText();
+};
+$('#dlg').addEventListener('click', (e) => { if (e.target.id === 'dlg') $('#dlg-next').click(); });
+
+function closeDialog() {
+  $('#dlg').hidden = true;
+  if (app.dlg?.kind !== 'hint') app.dlg = null;
+  else app.dlg = null;
+}
+
+// ---------- Rummet ----------
+function showLobby() {
+  if (app.session) return;
+  screen('lobby');
+  updateLobby();
+}
+
+function updateLobby() {
+  const r = app.room;
+  if (!r || $('#scr-lobby').hidden) return;
+  $('#lb-code').textContent = r.code;
+  r.players.forEach((p, i) => {
+    const el = $('#lb-p' + i);
+    el.textContent = p ? (i === r.you ? `${p.name} (you)` : p.name) + (p.connected ? '' : ' · disconnected') : 'waiting …';
+    el.className = p ? (i === r.you ? 'me' : p.connected ? '' : 'off') : '';
+  });
+  const sel = r.ref.type === 'campaign' ? r.ref.index : -1;
+  levelButtons($('#lb-levels'), {
+    selected: sel,
+    disabled: !r.host,
+    onPick: async (index) => {
+      const res = await call(app.sock, 'room:select', { ref: { type: 'campaign', index } });
+      if (!res.ok) status('#lb-status', res.error || 'Could not select the level.', true);
+    },
+  });
+  $('#lb-custom').disabled = $('#lb-custom-btn').disabled = !r.host;
+  const both = r.players.every((p) => p && p.connected);
+  $('#lb-start').disabled = !r.host || !both;
+  $('#lb-swap').disabled = !both && !r.players[1 - r.you] ? false : false;
+  let st;
+  if (!both) st = 'Send the room code or the link to your partner.';
+  else if (r.host) st = `Selected level: ${r.ref.type === 'custom' ? 'custom level ' + r.ref.code + ' – ' : ''}${r.refName || ''}`;
+  else st = `Waiting for ${r.players[1 - r.you]?.name || 'the host'} to start. Selected level: ${r.refName || ''}`;
+  status('#lb-status', st);
+}
+
+function roomLink(code) { return `${location.origin}${location.pathname}?room=${code}`; }
+
+$('#lb-copy').onclick = async () => {
+  const link = roomLink(app.room.code);
+  try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch { prompt('Copy the link:', link); }
+};
+$('#lb-share').onclick = async () => {
+  const link = roomLink(app.room.code);
+  if (navigator.share) { try { await navigator.share({ title: 'Valvet', text: `Play Valvet with me! Room code: ${app.room.code}`, url: link }); } catch {} }
+  else $('#lb-copy').click();
+};
+$('#lb-swap').onclick = () => app.sock.emit('room:swap');
+$('#lb-start').onclick = async () => {
+  unlockAudio();
+  const r = await call(app.sock, 'room:start');
+  if (!r.ok) status('#lb-status', r.error || 'Could not start.', true);
+};
+$('#lb-custom-btn').onclick = async () => {
+  const code = $('#lb-custom').value.trim().toUpperCase();
+  if (!code) return;
+  const r = await call(app.sock, 'room:select', { ref: { type: 'custom', code } });
+  if (!r.ok) status('#lb-status', r.error || 'No level found with that code.', true);
+};
+$('#lb-leave').onclick = async () => {
+  await call(app.sock, 'room:leave');
+  app.room = null;
+  endSession();
+  screen('menu');
+  history.replaceState(null, '', location.pathname);
+};
+
+// ---------- Huvudmenyn ----------
+$('#in-name').value = store.get('name', '');
+$('#in-name').addEventListener('change', () => {
+  store.set('name', myName());
+  if (app.sock?.connected) app.sock.emit('name', { name: myName() });
+});
+
+async function createRoom(ref) {
+  unlockAudio();
+  store.set('name', myName());
+  const r = await net('room:create', { ref });
+  if (!r.ok) return status('#m-status', r.error || 'Could not create a room.', true);
+  history.replaceState(null, '', '?room=' + r.code);
+  showLobby();
+}
+async function joinRoom(code) {
+  unlockAudio();
+  store.set('name', myName());
+  code = code.trim().toUpperCase();
+  if (code.length !== 4) return status('#m-status', 'The room code has four characters.', true);
+  const r = await net('room:join', { code });
+  if (!r.ok) { screen('menu'); return status('#m-status', r.error, true); }
+  history.replaceState(null, '', '?room=' + code);
+  if (!app.session) showLobby();
+}
+
+$('#m-create').onclick = () => createRoom();
+$('#m-join').onclick = () => joinRoom($('#in-code').value);
+$('#in-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom($('#in-code').value); });
+$('#m-quick').onclick = async () => {
+  unlockAudio();
+  store.set('name', myName());
+  screen('queue');
+  const r = await net('queue:join');
+  if (!r.ok) { screen('menu'); status('#m-status', r.error, true); }
+};
+$('#q-cancel').onclick = async () => { await call(app.sock, 'queue:leave'); screen('menu'); };
+function soloRole() { return store.get('soloRole') === 'ask' ? 1 : 0; }
+function showSoloRole() {
+  $('#solo-nova').classList.toggle('sel', soloRole() === 0);
+  $('#solo-ask').classList.toggle('sel', soloRole() === 1);
+}
+$('#solo-nova').onclick = () => { store.set('soloRole', 'nova'); showSoloRole(); };
+$('#solo-ask').onclick = () => { store.set('soloRole', 'ask'); showSoloRole(); };
+$('#m-solo').onclick = () => {
+  screen('solo');
+  showSoloRole();
+  levelButtons($('#solo-levels'), {
+    onPick: async (index) => { unlockAudio(); startLocal(await fetchLevel(app.campaign[index].id), { type: 'campaign', index }); },
+  });
+};
+$('#m-help').onclick = () => screen('help');
+$('#m-community').onclick = async () => {
+  screen('community');
+  $('#cm-list').innerHTML = '<p>Loading levels …</p>';
+  const r = await net('level:list');
+  const list = r.ok ? r.levels : [];
+  $('#cm-list').innerHTML = list.length ? '' : '<p>No levels yet. Build the first one in the level editor!</p>';
+  for (const l of list) {
+    const d = document.createElement('div');
+    d.className = 'item';
+    d.innerHTML = `<b>${esc(l.name)}</b><small>${esc(l.author || 'unknown')} · ${l.w}×${l.h} · code ${l.code}</small><div class="row"><button data-a="room">Create room</button><button data-a="solo">Practice</button></div>`;
+    d.querySelector('[data-a=room]').onclick = () => createRoom({ type: 'custom', code: l.code });
+    d.querySelector('[data-a=solo]').onclick = () => practiceCustom(l.code);
+    $('#cm-list').appendChild(d);
+  }
+};
+$('#cm-open').onclick = () => {
+  const code = $('#cm-code').value.trim().toUpperCase();
+  if (code) createRoom({ type: 'custom', code });
+};
+async function practiceCustom(code) {
+  const r = await net('level:get', { code });
+  if (!r.ok) return toast(r.error, 'warn');
+  startLocal(r.level, { type: 'custom', code });
+}
+$$('.back').forEach((b) => { b.onclick = () => screen('menu'); });
+
+// ---------- Spelvyns knappar ----------
+$('#btn-use').addEventListener('pointerdown', (e) => { e.preventDefault(); useAbility('interact'); });
+$('#btn-ping').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  const p = app.session?.player;
+  if (p) sendPing(p.x, p.y - 0.2, 'here');
+});
+$('#btn-switch').addEventListener('pointerdown', (e) => { e.preventDefault(); switchLocal(); });
+$('#btn-zoom').onclick = () => { renderer.zoomAll = !renderer.zoomAll; };
+$('#btn-emote').onclick = () => { $('#emotes').hidden = !$('#emotes').hidden; };
+$$('#emotes button').forEach((b) => {
+  b.onclick = () => {
+    const k = b.dataset.emote;
+    $('#emotes').hidden = true;
+    if (!app.session) return;
+    if (app.session.local) {
+      addEmote(app.session.me, k);
+      const bot = app.session.bot;
+      if (bot) { if (k === 'wait') bot.wait(); else if (k === 'here' || k === 'go') bot.follow(); }
+    }
+    else app.sock.emit('emote', { k });
+  };
+});
+function switchLocal() {
+  const s = app.session;
+  if (!s?.local) return;
+  s.switchPlayer();
+  buildAbilities();
+  if (s.bot) buildBotBar();
+  updateHud(true);
+}
+
+$('#btn-menu').onclick = () => openPause();
+function openPause() {
+  if (!app.session) return;
+  $('#ps-sound').textContent = isMuted() ? 'Sound: off' : 'Sound: on';
+  $('#ps-music').textContent = isMusicOn() ? 'Music: on' : 'Music: off';
+  $('#ps-info').textContent = app.session.local ? 'Practice mode' : `Room ${app.room?.code || ''} · the game keeps running while the menu is open`;
+  $('#ps-restart').textContent = app.session.local ? 'Restart level' : 'Vote to restart';
+  $('#scr-pause').hidden = false;
+}
+$('#ps-resume').onclick = () => { $('#scr-pause').hidden = true; };
+$('#ps-hint').onclick = () => {
+  $('#scr-pause').hidden = true;
+  const h = app.session?.sim.level.hint;
+  showStory([], 'hint', { text: h || 'No hint for this level. Talk to each other and experiment!' });
+};
+$('#ps-restart').onclick = () => {
+  $('#scr-pause').hidden = true;
+  if (app.session.local) { app.session.restart(); toast('The level restarts.'); }
+  else app.sock.emit('restart');
+};
+$('#ps-sound').onclick = () => { setMuted(!isMuted()); $('#ps-sound').textContent = isMuted() ? 'Sound: off' : 'Sound: on'; };
+$('#ps-music').onclick = () => { setMusicOn(!isMusicOn()); $('#ps-music').textContent = isMusicOn() ? 'Music: on' : 'Music: off'; };
+$('#ps-editor').onclick = () => { location.href = 'editor.html'; };
+$('#ps-quit').onclick = () => {
+  $('#scr-pause').hidden = true;
+  if (app.session.local) { if (app.test) location.href = 'editor.html'; else { endSession(); screen('menu'); } }
+  else app.sock.emit('quit');
+};
+$('#ps-leave').onclick = $('#wait-leave').onclick = async () => {
+  if (app.sock) await call(app.sock, 'room:leave');
+  app.room = null;
+  endSession();
+  screen('menu');
+  history.replaceState(null, '', location.pathname);
+};
+
+function updateWait() {
+  const s = app.session;
+  if (!s || s.local) { $('#scr-wait').hidden = true; return; }
+  const partnerGone = app.room && !app.room.players[1 - app.room.you]?.connected;
+  const show = !app.connected || partnerGone;
+  $('#scr-wait').hidden = !show;
+  $('#wait-title').textContent = !app.connected ? 'Lost the connection to the server. Retrying …' : `Waiting for ${partnerName()} to come back …`;
+}
+
+input.on('interact', () => useAbility('interact'));
+input.on('ability', (i) => { if (app.abList[i]) useAbility(app.abList[i]); });
+input.on('ping', () => { const p = app.session?.player; if (p) sendPing(p.x, p.y - 0.2, 'here'); });
+input.on('pingAt', (sx, sy) => {
+  if (!app.session || app.phase !== 'play') return;
+  const [x, y] = renderer.toWorld(sx, sy);
+  sendPing(x, y, 'look');
+});
+input.on('switch', () => switchLocal());
+input.on('botAbility', (i) => { const a = app.botAbs?.[i]; if (a) botAbility(a.a); });
+input.on('botFollow', () => botCmd('follow'));
+input.on('botUse', () => botAbility('interact'));
+input.on('zoom', () => { renderer.zoomAll = !renderer.zoomAll; });
+input.on('menu', () => ($('#scr-pause').hidden ? openPause() : ($('#scr-pause').hidden = true)));
+window.addEventListener('pointerdown', () => unlockAudio(), { once: true });
+
+// ---------- Bot-medspelaren i övningsläget ----------
+function buildBotBar() {
+  const s = app.session, bot = s.bot;
+  const role = s.sim.players[bot.i].role;
+  $('#botbar').className = role;
+  $('#botbar').style.color = role === 'nova' ? COLORS.nova : COLORS.ask;
+  $('#bot-name').textContent = ROLE_NAMES[role];
+  const el = $('#bot-abs');
+  el.innerHTML = '';
+  app.botAbs = [];
+  for (const a of s.sim.level.abilities[role]) {
+    const info = ABILITIES[a];
+    if (info.passive) continue;
+    const b = document.createElement('button');
+    b.className = 'bb';
+    b.innerHTML = `${ICONS[a] || ''}<small>${info.name}</small><div class="cd"></div>`;
+    b.title = `${info.name}: ${info.desc} (${app.botAbs.length + 4})`;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); botAbility(a); });
+    el.appendChild(b);
+    app.botAbs.push({ a, b, cd: b.querySelector('.cd') });
+  }
+  app.botModeKey = '';
+}
+function botAbility(a) {
+  unlockAudio();
+  const bot = app.session?.bot;
+  if (!bot || app.phase !== 'play') return;
+  bot.ability(a);
+  navigator.vibrate?.(10);
+}
+function botCmd(c) {
+  const bot = app.session?.bot;
+  if (!bot || app.phase !== 'play') return;
+  if (c === 'follow') bot.toggleFollow();
+}
+$('#bot-follow').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); botCmd('follow'); });
+$('#bot-use').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); botAbility('interact'); });
+const BOT_MODES = { follow: 'following you', goto: 'on the way', hold: 'waiting', push: 'pushing', use: 'going to use' };
+function handleBot(s) {
+  const bot = s.bot, sim = s.sim, p = sim.players[bot.i];
+  const name = ROLE_NAMES[p.role];
+  for (const o of bot.take()) {
+    if (o.k === 'say') toast(`${name}: ${o.text}`);
+    else if (o.k === 'emote') addEmote(bot.i, o.e);
+  }
+  const mode = !p.alive ? 'coming back …' : BOT_MODES[bot.mode] || '';
+  if (mode !== app.botModeKey) {
+    app.botModeKey = mode;
+    $('#bot-mode').textContent = mode;
+    const f = $('#bot-follow');
+    f.classList.toggle('on', bot.mode === 'follow');
+    f.querySelector('span').textContent = bot.mode === 'follow' ? '🚶' : '✋';
+    f.querySelector('small').textContent = bot.mode === 'follow' ? 'Following' : 'Waiting';
+  }
+  for (const ab of app.botAbs || []) {
+    const info = ABILITIES[ab.a];
+    const left = Math.max(0, (p.cd[ab.a] || 0) - sim.time);
+    const frac = info.cooldown ? left / info.cooldown : 0;
+    ab.cd.style.background = frac > 0 ? `conic-gradient(rgba(0,0,0,0.62) ${frac * 360}deg, transparent 0)` : '';
+    ab.b.classList.toggle('on', ab.a === 'lantern' && p.lantern);
+  }
+}
+
+// ---------- Spelloopen ----------
+const AIM_COLORS = { freeze: COLORS.ice, link: '#3dfc9a', magnet: '#ff6fa8', interact: '#ffffff' };
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const s = app.session;
+  if (s) {
+    const playing = app.phase === 'play';
+    input.enabled = playing && $('#scr-pause').hidden && $('#dlg').hidden && $('#scr-wait').hidden;
+    if (!input.enabled) input.release();
+    const evs = s.update(dt, input.vector(), input.enabled);
+    if (evs.length) handleEvents(evs);
+    if (s.bot) handleBot(s);
+    const sim = s.sim, p = s.player;
+    renderer.layout(sim, [p.x, p.y], { dt });
+    // Sikten för förmågorna visar vad som kommer att träffas
+    const aims = [];
+    app.targets = {};
+    let bridgePreview = null;
+    if (p.alive && playing) {
+      const it = sim.interactTarget(p);
+      if (it) aims.push({ x: it.x + 0.5, y: it.y + 0.5, color: AIM_COLORS.interact });
+      for (const a of sim.level.abilities[p.role]) {
+        const ready = (p.cd[a] || 0) <= sim.time;
+        if (a === 'bridge') { const t = sim.bridgeTiles(p); if (ready && t.length) { bridgePreview = t; app.targets.bridge = true; } continue; }
+        if (!AIM_COLORS[a] || !ready) continue;
+        const t = sim.aim(p, a);
+        if (t) { const [x, y] = sim.entPos(t); aims.push({ x, y, color: AIM_COLORS[a] }); app.targets[a] = true; }
+      }
+    }
+    app.pings = app.pings.filter((pg) => renderer.t - pg.t0 < 3.2);
+    renderer.draw(sim, { me: s.me, dt, pings: app.pings, emotes: app.emotes, aims, bridgePreview });
+    updateHud();
+  } else drawBackdrop(dt);
+  requestAnimationFrame(frame);
+}
+
+// Bakgrund i menyerna: en sal som lever sitt eget liv
+let bdT = 0;
+function drawBackdrop(dt) {
+  input.enabled = false;
+  const sim = app.backdrop;
+  if (!sim) { renderer.ctx.setTransform(1, 0, 0, 1, 0, 0); renderer.ctx.fillStyle = COLORS.bg; renderer.ctx.fillRect(0, 0, canvas.width, canvas.height); return; }
+  bdT += dt;
+  sim.update(dt);
+  sim.takeEvents();
+  const cx = sim.w / 2 + Math.sin(bdT * 0.07) * sim.w * 0.25, cy = sim.h / 2 + Math.cos(bdT * 0.05) * sim.h * 0.2;
+  renderer.layout(sim, [cx, cy], { dt, fixedTs: Math.max(34, Math.min(renderer.vw, renderer.vh) / 9) });
+  renderer.draw(sim, { me: -1, dt });
+}
+
+// ---------- Start ----------
+async function boot() {
+  try { await loadCampaign(); } catch (e) { console.error(e); toast('Could not load the levels.', 'warn'); }
+  try {
+    app.backdrop = new Sim(await fetchLevel('03-hall-of-mirrors'));
+    app.backdrop.ents.filter((e) => e.type === 'mirror' && !e.rotating).forEach((e) => { e.orient = '\\'; });
+  } catch {}
+  requestAnimationFrame(frame);
+
+  if (params.has('test')) {
+    const lv = store.get('editor.level', null);
+    if (lv) return startLocal(lv, { type: 'test' }, true);
+  }
+  screen('menu');
+  const code = params.get('room') || params.get('rum');
+  const bana = params.get('level') || params.get('bana');
+  if (code) { $('#in-code').value = code.toUpperCase(); if (store.get('name', '')) joinRoom(code); else { status('#m-status', 'Enter your name and press Join.'); $('#in-name').focus(); } }
+  else if (bana) createRoom({ type: 'custom', code: bana.toUpperCase() });
+}
+boot();

@@ -1,0 +1,97 @@
+{
+  "id": "02-corridor-of-darkness",
+  "name": "Corridor of Darkness",
+  "chapter": 1,
+  "dark": true,
+  "abilities": {
+    "nova": [
+      "lantern"
+    ],
+    "ask": [
+      "push"
+    ]
+  },
+  "hint": "Ask can push blocks, and a block pushed into a pit becomes floor. Shadow floor only holds in Nova's lantern light, so stay together on it. Someone has to stay on the plate on the island while the other finds the lever.",
+  "tiles": [
+    "########################",
+    "#......#..._...z_______#",
+    "#.N1.K.#..._...:_______#",
+    "#......D.O._...:::_____#",
+    "#..O...#..._...__:_____#",
+    "#......#..._...__::::__#",
+    "###############_____:__#",
+    "#.............#__.2.:__#",
+    "#.............#_____:__#",
+    "#..EE.......L.X::::::__#",
+    "#..EE.........#________#",
+    "#.............#________#",
+    "########################"
+  ],
+  "legend": {
+    "1": {
+      "type": "plate",
+      "out": "a"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "a"
+      ]
+    },
+    "O": {
+      "type": "block"
+    },
+    "2": {
+      "type": "plate",
+      "out": "b"
+    },
+    "L": {
+      "type": "lever",
+      "out": "l"
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "b",
+        "l"
+      ],
+      "mode": "any"
+    },
+    "z": {
+      "type": "shard",
+      "tile": ":"
+    }
+  },
+  "intro": [
+    {
+      "who": "nova",
+      "text": "The lantern in my bag ... it lights up when I touch it!"
+    },
+    {
+      "who": "ask",
+      "text": "I can hardly see a thing. Stay close."
+    },
+    {
+      "who": "nova",
+      "text": "Look, the floor only shows where the light falls. Shadow floor."
+    },
+    {
+      "who": "ask",
+      "text": "And these stone blocks ... I think I can move them."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "Without your lantern I would have walked straight into the dark."
+    },
+    {
+      "who": "nova",
+      "text": "And without you I would still be stuck at the first door."
+    },
+    {
+      "who": "story",
+      "text": "An inscription glimmers on the wall: LIGHT IS SHARED, NOT OWNED."
+    }
+  ]
+}

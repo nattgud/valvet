@@ -1,0 +1,70 @@
+{
+  "id": "14-magnet-causeway",
+  "name": "Magnet Causeway",
+  "chapter": 3,
+  "abilities": {
+    "nova": [
+      "link"
+    ],
+    "ask": [
+      "push",
+      "magnet"
+    ]
+  },
+  "hint": "Each crate Ask pulls falls into the next pit tile. Three crates make a causeway. On the far side Nova links the terminal to switch off the laser.",
+  "tiles": [
+    "####################",
+    "#.....___....v....s#",
+    "#.N...___........T.#",
+    "#.....___..........#",
+    "#.....___.ccc......#",
+    "#.K...___..........#",
+    "#.....___........EE#",
+    "#.....___..........#",
+    "####################"
+  ],
+  "legend": {
+    "c": {
+      "type": "crate"
+    },
+    "v": {
+      "type": "emitter",
+      "dir": "d",
+      "needs": [
+        "t"
+      ],
+      "invert": true
+    },
+    "T": {
+      "type": "terminal",
+      "out": "t"
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "ask",
+      "text": "Three crates and a pit three tiles wide. That is not a coincidence."
+    },
+    {
+      "who": "nova",
+      "text": "And a laser on the other side, wired to a terminal."
+    },
+    {
+      "who": "ask",
+      "text": "You get us past the light. I get us over the deep."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "A road made of crates. The builders would be proud."
+    },
+    {
+      "who": "ask",
+      "text": "Or furious. Hard to tell with them."
+    }
+  ]
+}

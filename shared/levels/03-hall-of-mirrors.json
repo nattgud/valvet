@@ -1,0 +1,104 @@
+{
+  "id": "03-hall-of-mirrors",
+  "name": "Hall of Mirrors",
+  "chapter": 1,
+  "abilities": {
+    "nova": [
+      "lantern",
+      "freeze"
+    ],
+    "ask": [
+      "push",
+      "bridge"
+    ]
+  },
+  "hint": "A block in the beam stops it. The mirror furthest to the left is turned with Use, but stand below it. Freeze the spinning mirror when it sends the beam up towards the receiver.",
+  "tiles": [
+    "######################",
+    "#.N..K...............#",
+    "#.......O............#",
+    "#....................#",
+    "#>...................#",
+    "#....................#",
+    "###############.######",
+    "#.v.......R..........#",
+    "#....................#",
+    "#....................#",
+    "##m.......r..........#",
+    "#....................#",
+    "###############X######",
+    "#........._s_........#",
+    "#.EE......___........#",
+    "#.........___........#",
+    "######################"
+  ],
+  "legend": {
+    "O": {
+      "type": "block"
+    },
+    ">": {
+      "type": "emitter",
+      "dir": "r"
+    },
+    "v": {
+      "type": "emitter",
+      "dir": "d"
+    },
+    "R": {
+      "type": "receiver",
+      "out": "r",
+      "charge": 1.5
+    },
+    "m": {
+      "type": "mirror",
+      "orient": "/"
+    },
+    "r": {
+      "type": "mirror",
+      "orient": "\\",
+      "rotating": 1.2
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "r"
+      ],
+      "timer": 8
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "The Hall of Mirrors. Red beams cross the room like watchful eyes."
+    },
+    {
+      "who": "ask",
+      "text": "Do not touch the beams. I have a feeling they burn."
+    },
+    {
+      "who": "nova",
+      "text": "I have learned something new. I can freeze things for a moment."
+    },
+    {
+      "who": "ask",
+      "text": "And I can build bridges of light. But they do not last long."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "The mirror kept spinning until I made it stop."
+    },
+    {
+      "who": "ask",
+      "text": "And the bridge held just long enough. We are getting good at this."
+    },
+    {
+      "who": "story",
+      "text": "Deep below, something beats, slowly. Like a heart that is running out of strength."
+    }
+  ]
+}

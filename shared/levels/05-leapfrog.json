@@ -1,0 +1,110 @@
+{
+  "id": "05-leapfrog",
+  "name": "Leapfrog",
+  "chapter": 2,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "hint": "Every plate opens a door in the other corridor. Take turns: one of you waits on a plate while the other moves ahead to the next one.",
+  "tiles": [
+    "#######################",
+    "#N.1.A..3..C..5.Q..EEs#",
+    "#GGGGGGGGGGGGGGGGGGGGG#",
+    "#K..B..2..D..4..F.6.EE#",
+    "#######################"
+  ],
+  "legend": {
+    "1": {
+      "type": "plate",
+      "out": "a"
+    },
+    "B": {
+      "type": "door",
+      "needs": [
+        "a"
+      ]
+    },
+    "2": {
+      "type": "plate",
+      "out": "b"
+    },
+    "A": {
+      "type": "door",
+      "needs": [
+        "b"
+      ]
+    },
+    "3": {
+      "type": "plate",
+      "out": "c"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "c"
+      ]
+    },
+    "4": {
+      "type": "plate",
+      "out": "d"
+    },
+    "C": {
+      "type": "door",
+      "needs": [
+        "d"
+      ]
+    },
+    "5": {
+      "type": "plate",
+      "out": "e"
+    },
+    "F": {
+      "type": "door",
+      "needs": [
+        "e"
+      ]
+    },
+    "6": {
+      "type": "plate",
+      "out": "f"
+    },
+    "Q": {
+      "type": "door",
+      "needs": [
+        "f"
+      ]
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "Below the beacon lies the Echo Archive, where the builders kept everything they ever learned."
+    },
+    {
+      "who": "ask",
+      "text": "Two corridors again, and a wall of glass between us."
+    },
+    {
+      "who": "nova",
+      "text": "Then we move like a ladder. You step, I step."
+    },
+    {
+      "who": "vault",
+      "text": "ONE WAITS. ONE WALKS."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "Neither of us could have taken a single step without the other."
+    },
+    {
+      "who": "ask",
+      "text": "Slow, but steady. I like that."
+    }
+  ]
+}

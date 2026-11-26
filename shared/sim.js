@@ -1,0 +1,709 @@
+// Valvet – gemensam spelsimulering. Samma kod körs på servern (som bestämmer)
+// och i webbläsaren (för förutsägelse, övningsläge och baneditorn).
+
+export const TICK = 1 / 20;
+export const PLAYER_R = 0.3;
+export const SPEED = 4.2;
+export const LANTERN_R = 3.5;
+export const ROLES = ['nova', 'ask'];
+export const ROLE_NAMES = { nova: 'Nova', ask: 'Ask' };
+
+export const ABILITIES = {
+  lantern: { role: 'nova', name: 'Lantern', desc: 'Lights up shadow floor so it holds your weight. Press again to put it out.', toggle: true },
+  freeze: { role: 'nova', name: 'Freeze', desc: 'Freezes a sentry, spinning mirror or timed door for 5 seconds.', cooldown: 6, duration: 5, range: 7 },
+  link: { role: 'nova', name: 'Link', desc: 'Wakes a terminal up to 6 tiles away, even through walls and glass.', cooldown: 1, range: 6 },
+  push: { role: 'ask', name: 'Force', desc: 'Walk into a stone block or metal crate to push it.', passive: true },
+  bridge: { role: 'ask', name: 'Bridge', desc: 'Builds an energy bridge across the pit in front of you for 6 seconds.', cooldown: 9, duration: 6, length: 4 },
+  magnet: { role: 'ask', name: 'Magnet', desc: 'Pulls a metal crate in the direction you face towards you.', cooldown: 2, range: 7 },
+};
+export const ROLE_ABILITIES = { nova: ['lantern', 'freeze', 'link'], ask: ['push', 'bridge', 'magnet'] };
+
+export const DIRS = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] };
+export const TILE_CHARS = ['.', '#', '_', ':', 'G', 'E'];
+export const TILE_NAMES = { '.': 'Floor', '#': 'Wall', '_': 'Pit', ':': 'Shadow floor', G: 'Glass', E: 'Exit' };
+
+const DEFAULT_LEGEND = { N: { type: 'spawn', role: 'nova' }, K: { type: 'spawn', role: 'ask' } };
+
+// Standardvärden för varje objekttyp. Nya typer läggs till här, i DYN och i update().
+export const ENTITY_DEFAULTS = {
+  spawn: { role: 'nova' },
+  plate: { out: 'a' },
+  door: { needs: ['a'], mode: 'all', invert: false, timer: 0 },
+  lever: { out: 'a', on: false },
+  terminal: { out: 'a', on: false },
+  block: {},
+  crate: {},
+  emitter: { dir: 'r', needs: [], mode: 'all' },
+  mirror: { orient: '/', rotating: 0, fixed: false },
+  receiver: { out: 'a', charge: 0, latch: false },
+  sentry: { to: null, speed: 2 },
+  checkpoint: {},
+  shard: {},
+};
+export const ENTITY_NAMES = {
+  spawn: 'Start', plate: 'Pressure plate', door: 'Door', lever: 'Lever', terminal: 'Terminal', block: 'Stone block',
+  crate: 'Metal crate', emitter: 'Laser', mirror: 'Mirror', receiver: 'Receiver', sentry: 'Sentry',
+  checkpoint: 'Checkpoint', shard: 'Memory shard',
+};
+
+const SOLID = new Set(['block', 'crate', 'lever', 'terminal', 'emitter', 'mirror', 'receiver']);
+const PUSHABLE = new Set(['block', 'crate']);
+
+// Fält som ändras under spelet och skickas i varje ögonblicksbild
+export const DYN = {
+  plate: ['pressed'], door: ['open', 'frozenUntil', 'openUntil'], lever: ['on'], terminal: ['on'],
+  block: ['x', 'y', 'removed'], crate: ['x', 'y', 'removed'], emitter: ['active'],
+  mirror: ['orient', 'frozenUntil'], receiver: ['active', 'hitT'], sentry: ['px', 'py', 'frozenUntil'],
+  checkpoint: ['lit'], shard: ['taken'],
+};
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const r3 = (v) => Math.round(v * 1000) / 1000;
+
+// Gör om en bana (med eller utan teckenförklaring) till standardformatet
+export function normalizeLevel(raw) {
+  raw = raw || {};
+  const legend = { ...DEFAULT_LEGEND, ...(raw.legend || {}) };
+  const rows = Array.isArray(raw.tiles) ? raw.tiles : [];
+  const height = Math.max(3, Math.min(64, raw.height || rows.length || 3));
+  const width = Math.max(3, Math.min(64, raw.width || Math.max(3, ...rows.map((r) => String(r).length))));
+  const tiles = [];
+  const entities = [];
+  for (let y = 0; y < height; y++) {
+    const src = String(rows[y] ?? '');
+    let row = '';
+    for (let x = 0; x < width; x++) {
+      const c = src[x] ?? '#';
+      if (TILE_CHARS.includes(c)) { row += c; continue; }
+      const def = legend[c];
+      if (def) {
+        const { tile = '.', ...e } = def;
+        row += TILE_CHARS.includes(tile) ? tile : '.';
+        entities.push({ ...e, x, y });
+      } else row += '.';
+    }
+    tiles.push(row);
+  }
+  for (const e of raw.entities || []) entities.push({ ...e });
+  const ab = raw.abilities || {};
+  return {
+    id: raw.id || 'custom',
+    name: String(raw.name || 'Untitled level').slice(0, 60),
+    chapter: raw.chapter || null,
+    width, height, tiles,
+    entities: entities
+      .filter((e) => ENTITY_DEFAULTS[e.type] && Number.isInteger(e.x) && Number.isInteger(e.y))
+      .map((e) => ({ ...clone(ENTITY_DEFAULTS[e.type]), ...e })),
+    dark: !!raw.dark,
+    abilities: {
+      nova: (ab.nova || []).filter((a) => ROLE_ABILITIES.nova.includes(a)),
+      ask: (ab.ask || []).filter((a) => ROLE_ABILITIES.ask.includes(a)),
+    },
+    intro: Array.isArray(raw.intro) ? raw.intro : [],
+    outro: Array.isArray(raw.outro) ? raw.outro : [],
+    hint: raw.hint || '',
+    par: raw.par || 0,
+  };
+}
+
+// Kontrollerar en egen bana. Returnerar en lista med problem (tom = ok).
+export function validateLevel(raw) {
+  const errs = [];
+  const L = normalizeLevel(raw);
+  if (L.width > 48 || L.height > 32) errs.push('The level can be at most 48 × 32 tiles.');
+  if (L.entities.length > 400) errs.push('Too many objects (at most 400).');
+  const spawns = L.entities.filter((e) => e.type === 'spawn');
+  if (!spawns.some((s) => s.role === 'nova')) errs.push('Start point for Nova is missing.');
+  if (!spawns.some((s) => s.role === 'ask')) errs.push('Start point for Ask is missing.');
+  if (!L.tiles.some((r) => r.includes('E'))) errs.push('The level needs at least one exit tile.');
+  for (const s of spawns) {
+    const t = L.tiles[s.y]?.[s.x];
+    if (t === '#' || t === 'G' || t === '_' || t === ':' || t === undefined) errs.push(`The start point for ${s.role === 'nova' ? 'Nova' : 'Ask'} is ${t === undefined ? 'outside the level' : 'on ' + TILE_NAMES[t].toLowerCase()}.`);
+  }
+  const outs = new Set(L.entities.filter((e) => e.out).map((e) => e.out));
+  for (const e of L.entities) {
+    for (const n of e.needs || []) if (!outs.has(n)) errs.push(`${ENTITY_NAMES[e.type]} at (${e.x},${e.y}) waits for signal "${n}" that nothing sends.`);
+  }
+  return errs;
+}
+
+export class Sim {
+  constructor(level) {
+    this.level = normalizeLevel(level);
+    this.epoch = 0;
+    this.reset();
+  }
+
+  reset() {
+    const L = this.level;
+    this.w = L.width; this.h = L.height;
+    this.tiles = L.tiles.map((r) => r.split(''));
+    this.rev = (this.rev || 0) + 1;
+    this.epoch++;
+    this.time = 0;
+    this.ents = [];
+    const spawns = {};
+    let id = 1;
+    for (const src of L.entities) {
+      if (src.type === 'spawn') { spawns[src.role] = src; continue; }
+      const e = clone(src);
+      e.id = id++;
+      this.initEnt(e);
+      this.ents.push(e);
+    }
+    this.players = ROLES.map((role, i) => {
+      const s = spawns[role] || spawns[ROLES[1 - i]] || { x: 1, y: 1 };
+      const x = s.x + 0.5, y = s.y + 0.5;
+      return { i, role, x, y, sx: x, sy: y, dir: [0, 1], mx: 0, my: 0, alive: true, respawnAt: 0, lantern: false, cd: {}, warp: 0, pushT: 0, hintT: 0 };
+    });
+    this.bridges = [];
+    this.signals = {};
+    this.beams = [];
+    this.events = [];
+    this.complete = false;
+    this.shards = 0;
+    this.totalShards = this.ents.filter((e) => e.type === 'shard').length;
+    this.deaths = 0;
+    this.bridgeId = 0;
+  }
+
+  initEnt(e) {
+    switch (e.type) {
+      case 'door': e.open = false; e.openUntil = 0; e.prevCond = false; e.frozenUntil = 0; break;
+      case 'lever': case 'terminal': e.on = !!e.on; break;
+      case 'block': case 'crate': e.removed = false; e.pull = null; break;
+      case 'emitter': e.active = true; break;
+      case 'mirror': e.rotT = 0; e.frozenUntil = 0; break;
+      case 'receiver': e.active = false; e.hitT = 0; break;
+      case 'sentry': {
+        const to = Array.isArray(e.to) ? e.to : [e.x, e.y];
+        e.ax = e.x; e.ay = e.y; e.bx = to[0]; e.by = to[1];
+        e.s = 0; e.sd = 1; e.px = e.x + 0.5; e.py = e.y + 0.5; e.frozenUntil = 0;
+        break;
+      }
+      case 'plate': e.pressed = false; break;
+      case 'checkpoint': e.lit = false; break;
+      case 'shard': e.taken = false; break;
+    }
+  }
+
+  ev(e) { this.events.push(e); }
+  takeEvents() { return this.events.splice(0); }
+  has(p, a) { return this.level.abilities[p.role].includes(a); }
+  frozen(e) { return (e.frozenUntil || 0) > this.time; }
+
+  // ---------- Rutor och kollision ----------
+  tile(x, y) { return x < 0 || y < 0 || x >= this.w || y >= this.h ? '#' : this.tiles[y][x]; }
+  setTile(x, y, c) { this.tiles[y][x] = c; this.rev++; }
+  bridged(x, y) {
+    for (const b of this.bridges) for (const t of b.tiles) if (t[0] === x && t[1] === y) return true;
+    return false;
+  }
+  lit(x, y) {
+    for (const p of this.players) {
+      if (!p.alive || !p.lantern) continue;
+      const dx = x + 0.5 - p.x, dy = y + 0.5 - p.y;
+      if (dx * dx + dy * dy <= LANTERN_R * LANTERN_R) return true;
+    }
+    return false;
+  }
+  floorOK(x, y) {
+    const t = this.tile(x, y);
+    if (t === '#' || t === 'G') return false;
+    if (t === '_') return this.bridged(x, y);
+    if (t === ':') return this.lit(x, y) || this.bridged(x, y);
+    return true;
+  }
+  entAt(x, y, pred) {
+    for (const e of this.ents) if (e.x === x && e.y === y && !e.removed && (!pred || pred(e))) return e;
+    return null;
+  }
+  solidAt(x, y) { return this.entAt(x, y, (e) => SOLID.has(e.type) || (e.type === 'door' && !e.open)); }
+  canEnter(x, y) { return this.floorOK(x, y) && !this.solidAt(x, y); }
+  playerOn(x, y, shrink = 0.05) {
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      if (p.x + PLAYER_R - shrink > x && p.x - PLAYER_R + shrink < x + 1 && p.y + PLAYER_R - shrink > y && p.y - PLAYER_R + shrink < y + 1) return p;
+    }
+    return null;
+  }
+  playerCenterOn(x, y) {
+    for (const p of this.players) if (p.alive && Math.floor(p.x) === x && Math.floor(p.y) === y) return p;
+    return null;
+  }
+
+  // ---------- Rörelse ----------
+  movePlayer(p, mx, my, dt) {
+    p.mx = mx; p.my = my;
+    if (!p.alive) return;
+    const len = Math.hypot(mx, my);
+    if (len > 1) { mx /= len; my /= len; }
+    if (len > 0.25) p.dir = Math.abs(mx) > Math.abs(my) ? [Math.sign(mx), 0] : [0, Math.sign(my)];
+    const sp = SPEED * dt;
+    if (mx) this.moveAxis(p, mx * sp, 0, dt, true);
+    if (my) this.moveAxis(p, 0, my * sp, dt, true);
+  }
+
+  // Flyttar längs en axel och stannar mot det som inte går att gå in i.
+  // Rutor man redan står i blockerar inte, så att man alltid kan ta sig ut.
+  moveAxis(p, dx, dy, dt, assist) {
+    const r = PLAYER_R, E = 1e-4;
+    if (dx) {
+      let nx = p.x + dx;
+      const cur = dx > 0 ? Math.floor(p.x + r - E) : Math.floor(p.x - r);
+      const tx = dx > 0 ? Math.floor(nx + r - E) : Math.floor(nx - r);
+      if (tx !== cur) {
+        const y0 = Math.floor(p.y - r), y1 = Math.floor(p.y + r - E);
+        let blocked = false;
+        for (let ty = y0; ty <= y1; ty++) if (!this.canEnter(tx, ty)) blocked = true;
+        if (blocked) {
+          nx = dx > 0 ? tx - r - E : tx + 1 + r + E;
+          // Hörnhjälp: glid in i öppningen om man nästan träffar den
+          const cy = Math.floor(p.y);
+          if (assist && this.canEnter(tx, cy)) {
+            const off = cy + 0.5 - p.y;
+            const step = Math.sign(off) * Math.min(Math.abs(off), SPEED * dt * 0.8);
+            if (step) this.moveAxis(p, 0, step, dt, false);
+          }
+        }
+      }
+      p.x = nx;
+    }
+    if (dy) {
+      let ny = p.y + dy;
+      const cur = dy > 0 ? Math.floor(p.y + r - E) : Math.floor(p.y - r);
+      const ty = dy > 0 ? Math.floor(ny + r - E) : Math.floor(ny - r);
+      if (ty !== cur) {
+        const x0 = Math.floor(p.x - r), x1 = Math.floor(p.x + r - E);
+        let blocked = false;
+        for (let tx = x0; tx <= x1; tx++) if (!this.canEnter(tx, ty)) blocked = true;
+        if (blocked) {
+          ny = dy > 0 ? ty - r - E : ty + 1 + r + E;
+          const cx = Math.floor(p.x);
+          if (assist && this.canEnter(cx, ty)) {
+            const off = cx + 0.5 - p.x;
+            const step = Math.sign(off) * Math.min(Math.abs(off), SPEED * dt * 0.8);
+            if (step) this.moveAxis(p, step, 0, dt, false);
+          }
+        }
+      }
+      p.y = ny;
+    }
+  }
+
+  // Servern tar emot en position från klienten och godtar den om den går att nå.
+  // Returnerar true om positionen fick rättas (klienten ska då hoppa till serverns läge).
+  acceptPosition(p, nx, ny, maxDist) {
+    if (!p.alive || !Number.isFinite(nx) || !Number.isFinite(ny)) return false;
+    let dx = nx - p.x, dy = ny - p.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 2.5) return true;
+    if (d > maxDist) { dx *= maxDist / d; dy *= maxDist / d; }
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 0.2));
+    for (let i = 0; i < steps; i++) {
+      this.moveAxis(p, dx / steps, 0, 0, false);
+      this.moveAxis(p, 0, dy / steps, 0, false);
+    }
+    return Math.hypot(p.x - nx, p.y - ny) > 0.35;
+  }
+
+  // ---------- Block ----------
+  moveBlock(b, dx, dy) {
+    const nx = b.x + dx, ny = b.y + dy;
+    const t = this.tile(nx, ny);
+    if (t === '#' || t === 'G' || t === ':') return false;
+    if (this.solidAt(nx, ny) || this.playerOn(nx, ny)) return false;
+    if (this.entAt(nx, ny, (e) => e.type === 'door')?.open === false) return false;
+    b.fx = b.x; b.fy = b.y; b.x = nx; b.y = ny; b.mt = this.time;
+    if (t === '_') {
+      b.removed = true; b.pull = null;
+      this.setTile(nx, ny, '.');
+      this.ev({ t: 'fill', x: nx, y: ny });
+    }
+    return true;
+  }
+
+  checkPush(p, dt) {
+    if (!p.alive || Math.hypot(p.mx, p.my) < 0.5) { p.pushT = 0; return; }
+    const d = Math.abs(p.mx) > Math.abs(p.my) ? [Math.sign(p.mx), 0] : [0, Math.sign(p.my)];
+    const r = PLAYER_R;
+    let tx, ty, gap, off;
+    if (d[0]) {
+      const edge = p.x + d[0] * r;
+      tx = Math.floor(edge + d[0] * 0.06); ty = Math.floor(p.y);
+      gap = d[0] > 0 ? tx - edge : edge - (tx + 1);
+      off = Math.abs(p.y - (ty + 0.5));
+    } else {
+      const edge = p.y + d[1] * r;
+      ty = Math.floor(edge + d[1] * 0.06); tx = Math.floor(p.x);
+      gap = d[1] > 0 ? ty - edge : edge - (ty + 1);
+      off = Math.abs(p.x - (tx + 0.5));
+    }
+    const b = this.entAt(tx, ty, (e) => PUSHABLE.has(e.type));
+    if (!b || gap > 0.08 || off > 0.32) { p.pushT = 0; return; }
+    if (!this.has(p, 'push')) {
+      if (this.time > p.hintT) { p.hintT = this.time + 5; this.ev({ t: 'heavy', p: p.i }); }
+      return;
+    }
+    p.pushT += dt;
+    if (p.pushT >= 0.15) {
+      p.pushT = 0;
+      if (this.moveBlock(b, d[0], d[1])) this.ev({ t: 'push', x: b.x, y: b.y });
+    }
+  }
+
+  // ---------- Mål för förmågor (används även av klienten för att visa siktet) ----------
+  entPos(e) { return e.type === 'sentry' ? [e.px, e.py] : [e.x + 0.5, e.y + 0.5]; }
+
+  los(x0, y0, x1, y1) {
+    const d = Math.hypot(x1 - x0, y1 - y0);
+    const n = Math.ceil(d / 0.2);
+    const ex = Math.floor(x1), ey = Math.floor(y1);
+    for (let i = 1; i < n; i++) {
+      const x = Math.floor(x0 + ((x1 - x0) * i) / n), y = Math.floor(y0 + ((y1 - y0) * i) / n);
+      if (x === ex && y === ey) continue;
+      if (this.tile(x, y) === '#') return false;
+    }
+    return true;
+  }
+
+  freezeTarget(p) {
+    let best = null, bs = Infinity;
+    for (const e of this.ents) {
+      if (e.removed) continue;
+      if (!(e.type === 'sentry' || (e.type === 'mirror' && e.rotating > 0) || (e.type === 'door' && e.timer > 0))) continue;
+      const [ex, ey] = this.entPos(e);
+      const dx = ex - p.x, dy = ey - p.y, d = Math.hypot(dx, dy);
+      if (d > ABILITIES.freeze.range || !this.los(p.x, p.y, ex, ey)) continue;
+      const dot = d > 0.01 ? (dx * p.dir[0] + dy * p.dir[1]) / d : 1;
+      const s = d * (dot > 0.5 ? 1 : dot > -0.2 ? 2.5 : 5);
+      if (s < bs) { bs = s; best = e; }
+    }
+    return best;
+  }
+
+  linkTarget(p) {
+    let best = null, bd = Infinity;
+    for (const e of this.ents) {
+      if (e.type !== 'terminal') continue;
+      const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y);
+      if (d <= ABILITIES.link.range && d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  magnetTarget(p) {
+    let x = Math.floor(p.x), y = Math.floor(p.y);
+    for (let i = 0; i < ABILITIES.magnet.range; i++) {
+      x += p.dir[0]; y += p.dir[1];
+      const t = this.tile(x, y);
+      if (t === '#' || t === 'G') return null;
+      const s = this.solidAt(x, y);
+      if (s) return s.type === 'crate' ? s : null;
+    }
+    return null;
+  }
+
+  bridgeTiles(p) {
+    const out = [];
+    let x = Math.floor(p.x), y = Math.floor(p.y);
+    for (let i = 0; i < ABILITIES.bridge.length; i++) {
+      x += p.dir[0]; y += p.dir[1];
+      if (this.tile(x, y) !== '_') break;
+      out.push([x, y]);
+    }
+    return out;
+  }
+
+  interactTarget(p) {
+    let best = null, bd = 1.4;
+    for (const e of this.ents) {
+      if (!(e.type === 'lever' || e.type === 'terminal' || (e.type === 'mirror' && !e.fixed && !(e.rotating > 0)))) continue;
+      const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  // Det mål en förmåga skulle träffa just nu (för siktet på skärmen)
+  aim(p, a) {
+    if (a === 'freeze') return this.freezeTarget(p);
+    if (a === 'link') return this.linkTarget(p);
+    if (a === 'magnet') return this.magnetTarget(p);
+    if (a === 'interact') return this.interactTarget(p);
+    return null;
+  }
+
+  // ---------- Handlingar ----------
+  action(i, a) {
+    const p = this.players[i];
+    if (!p || !p.alive || this.complete) return;
+    if (a === 'interact') return this.interact(p);
+    if (!ABILITIES[a] || !this.has(p, a) || ABILITIES[a].passive) return;
+    const info = ABILITIES[a];
+    if (info.toggle) {
+      p.lantern = !p.lantern;
+      this.ev({ t: 'lantern', p: i, on: p.lantern });
+      return;
+    }
+    if ((p.cd[a] || 0) > this.time) return;
+    let ok = false;
+    if (a === 'freeze') {
+      const e = this.freezeTarget(p);
+      if (e) {
+        e.frozenUntil = this.time + info.duration;
+        const [x, y] = this.entPos(e);
+        this.ev({ t: 'freeze', x, y });
+        ok = true;
+      }
+    } else if (a === 'link') {
+      const e = this.linkTarget(p);
+      if (e) {
+        e.on = !e.on;
+        this.ev({ t: 'link', x: e.x + 0.5, y: e.y + 0.5, p: i, on: e.on });
+        ok = true;
+      }
+    } else if (a === 'bridge') {
+      const tiles = this.bridgeTiles(p);
+      if (tiles.length) {
+        this.bridges.push({ id: ++this.bridgeId, until: this.time + info.duration, tiles });
+        this.ev({ t: 'bridge', x: tiles[0][0] + 0.5, y: tiles[0][1] + 0.5 });
+        ok = true;
+      }
+    } else if (a === 'magnet') {
+      const e = this.magnetTarget(p);
+      if (e) {
+        e.pull = { dx: -p.dir[0], dy: -p.dir[1], t: 0.1 };
+        this.ev({ t: 'magnet', x: e.x + 0.5, y: e.y + 0.5 });
+        ok = true;
+      }
+    }
+    if (ok) p.cd[a] = this.time + info.cooldown;
+    else this.ev({ t: 'fail', p: i, a });
+  }
+
+  interact(p) {
+    const e = this.interactTarget(p);
+    if (!e) return;
+    if (e.type === 'lever') {
+      e.on = !e.on;
+      this.ev({ t: 'lever', x: e.x + 0.5, y: e.y + 0.5, on: e.on });
+    } else if (e.type === 'mirror') {
+      e.orient = e.orient === '/' ? '\\' : '/';
+      this.ev({ t: 'mirror', x: e.x + 0.5, y: e.y + 0.5 });
+    } else if (e.type === 'terminal') {
+      this.ev({ t: 'linkOnly', p: p.i });
+    }
+  }
+
+  kill(p, why) {
+    if (!p.alive) return;
+    p.alive = false;
+    p.respawnAt = this.time + 1.2;
+    this.deaths++;
+    this.ev({ t: 'die', p: p.i, why, x: p.x, y: p.y });
+  }
+
+  cond(e) {
+    if (!e.needs || !e.needs.length) return true;
+    const c = e.mode === 'any' ? e.needs.some((n) => this.signals[n]) : e.needs.every((n) => this.signals[n]);
+    return e.invert ? !c : c;
+  }
+
+  traceBeam(em, hits) {
+    let [dx, dy] = DIRS[em.dir] || DIRS.r;
+    let x = em.x, y = em.y;
+    const pts = [[x + 0.5, y + 0.5]];
+    const cells = [];
+    for (let n = 0; n < 300; n++) {
+      x += dx; y += dy;
+      if (this.tile(x, y) === '#') { pts.push([x + 0.5 - dx * 0.5, y + 0.5 - dy * 0.5]); break; }
+      const s = this.solidAt(x, y);
+      if (s) {
+        if (s.type === 'mirror') {
+          pts.push([x + 0.5, y + 0.5]);
+          [dx, dy] = s.orient === '/' ? [-dy, -dx] : [dy, dx];
+          continue;
+        }
+        if (s.type === 'receiver') { pts.push([x + 0.5, y + 0.5]); hits.add(s); break; }
+        pts.push([x + 0.5 - dx * 0.5, y + 0.5 - dy * 0.5]);
+        break;
+      }
+      cells.push([x, y, dx !== 0]);
+    }
+    return { pts, cells };
+  }
+
+  // ---------- Ett steg i simuleringen ----------
+  update(dt) {
+    if (this.complete) return;
+    this.time += dt;
+    const T = this.time;
+
+    for (const p of this.players) {
+      if (!p.alive && T >= p.respawnAt) {
+        p.alive = true; p.x = p.sx; p.y = p.sy; p.warp++;
+        this.ev({ t: 'respawn', p: p.i });
+      }
+    }
+    for (const p of this.players) this.checkPush(p, dt);
+
+    for (const e of this.ents) {
+      if (!e.pull || e.removed) continue;
+      e.pull.t += dt;
+      if (e.pull.t >= 0.13) {
+        e.pull.t = 0;
+        if (!this.moveBlock(e, e.pull.dx, e.pull.dy)) e.pull = null;
+      }
+    }
+
+    const before = this.bridges.length;
+    this.bridges = this.bridges.filter((b) => b.until > T);
+    if (this.bridges.length !== before) this.ev({ t: 'bridgeEnd' });
+
+    // Signaler från plattor, spakar, terminaler och mottagare
+    const sig = {};
+    for (const e of this.ents) {
+      if (e.type === 'plate') {
+        const was = e.pressed;
+        e.pressed = !!(this.playerCenterOn(e.x, e.y) || this.entAt(e.x, e.y, (b) => PUSHABLE.has(b.type)));
+        if (e.pressed !== was) this.ev({ t: e.pressed ? 'plateOn' : 'plateOff', x: e.x + 0.5, y: e.y + 0.5 });
+        if (e.pressed) sig[e.out] = true;
+      } else if ((e.type === 'lever' || e.type === 'terminal') && e.on) sig[e.out] = true;
+      else if (e.type === 'receiver' && e.active) sig[e.out] = true;
+    }
+    this.signals = sig;
+
+    for (const e of this.ents) {
+      if (e.type === 'door') {
+        const c = this.cond(e);
+        let want;
+        if (e.timer > 0) {
+          if (c && !e.prevCond) e.openUntil = T + e.timer;
+          e.prevCond = c;
+          if (this.frozen(e)) { if (e.open) e.openUntil = Math.max(e.openUntil, T + dt); }
+          want = c || T < e.openUntil;
+        } else want = c;
+        if (!want && e.open && (this.playerOn(e.x, e.y, 0.02) || this.entAt(e.x, e.y, (b) => PUSHABLE.has(b.type)))) want = true;
+        if (want !== e.open) { e.open = want; this.ev({ t: want ? 'doorOpen' : 'doorClose', x: e.x + 0.5, y: e.y + 0.5 }); }
+      } else if (e.type === 'emitter') {
+        e.active = this.cond(e);
+      } else if (e.type === 'mirror' && e.rotating > 0 && !this.frozen(e)) {
+        e.rotT += dt;
+        if (e.rotT >= e.rotating) { e.rotT -= e.rotating; e.orient = e.orient === '/' ? '\\' : '/'; }
+      } else if (e.type === 'sentry' && !this.frozen(e)) {
+        const len = Math.hypot(e.bx - e.ax, e.by - e.ay);
+        if (len > 0) {
+          e.s += (e.sd * e.speed * dt) / len;
+          if (e.s >= 1) { e.s = 1; e.sd = -1; } else if (e.s <= 0) { e.s = 0; e.sd = 1; }
+        }
+        e.px = e.ax + (e.bx - e.ax) * e.s + 0.5;
+        e.py = e.ay + (e.by - e.ay) * e.s + 0.5;
+      }
+    }
+
+    // Laserstrålar
+    const hits = new Set();
+    this.beams = [];
+    for (const e of this.ents) if (e.type === 'emitter' && e.active) this.beams.push(this.traceBeam(e, hits));
+    for (const e of this.ents) {
+      if (e.type !== 'receiver') continue;
+      if (hits.has(e)) {
+        e.hitT += dt;
+        if (!e.active && e.hitT >= e.charge) { e.active = true; this.ev({ t: 'charged', x: e.x + 0.5, y: e.y + 0.5 }); }
+      } else {
+        e.hitT = 0;
+        if (!e.latch) e.active = false;
+      }
+    }
+
+    // Faror
+    const r = PLAYER_R - 0.06;
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      for (const b of this.beams) {
+        for (const [x, y, h] of b.cells) {
+          const bx0 = h ? x : x + 0.4, bx1 = h ? x + 1 : x + 0.6, by0 = h ? y + 0.4 : y, by1 = h ? y + 0.6 : y + 1;
+          if (p.x + r > bx0 && p.x - r < bx1 && p.y + r > by0 && p.y - r < by1) { this.kill(p, 'laser'); break; }
+        }
+        if (!p.alive) break;
+      }
+      if (!p.alive) continue;
+      for (const e of this.ents) {
+        if (e.type === 'sentry' && !this.frozen(e) && Math.hypot(e.px - p.x, e.py - p.y) < 0.62) { this.kill(p, 'sentry'); break; }
+      }
+      if (!p.alive) continue;
+      if (!this.floorOK(Math.floor(p.x), Math.floor(p.y))) this.kill(p, 'fall');
+    }
+
+    // Fragment och kontrollpunkter
+    for (const e of this.ents) {
+      if (e.type === 'shard' && !e.taken) {
+        for (const p of this.players) {
+          if (p.alive && Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y) < 0.6) {
+            e.taken = true; this.shards++;
+            this.ev({ t: 'shard', x: e.x + 0.5, y: e.y + 0.5 });
+            break;
+          }
+        }
+      } else if (e.type === 'checkpoint') {
+        for (const p of this.players) {
+          if (p.alive && Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y) < 0.7 && (p.sx !== e.x + 0.5 || p.sy !== e.y + 0.5)) {
+            p.sx = e.x + 0.5; p.sy = e.y + 0.5;
+            if (!e.lit) { e.lit = true; this.ev({ t: 'checkpoint', x: e.x + 0.5, y: e.y + 0.5 }); }
+          }
+        }
+      }
+    }
+
+    // Båda på utgången = banan klar
+    if (this.players.every((p) => p.alive && this.tile(Math.floor(p.x), Math.floor(p.y)) === 'E')) {
+      this.complete = true;
+      this.ev({ t: 'complete' });
+    }
+  }
+
+  // ---------- Nätverk ----------
+  snapshot(withTiles, events = []) {
+    return {
+      t: r3(this.time),
+      ep: this.epoch,
+      rev: this.rev,
+      tiles: withTiles ? this.tiles.map((r) => r.join('')) : undefined,
+      p: this.players.map((p) => ({ x: r3(p.x), y: r3(p.y), d: p.dir, a: p.alive, l: p.lantern, w: p.warp, cd: p.cd })),
+      e: this.ents.map((e) => (DYN[e.type] || []).map((k) => (typeof e[k] === 'number' ? r3(e[k]) : e[k]))),
+      b: this.bridges.map((b) => [b.id, r3(b.until), b.tiles]),
+      bm: this.beams.map((b) => b.pts),
+      sh: this.shards,
+      dn: this.deaths,
+      c: this.complete,
+      ev: events,
+    };
+  }
+
+  // Används av klienten. Den egna spelarens position behålls (förutsägelse) om den inte ska rättas.
+  applySnapshot(s, me) {
+    if (s.tiles) this.tiles = s.tiles.map((r) => r.split(''));
+    if (s.rev !== undefined) this.rev = s.rev;
+    this.time = s.t;
+    s.e.forEach((vals, i) => {
+      const e = this.ents[i];
+      if (!e) return;
+      (DYN[e.type] || []).forEach((k, j) => { e[k] = vals[j]; });
+    });
+    this.bridges = s.b.map(([id, until, tiles]) => ({ id, until, tiles }));
+    this.beams = s.bm.map((pts) => ({ pts, cells: [] }));
+    this.shards = s.sh;
+    this.deaths = s.dn;
+    this.complete = s.c;
+    const newEpoch = s.ep !== this.epoch;
+    this.epoch = s.ep;
+    s.p.forEach((sp, i) => {
+      const p = this.players[i];
+      const snap = i !== me || newEpoch || sp.w !== p.warp || !sp.a || !p.alive;
+      p.alive = sp.a; p.lantern = sp.l; p.warp = sp.w; p.cd = sp.cd;
+      if (snap) { p.x = sp.x; p.y = sp.y; }
+      if (i !== me) p.dir = sp.d;
+    });
+  }
+}

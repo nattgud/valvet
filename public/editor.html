@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Valvet – level editor</title>
+  <meta name="theme-color" content="#ffb547">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Nunito:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/editor.css">
+</head>
+<body class="editor">
+  <header id="ed-top">
+    <a href="./" class="btn small" title="To the game">← Game</a>
+    <b id="ed-title">Level editor</b>
+    <div class="ed-actions">
+      <button id="ed-undo" class="small" title="Undo (Ctrl+Z)">↶</button>
+      <button id="ed-redo" class="small" title="Redo (Ctrl+Y)">↷</button>
+      <button id="ed-test" class="small primary">▶ Test</button>
+      <button id="ed-panel-btn" class="small">☰ More</button>
+    </div>
+  </header>
+
+  <main id="ed-main">
+    <div id="ed-stage">
+      <canvas id="ed-cv"></canvas>
+      <div id="ed-zoom">
+        <button id="ed-zin" class="small" aria-label="Zoom in">+</button>
+        <button id="ed-zout" class="small" aria-label="Zoom out">−</button>
+        <button id="ed-zfit" class="small" aria-label="Fit to view">⤢</button>
+      </div>
+      <div id="ed-msg"></div>
+    </div>
+
+    <aside id="ed-panel">
+      <div class="tabs">
+        <button data-tab="tools" class="on">Tools</button>
+        <button data-tab="level">Level</button>
+        <button data-tab="story">Story</button>
+        <button data-tab="file">Save</button>
+      </div>
+
+      <section data-pane="tools">
+        <div id="ed-props"></div>
+        <h4>Floors and walls</h4>
+        <div id="ed-tiles" class="palette"></div>
+        <h4>Objects</h4>
+        <div id="ed-ents" class="palette"></div>
+        <h4>Other</h4>
+        <div id="ed-misc" class="palette"></div>
+        <p class="tip">Drag to paint. Pick <b>Select</b> and tap an object to change it. The same <b>channel</b> (e.g. <i>a</i>) connects plates, levers and terminals to doors and lasers.</p>
+      </section>
+
+      <section data-pane="level" hidden>
+        <label class="field">Name<input id="lv-name" maxlength="40"></label>
+        <div class="row two">
+          <label class="field">Width<input id="lv-w" type="number" min="5" max="48"></label>
+          <label class="field">Height<input id="lv-h" type="number" min="5" max="32"></label>
+        </div>
+        <button id="lv-resize">Resize</button>
+        <label class="check"><input id="lv-dark" type="checkbox"> Dark level (only lanterns and lights are visible)</label>
+        <h4>Nova's abilities</h4>
+        <div id="lv-ab-nova" class="checks"></div>
+        <h4>Ask's abilities</h4>
+        <div id="lv-ab-ask" class="checks"></div>
+        <label class="field">Hint<textarea id="lv-hint" rows="3" maxlength="300"></textarea></label>
+        <h4>Start from an existing level</h4>
+        <div class="row">
+          <select id="lv-template"></select>
+          <button id="lv-load-tpl">Open</button>
+        </div>
+        <button id="lv-new" class="ghost">New empty level</button>
+      </section>
+
+      <section data-pane="story" hidden>
+        <p class="tip">One line of dialogue per row. Start the row with <b>nova:</b>, <b>ask:</b>, <b>vault:</b> or <b>narrator:</b>.</p>
+        <label class="field">Before the level<textarea id="lv-intro" rows="7"></textarea></label>
+        <label class="field">After the level<textarea id="lv-outro" rows="5"></textarea></label>
+      </section>
+
+      <section data-pane="file" hidden>
+        <button id="ed-check">Check level</button>
+        <ul id="ed-errors"></ul>
+        <button id="ed-publish" class="primary">Publish and get a code</button>
+        <div id="ed-pub" hidden>
+          <p>Level code: <b id="ed-code" class="code"></b></p>
+          <div class="row two">
+            <button id="ed-copy">Copy play link</button>
+            <a id="ed-play" class="btn primary" href="#">Play with a friend</a>
+          </div>
+        </div>
+        <h4>Open a published level</h4>
+        <div class="row">
+          <input id="ed-load-code" maxlength="6" placeholder="Level code" autocapitalize="characters">
+          <button id="ed-load">Open</button>
+        </div>
+        <h4>File</h4>
+        <div class="row two">
+          <button id="ed-export">Save as file</button>
+          <button id="ed-import">Open file</button>
+        </div>
+        <input id="ed-file" type="file" accept=".json,application/json" hidden>
+        <p id="ed-status" class="status"></p>
+      </section>
+    </aside>
+  </main>
+
+  <div id="toasts"></div>
+  <script type="module" src="js/editor.js"></script>
+</body>
+</html>

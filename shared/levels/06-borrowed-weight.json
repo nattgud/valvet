@@ -1,0 +1,83 @@
+{
+  "id": "06-borrowed-weight",
+  "name": "Borrowed Weight",
+  "chapter": 2,
+  "abilities": {
+    "nova": [],
+    "ask": [
+      "push"
+    ]
+  },
+  "hint": "The way out needs both plates held down, but you both have to leave. Let the stone blocks do the standing. Nova can open the middle door for Ask.",
+  "tiles": [
+    "###################",
+    "#.......#........s#",
+    "#.N.....#.....K...#",
+    "#...O...#.........#",
+    "#.......D....O....#",
+    "#.3.....#.........#",
+    "#...1...#....2....#",
+    "#.......#.........#",
+    "####X##############",
+    "#.................#",
+    "#.......EE........#",
+    "###################"
+  ],
+  "legend": {
+    "O": {
+      "type": "block"
+    },
+    "1": {
+      "type": "plate",
+      "out": "a"
+    },
+    "2": {
+      "type": "plate",
+      "out": "b"
+    },
+    "3": {
+      "type": "plate",
+      "out": "c"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "c"
+      ]
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "a",
+        "b"
+      ]
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "ask",
+      "text": "Two plates, one door, and we both need to get through it."
+    },
+    {
+      "who": "nova",
+      "text": "Then something else has to stand on the plates for us."
+    },
+    {
+      "who": "ask",
+      "text": "These blocks look patient enough."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "The stones are still holding the door for us. Thank you, stones."
+    },
+    {
+      "who": "story",
+      "text": "The shelves of the Archive hum faintly as you pass, as if they remember."
+    }
+  ]
+}

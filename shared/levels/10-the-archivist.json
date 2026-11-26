@@ -1,0 +1,95 @@
+{
+  "id": "10-the-archivist",
+  "name": "The Archivist",
+  "chapter": 2,
+  "abilities": {
+    "nova": [
+      "link"
+    ],
+    "ask": [
+      "push",
+      "magnet"
+    ]
+  },
+  "hint": "Pull the metal crate into the pit to make a path. From the far ledge Nova can reach the terminal behind the glass. Below, the crate in the beam is in the way of the receiver.",
+  "tiles": [
+    "#######################",
+    "#........_.....#GGG####",
+    "#.N......_.....#GTG####",
+    "#........_..c..#GGG####",
+    "#..K....._.....########",
+    "#........_.....########",
+    "############D##########",
+    "#...................#E#",
+    "#...................XE#",
+    "#>....c............R###",
+    "#...................###",
+    "#.........s.........###",
+    "#######################"
+  ],
+  "legend": {
+    "c": {
+      "type": "crate"
+    },
+    "T": {
+      "type": "terminal",
+      "out": "t"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "t"
+      ]
+    },
+    ">": {
+      "type": "emitter",
+      "dir": "r"
+    },
+    "R": {
+      "type": "receiver",
+      "out": "r",
+      "charge": 1
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "r"
+      ]
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "The heart of the Archive. A terminal sleeps behind glass, far across a chasm."
+    },
+    {
+      "who": "ask",
+      "text": "My magnet can drag that crate to us. Into the pit, if I am lucky."
+    },
+    {
+      "who": "nova",
+      "text": "And then I can wake the terminal from the other side."
+    },
+    {
+      "who": "vault",
+      "text": "WHAT IS LEARNED MUST BE USED."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "Every trick we learned, in one room."
+    },
+    {
+      "who": "ask",
+      "text": "The Archive seems pleased with us. The shelves are glowing."
+    },
+    {
+      "who": "story",
+      "text": "Deeper still, something ticks. Steady, patient, enormous."
+    }
+  ]
+}

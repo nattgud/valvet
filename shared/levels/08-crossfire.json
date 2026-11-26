@@ -1,0 +1,86 @@
+{
+  "id": "08-crossfire",
+  "name": "Crossfire",
+  "chapter": 2,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "hint": "Either plate switches the laser off. Hold one while your partner crosses, then swap. The exit only opens while the beam reaches the receiver, so be safely out of its way first.",
+  "tiles": [
+    "####################",
+    "#..................#",
+    "#..N.K.a...........#",
+    "#..................#",
+    "#..................#",
+    "#>............m#####",
+    "#..............b#..#",
+    "#...............#EE#",
+    "#...............X..#",
+    "#s............R.#..#",
+    "####################"
+  ],
+  "legend": {
+    ">": {
+      "type": "emitter",
+      "dir": "r",
+      "needs": [
+        "a",
+        "b"
+      ],
+      "mode": "any",
+      "invert": true
+    },
+    "m": {
+      "type": "mirror",
+      "orient": "\\",
+      "fixed": true
+    },
+    "R": {
+      "type": "receiver",
+      "out": "r",
+      "charge": 1.5
+    },
+    "a": {
+      "type": "plate",
+      "out": "a"
+    },
+    "b": {
+      "type": "plate",
+      "out": "b"
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "r"
+      ]
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "A reading hall, cut in half by a beam of red light."
+    },
+    {
+      "who": "nova",
+      "text": "That beam guards the way down. And it powers the door beyond it."
+    },
+    {
+      "who": "ask",
+      "text": "So we need it off to cross, and on to leave. Typical."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "Off, on, off again. My head is spinning."
+    },
+    {
+      "who": "nova",
+      "text": "But we never stood in the light at the wrong moment."
+    }
+  ]
+}

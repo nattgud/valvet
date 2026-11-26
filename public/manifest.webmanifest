@@ -1,0 +1,17 @@
+{
+  "name": "Valvet",
+  "short_name": "Valvet",
+  "description": "A real-time puzzle adventure for two players. Nova and Ask have completely different abilities and must work together to get through the halls of the Vault.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0a0c18",
+  "theme_color": "#ffb547",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

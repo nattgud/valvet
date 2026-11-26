@@ -1,0 +1,135 @@
+{
+  "id": "16-the-mainspring",
+  "name": "The Mainspring",
+  "chapter": 3,
+  "abilities": {
+    "nova": [
+      "lantern",
+      "freeze",
+      "link"
+    ],
+    "ask": [
+      "push",
+      "bridge",
+      "magnet"
+    ]
+  },
+  "hint": "Wake the terminal, pull the crate into the pit and slip past the sentry. One of you holds the plate by the lower door until the other stands on the plate below it. Freeze the spinning mirror when it sends the beam down to the receiver, then bridge the last pit.",
+  "tiles": [
+    "###########################",
+    "#.......#GGG###############",
+    "#.N.....#GTG###############",
+    "#.......#GGG###############",
+    "#.K.....#......._...S...###",
+    "#.......D......._.....p.###",
+    "#.......#......._..c....###",
+    "#########......._.......###",
+    "#########......._......s###",
+    "######################Y####",
+    "#EEE#.____................#",
+    "#EEEX.____............q...#",
+    "#####.____...r...........<#",
+    "#####.____................#",
+    "#####.____.s.H............#",
+    "###########################"
+  ],
+  "legend": {
+    "T": {
+      "type": "terminal",
+      "out": "t"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "t"
+      ]
+    },
+    "c": {
+      "type": "crate"
+    },
+    "S": {
+      "type": "sentry",
+      "to": [
+        20,
+        8
+      ],
+      "speed": 2.4
+    },
+    "p": {
+      "type": "plate",
+      "out": "p"
+    },
+    "q": {
+      "type": "plate",
+      "out": "q"
+    },
+    "Y": {
+      "type": "door",
+      "needs": [
+        "p",
+        "q"
+      ],
+      "mode": "any"
+    },
+    "<": {
+      "type": "emitter",
+      "dir": "l"
+    },
+    "r": {
+      "type": "mirror",
+      "orient": "\\",
+      "rotating": 1.1
+    },
+    "H": {
+      "type": "receiver",
+      "out": "h",
+      "charge": 2,
+      "latch": true
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "h"
+      ]
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "The Mainspring. Every gear in the Clockwork turns because of this one room."
+    },
+    {
+      "who": "nova",
+      "text": "It has stopped. If we start it, the whole Vault wakes up."
+    },
+    {
+      "who": "ask",
+      "text": "Then we use everything. Every single thing."
+    },
+    {
+      "who": "vault",
+      "text": "TWO SHALL WIND THE SPRING."
+    }
+  ],
+  "outro": [
+    {
+      "who": "story",
+      "text": "With a deep groan the Mainspring turns. Gears wake, one by one, all the way up to the beacon."
+    },
+    {
+      "who": "ask",
+      "text": "Listen. The whole mountain is ticking."
+    },
+    {
+      "who": "nova",
+      "text": "We did it. Together, like it always wanted."
+    },
+    {
+      "who": "story",
+      "text": "End of the third act. The Vault goes deeper still, and it will be waiting for you."
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "id": "11-clockwork-mirrors",
+  "name": "Clockwork Mirrors",
+  "chapter": 3,
+  "abilities": {
+    "nova": [
+      "freeze"
+    ],
+    "ask": []
+  },
+  "hint": "The lower mirror can be turned with Use from the tile below it. The spinning mirror never points the same way for long enough, so Nova freezes it when the beam goes down.",
+  "tiles": [
+    "##################",
+    "#................#",
+    "#>.......r.......#",
+    "#................#",
+    "#................#",
+    "#...N.K.........s#",
+    "#................#",
+    "#................#",
+    "#.R......m.......#",
+    "#................#",
+    "###X##############",
+    "#.EE...###########",
+    "##################"
+  ],
+  "legend": {
+    ">": {
+      "type": "emitter",
+      "dir": "r"
+    },
+    "r": {
+      "type": "mirror",
+      "orient": "/",
+      "rotating": 1
+    },
+    "m": {
+      "type": "mirror",
+      "orient": "\\"
+    },
+    "R": {
+      "type": "receiver",
+      "out": "r",
+      "charge": 2,
+      "latch": true
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "r"
+      ]
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "The Clockwork. Gears the size of houses turn in the dark, and mirrors turn with them."
+    },
+    {
+      "who": "ask",
+      "text": "That mirror spins every second. The receiver needs longer than that."
+    },
+    {
+      "who": "nova",
+      "text": "Then I will hold it still. You make sure the light has somewhere to go."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "Two seconds of stillness. That is all the Clockwork needed."
+    },
+    {
+      "who": "nova",
+      "text": "And a mirror pointing the right way."
+    }
+  ]
+}

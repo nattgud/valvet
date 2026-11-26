@@ -1,0 +1,67 @@
+{
+  "id": "15-lights-out",
+  "name": "Lights Out",
+  "chapter": 3,
+  "dark": true,
+  "abilities": {
+    "nova": [
+      "lantern",
+      "freeze"
+    ],
+    "ask": [
+      "bridge"
+    ]
+  },
+  "hint": "Bridge to the shadow island and keep the lantern lit. Ask needs time before the next bridge, so wait on the safe side of the sentry and let Nova freeze it when you cross.",
+  "tiles": [
+    "######################",
+    "#####________________#",
+    "#####________________#",
+    "#####____::S:s____...#",
+    "#.N..____:::::____..E#",
+    "#....____:::::____..E#",
+    "#.K..____:::::____...#",
+    "#####____:::::____...#",
+    "#####________________#",
+    "#####________________#",
+    "######################"
+  ],
+  "legend": {
+    "S": {
+      "type": "sentry",
+      "to": [
+        11,
+        7
+      ],
+      "speed": 1.8
+    },
+    "s": {
+      "type": "shard",
+      "tile": ":"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "A pit with no bottom, and in the middle an island made of shadow."
+    },
+    {
+      "who": "ask",
+      "text": "Two bridges, and I can only build one at a time."
+    },
+    {
+      "who": "nova",
+      "text": "And something is walking on that island. I can hear it ticking."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "Waiting next to that thing was the longest nine seconds of my life."
+    },
+    {
+      "who": "nova",
+      "text": "You did not even blink. I was watching."
+    }
+  ]
+}

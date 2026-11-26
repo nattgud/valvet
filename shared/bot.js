@@ -1,0 +1,351 @@
+// Bot-medspelare för övningsläget. Boten styr den figur som spelaren inte styr.
+// Den följer efter spelaren, går dit spelaren pingar och använder sina förmågor på begäran.
+// Den tar också några egna beslut: undviker strålar och väktare, tänder lyktan vid skuggolv,
+// fryser väktare som kommer för nära och går till en utgång när spelaren står på en.
+import { DIRS, SPEED, ABILITIES } from './sim.js';
+
+const DIR_LIST = Object.values(DIRS);
+const key = (x, y) => x + ',' + y;
+const PUSHABLE = new Set(['block', 'crate']);
+const USABLE = new Set(['lever', 'mirror', 'terminal']);
+
+export class Bot {
+  constructor(sim, i) {
+    this.sim = sim;
+    this.i = i;
+    this.mode = 'follow'; // follow | goto | hold | push | use | exit
+    this.goal = null; // [x, y]
+    this.task = null; // { ent, dir } för knuff och användning
+    this.autoLantern = true;
+    this.thinkT = 0;
+    this.out = []; // meddelanden till gränssnittet: { k: 'emote' | 'say', ... }
+  }
+
+  get p() { return this.sim.players[this.i]; }
+  get human() { return this.sim.players[1 - this.i]; }
+
+  say(text) { this.out.push({ k: 'say', text }); }
+  emote(e) { this.out.push({ k: 'emote', e }); }
+  take() { const o = this.out; this.out = []; return o; }
+
+  // ---------- Order från spelaren ----------
+  follow() { this.mode = 'follow'; this.goal = null; this.task = null; this.emote('ok'); }
+  wait() {
+    const p = this.p;
+    this.mode = 'hold'; this.goal = [Math.floor(p.x), Math.floor(p.y)]; this.task = null;
+    this.emote('wait');
+  }
+  goto(x, y) { this.mode = 'goto'; this.goal = [x, y]; this.task = null; }
+  toggleFollow() { if (this.mode === 'follow') this.wait(); else this.follow(); }
+
+  // En ping på en ruta: gå dit, knuffa blocket, dra i spaken osv. beroende på vad som finns där.
+  pingAt(wx, wy) {
+    const sim = this.sim, p = this.p, h = this.human;
+    const x = Math.floor(wx), y = Math.floor(wy);
+    if (x < 0 || y < 0 || x >= sim.w || y >= sim.h) return;
+    if (p.alive && Math.floor(p.x) === x && Math.floor(p.y) === y) return this.wait();
+    if (h.alive && Math.floor(h.x) === x && Math.floor(h.y) === y) return this.follow();
+    const e = sim.entAt(x, y);
+    if (e && PUSHABLE.has(e.type)) {
+      if (!sim.has(p, 'push')) return this.say('I can’t push blocks. Only Ask can do that.');
+      this.mode = 'push'; this.task = { ent: e }; this.goal = null;
+      return this.emote('go');
+    }
+    if (e && USABLE.has(e.type)) {
+      if (e.type === 'terminal' && !sim.has(p, 'link')) return this.say('Terminals can only be woken with Nova’s Link.');
+      if (e.type === 'mirror' && (e.fixed || e.rotating > 0)) return this.say('That mirror can’t be turned.');
+      this.mode = 'use'; this.task = { ent: e, done: false }; this.goal = null;
+      return this.emote('go');
+    }
+    const t = sim.tile(x, y);
+    if (t === '#' || t === 'G') return this.say('I can’t go there.');
+    this.mode = 'goto'; this.goal = [x, y]; this.task = null;
+    this.emote('go');
+  }
+
+  // Förmågor på begäran. Riktade förmågor väljer själva den riktning där de gör nytta.
+  ability(a) {
+    const sim = this.sim, p = this.p;
+    if (!p.alive) return;
+    if (a === 'interact') {
+      if (sim.interactTarget(p)) sim.action(this.i, 'interact');
+      else this.say('I can’t reach anything from here. Ping a lever or mirror and I’ll go there.');
+      return;
+    }
+    if (!sim.has(p, a)) return;
+    if (a === 'lantern') {
+      sim.action(this.i, a);
+      this.autoLantern = p.lantern; // släcker spelaren lyktan tänder boten den inte själv igen
+      return;
+    }
+    if ((p.cd[a] || 0) > sim.time) return this.say(`${ABILITIES[a].name} is still recharging.`);
+    if (a === 'bridge' || a === 'magnet' || a === 'freeze') {
+      const d = this.bestDir(a);
+      if (!d) return this.say(FAIL[a]);
+      p.dir = d;
+    }
+    const before = p.cd[a] || 0;
+    sim.action(this.i, a);
+    if ((p.cd[a] || 0) === before && a !== 'link') this.say(FAIL[a]);
+    else if (a === 'link' && (p.cd[a] || 0) === before) this.say(FAIL.link);
+  }
+
+  bestDir(a) {
+    const sim = this.sim, p = this.p, h = this.human;
+    const saved = p.dir;
+    let best = null, bs = -Infinity;
+    for (const d of DIR_LIST) {
+      p.dir = d;
+      let s = -Infinity;
+      if (a === 'bridge') {
+        const t = sim.bridgeTiles(p);
+        if (t.length) {
+          // Föredra riktningen mot spelaren eller dit spelaren tittar
+          const [lx, ly] = t[t.length - 1];
+          s = t.length * 2 - Math.hypot(lx + 0.5 - h.x, ly + 0.5 - h.y) * 0.5;
+          // En bro som leder till golv är bättre än en som slutar i avgrunden
+          const nx = lx + d[0], ny = ly + d[1];
+          if (sim.tile(nx, ny) !== '_' && sim.tile(nx, ny) !== '#') s += 6;
+        }
+      } else if (a === 'magnet') {
+        const e = sim.magnetTarget(p);
+        if (e) s = 10 - Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y);
+      } else if (a === 'freeze') {
+        const e = sim.freezeTarget(p);
+        if (e) { const [ex, ey] = sim.entPos(e); s = 10 - Math.hypot(ex - p.x, ey - p.y);
+          // Väktare bara om de är nära spelaren, annars är speglar och tidsdörrar troligare det man vill frysa
+          if (e.type === 'sentry') s += Math.hypot(ex - h.x, ey - h.y) < 3 ? 3 : -4; }
+      }
+      if (s > bs) { bs = s; best = d; }
+    }
+    p.dir = saved;
+    return bs > -Infinity ? best : null;
+  }
+
+  // ---------- Vägval ----------
+  hazards() {
+    const sim = this.sim, bad = new Set();
+    for (const b of sim.beams) for (const [x, y] of b.cells) bad.add(key(x, y));
+    for (const e of sim.ents) {
+      if (e.type !== 'sentry' || e.removed || sim.frozen(e)) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const x = Math.floor(e.px) + dx, y = Math.floor(e.py) + dy;
+        if (Math.hypot(x + 0.5 - e.px, y + 0.5 - e.py) < 1.0) bad.add(key(x, y));
+      }
+    }
+    return bad;
+  }
+
+  passable(x, y, bad) {
+    const sim = this.sim;
+    if (bad.has(key(x, y))) return false;
+    if (sim.canEnter(x, y)) {
+      // Undvik broar som snart försvinner
+      if (sim.tile(x, y) === '_') {
+        for (const b of sim.bridges) if (b.tiles.some((t) => t[0] === x && t[1] === y) && b.until - sim.time < 1.2) return false;
+      }
+      return true;
+    }
+    // Med tänd lykta lyser boten själv upp skuggolvet framför sig
+    return this.p.lantern && this.sim.tile(x, y) === ':' && !sim.solidAt(x, y);
+  }
+
+  // Bredden-först från botens ruta. Returnerar vägen till den första ruta som uppfyller goal().
+  search(goal, bad, limit = 4000) {
+    const p = this.p;
+    const sx = Math.floor(p.x), sy = Math.floor(p.y);
+    const prev = new Map([[key(sx, sy), null]]);
+    const q = [[sx, sy]];
+    let n = 0;
+    while (q.length && n++ < limit) {
+      const [x, y] = q.shift();
+      if (goal(x, y)) {
+        const path = [];
+        let c = [x, y];
+        while (c) { path.push(c); c = prev.get(key(c[0], c[1])); }
+        return path.reverse();
+      }
+      for (const [dx, dy] of DIR_LIST) {
+        const nx = x + dx, ny = y + dy, k = key(nx, ny);
+        if (prev.has(k) || !this.passable(nx, ny, bad)) continue;
+        prev.set(k, [x, y]);
+        q.push([nx, ny]);
+      }
+    }
+    return null;
+  }
+
+  // ---------- Varje bildruta ----------
+  // Returnerar styrspakens riktning [mx, my] för boten.
+  update(dt) {
+    const sim = this.sim, p = this.p, h = this.human;
+    if (!p.alive || sim.complete) return [0, 0];
+    this.autoAbilities();
+    const bad = this.hazards();
+    const here = [Math.floor(p.x), Math.floor(p.y)];
+
+    // Står boten i fara: gå till närmaste säkra ruta först
+    if (bad.has(key(...here))) {
+      const path = this.search((x, y) => !bad.has(key(x, y)), new Set());
+      if (path && path.length > 1) return this.steer(path[1]);
+    }
+
+    // Spelaren står på en utgång: gå till en ledig utgång
+    const hOnExit = h.alive && sim.tile(Math.floor(h.x), Math.floor(h.y)) === 'E';
+    if (hOnExit && this.mode !== 'push' && this.mode !== 'use') {
+      if (sim.tile(...here) === 'E') return this.center(here);
+      const path = this.search((x, y) => sim.tile(x, y) === 'E' && !(Math.floor(h.x) === x && Math.floor(h.y) === y), bad);
+      if (path && path.length > 1) return this.steer(path[1]);
+    }
+
+    switch (this.mode) {
+      case 'follow': {
+        const d = Math.hypot(h.x - p.x, h.y - p.y);
+        if (!h.alive || d < 1.4) return [0, 0];
+        const hx = Math.floor(h.x), hy = Math.floor(h.y);
+        const path = this.search((x, y) => Math.abs(x - hx) + Math.abs(y - hy) <= 1 && Math.hypot(x + 0.5 - h.x, y + 0.5 - h.y) < 1.5, bad);
+        if (!path) return [0, 0];
+        if (path.length === 1) return d > 1.6 ? this.toward(h.x, h.y, 0.7) : [0, 0];
+        return this.steer(path[1]);
+      }
+      case 'goto': case 'hold': {
+        const [gx, gy] = this.goal;
+        if (here[0] === gx && here[1] === gy) { this.mode = 'hold'; return this.center(here); }
+        const path = this.search((x, y) => x === gx && y === gy, bad);
+        if (!path) {
+          if (this.mode === 'goto') { this.thinkT += dt; if (this.thinkT > 1.5) { this.thinkT = 0; this.say('I can’t get there right now. I’ll go as soon as the way opens.'); this.mode = 'hold'; } }
+          return [0, 0];
+        }
+        this.thinkT = 0;
+        return this.steer(path[1]);
+      }
+      case 'push': return this.doPush(bad, here);
+      case 'use': return this.doUse(bad, here);
+    }
+    return [0, 0];
+  }
+
+  doPush(bad, here) {
+    const sim = this.sim, e = this.task.ent, p = this.p;
+    if (e.removed) { this.task = null; this.mode = 'hold'; this.goal = here; return [0, 0]; }
+    if (this.task.from && (e.x !== this.task.from[0] || e.y !== this.task.from[1])) {
+      // Knuffat ett steg: stanna kvar och vänta på nästa order
+      this.mode = 'hold'; this.goal = here; this.task = null;
+      return [0, 0];
+    }
+    if (this.task.dir) {
+      const [dx, dy] = this.task.dir;
+      const sx = e.x - dx, sy = e.y - dy;
+      if (here[0] === sx && here[1] === sy) {
+        // Rätta in sig mot blockets mitt och gå rakt in i det
+        const off = dx ? (sy + 0.5 - p.y) : (sx + 0.5 - p.x);
+        this.task.t = (this.task.t || 0) + 1 / 60;
+        if (this.task.t > 3) { this.say('The block won’t move.'); this.mode = 'hold'; this.goal = here; this.task = null; return [0, 0]; }
+        return dx ? [dx, off * 4] : [off * 4, dy];
+      }
+    }
+    // Välj sida: den närmaste rutan bredvid blocket där blocket har plats att glida åt andra hållet
+    const ok = new Map();
+    for (const d of DIR_LIST) {
+      const sx = e.x - d[0], sy = e.y - d[1], tx = e.x + d[0], ty = e.y + d[1];
+      const t = sim.tile(tx, ty);
+      if (t === '#' || t === 'G' || t === ':' || sim.solidAt(tx, ty)) continue;
+      if (sim.entAt(tx, ty, (o) => o.type === 'door')?.open === false) continue;
+      ok.set(key(sx, sy), d);
+    }
+    const path = this.search((x, y) => ok.has(key(x, y)), bad);
+    if (!path) { this.say('I can’t get at that block to push it.'); this.mode = 'hold'; this.goal = here; this.task = null; return [0, 0]; }
+    const end = path[path.length - 1];
+    this.task.dir = ok.get(key(...end));
+    this.task.from = [e.x, e.y];
+    this.task.t = 0;
+    if (path.length === 1) return this.center(here);
+    return this.steer(path[1]);
+  }
+
+  doUse(bad, here) {
+    const sim = this.sim, e = this.task.ent, p = this.p;
+    if (e.type === 'terminal') {
+      const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y);
+      if (d <= ABILITIES.link.range - 0.3) {
+        if ((p.cd.link || 0) <= sim.time) { sim.action(this.i, 'link'); this.mode = 'hold'; this.goal = here; this.task = null; }
+        return [0, 0];
+      }
+      const path = this.search((x, y) => Math.hypot(e.x - x, e.y - y) <= ABILITIES.link.range - 1, bad);
+      if (!path) { this.say('I can’t get close to the terminal.'); this.mode = 'hold'; this.goal = here; this.task = null; return [0, 0]; }
+      return path.length > 1 ? this.steer(path[1]) : [0, 0];
+    }
+    if (sim.interactTarget(p) === e) {
+      sim.action(this.i, 'interact');
+      this.mode = 'hold'; this.goal = here; this.task = null;
+      return [0, 0];
+    }
+    const path = this.search((x, y) => Math.abs(x - e.x) + Math.abs(y - e.y) === 1, bad);
+    if (!path) { this.say('I can’t get there.'); this.mode = 'hold'; this.goal = here; this.task = null; return [0, 0]; }
+    if (path.length === 1) return this.toward(e.x + 0.5, e.y + 0.5, 0.5);
+    return this.steer(path[1]);
+  }
+
+  autoAbilities() {
+    const sim = this.sim, p = this.p, h = this.human;
+    if (sim.has(p, 'lantern') && this.autoLantern && !p.lantern) {
+      const near = (q) => {
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if (sim.tile(Math.floor(q.x) + dx, Math.floor(q.y) + dy) === ':') return true;
+        return false;
+      };
+      if (near(p) || (h.alive && near(h))) sim.action(this.i, 'lantern');
+    }
+    // Frys en väktare som är på väg in i spelaren
+    if (sim.has(p, 'freeze') && (p.cd.freeze || 0) <= sim.time) {
+      for (const e of sim.ents) {
+        if (e.type !== 'sentry' || sim.frozen(e)) continue;
+        // Bara när väktaren håller på att träffa spelaren; boten själv går undan på egen hand
+        const close = h.alive && this.threat(e, h);
+        if (!close || Math.hypot(e.px - p.x, e.py - p.y) > ABILITIES.freeze.range || !sim.los(p.x, p.y, e.px, e.py)) continue;
+        const saved = p.dir;
+        for (const d of DIR_LIST) { p.dir = d; if (sim.freezeTarget(p) === e) break; }
+        if (sim.freezeTarget(p) === e) { sim.action(this.i, 'freeze'); this.say('I froze the sentry!'); }
+        else p.dir = saved;
+        break;
+      }
+    }
+  }
+
+  // Förutsäger väktarens och spelarens väg en kort stund framåt
+  threat(e, h) {
+    const len = Math.hypot(e.bx - e.ax, e.by - e.ay);
+    let es = e.s, sd = e.sd;
+    const hl = Math.hypot(h.mx, h.my) || 1;
+    for (let t = 0; t <= 0.8; t += 0.05) {
+      const ex = e.ax + (e.bx - e.ax) * es + 0.5, ey = e.ay + (e.by - e.ay) * es + 0.5;
+      const hx = h.x + (h.mx / Math.max(1, hl)) * SPEED * t, hy = h.y + (h.my / Math.max(1, hl)) * SPEED * t;
+      if (Math.hypot(ex - hx, ey - hy) < 0.8) return true;
+      if (len > 0) {
+        es += (sd * e.speed * 0.05) / len;
+        if (es >= 1) { es = 1; sd = -1; } else if (es <= 0) { es = 0; sd = 1; }
+      }
+    }
+    return false;
+  }
+
+  // ---------- Styrning ----------
+  steer([nx, ny]) { return this.toward(nx + 0.5, ny + 0.5, 0); }
+  center([x, y]) {
+    const p = this.p, dx = x + 0.5 - p.x, dy = y + 0.5 - p.y;
+    if (Math.hypot(dx, dy) < 0.06) return [0, 0];
+    return this.toward(x + 0.5, y + 0.5, 0);
+  }
+  toward(tx, ty, stop) {
+    const p = this.p, dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+    if (d <= stop || d < 0.001) return [0, 0];
+    const k = Math.min(1, d / (SPEED / 60));
+    return [(dx / d) * k, (dy / d) * k];
+  }
+}
+
+const FAIL = {
+  bridge: 'There is no pit next to me to bridge.',
+  magnet: 'I don’t see a metal crate in a straight line.',
+  freeze: 'There is nothing to freeze nearby.',
+  link: 'No terminal in range.',
+};

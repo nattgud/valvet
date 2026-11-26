@@ -1,0 +1,7 @@
+{
+  "acts": [
+    { "name": "Act I – The Beacon's Heart", "levels": ["01-awakening", "02-corridor-of-darkness", "03-hall-of-mirrors", "04-the-heart"] },
+    { "name": "Act II – The Echo Archive", "levels": ["05-leapfrog", "06-borrowed-weight", "07-lantern-bearer", "08-crossfire", "09-stopwatch", "10-the-archivist"] },
+    { "name": "Act III – The Clockwork", "levels": ["11-clockwork-mirrors", "12-patrol", "13-two-clocks", "14-magnet-causeway", "15-lights-out", "16-the-mainspring"] }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "id": "04-the-heart",
+  "name": "The Heart",
+  "chapter": 1,
+  "dark": true,
+  "abilities": {
+    "nova": [
+      "lantern",
+      "freeze",
+      "link"
+    ],
+    "ask": [
+      "push",
+      "bridge",
+      "magnet"
+    ]
+  },
+  "hint": "Freeze the sentry and run past it together. Ask: stand by the pit and pull the metal crate across it. Nova reaches the terminal behind the glass from the shadow island, and Ask builds the bridge there. Freeze the spinning mirror when the beam points down at the heart.",
+  "tiles": [
+    "##########################",
+    "#....##############......#",
+    "#N.K...S.................#",
+    "#....##############......#",
+    "###################......#",
+    "###################......#",
+    "###################______#",
+    "###########.......#......#",
+    "##GGG######.......D.pm..m#",
+    "##GTG######.......#......#",
+    "##GGG###::_.......########",
+    "########:z_.......########",
+    "##############X###########",
+    "#>......r...........#....#",
+    "#.........Z.........Y.EE.#",
+    "#.......H...........#....#",
+    "##########################"
+  ],
+  "legend": {
+    "S": {
+      "type": "sentry",
+      "to": [
+        16,
+        2
+      ],
+      "speed": 2.2
+    },
+    "m": {
+      "type": "crate"
+    },
+    "p": {
+      "type": "plate",
+      "out": "p"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "p"
+      ]
+    },
+    "T": {
+      "type": "terminal",
+      "out": "t"
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "t"
+      ]
+    },
+    ">": {
+      "type": "emitter",
+      "dir": "r"
+    },
+    "r": {
+      "type": "mirror",
+      "orient": "/",
+      "rotating": 1.1
+    },
+    "H": {
+      "type": "receiver",
+      "out": "h",
+      "charge": 2,
+      "latch": true
+    },
+    "Z": {
+      "type": "sentry",
+      "to": [
+        18,
+        14
+      ],
+      "speed": 2
+    },
+    "Y": {
+      "type": "door",
+      "needs": [
+        "h"
+      ]
+    },
+    "z": {
+      "type": "shard",
+      "tile": ":"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "The chamber of the heart. Sentries patrol the corridors and the terminals sleep behind glass."
+    },
+    {
+      "who": "nova",
+      "text": "I can wake the terminals with Link, even through the glass."
+    },
+    {
+      "who": "ask",
+      "text": "And my magnet pulls metal towards me. We will need everything we have learned now."
+    },
+    {
+      "who": "vault",
+      "text": "LIGHT THE HEART. TOGETHER."
+    }
+  ],
+  "outro": [
+    {
+      "who": "story",
+      "text": "The beam strikes the heart. A warm glow spreads through the Vault and up through the mountain."
+    },
+    {
+      "who": "nova",
+      "text": "The beacon is shining again!"
+    },
+    {
+      "who": "ask",
+      "text": "But look. Another staircase, even further down."
+    }
+  ]
+}

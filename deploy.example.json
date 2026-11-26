@@ -1,0 +1,13 @@
+{
+  "server": "203.0.113.10",
+  "user": "deploy",
+  "key": "~/.ssh/id_ed25519",
+  "owner": "www-data",
+  "domain": "example.com",
+  "path": "valvet",
+  "webroot": "/var/www/example.com/public_html",
+  "nginxConf": "/etc/nginx/snippets/valvet_mp.conf",
+  "stack": "/opt/stacks/valvet-mp",
+  "port": 8792,
+  "socketPrefix": "/valvet-mp"
+}

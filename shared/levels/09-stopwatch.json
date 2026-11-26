@@ -1,0 +1,71 @@
+{
+  "id": "09-stopwatch",
+  "name": "Stopwatch",
+  "chapter": 2,
+  "abilities": {
+    "nova": [
+      "freeze"
+    ],
+    "ask": []
+  },
+  "hint": "The far door only stays open while the plate is held. Nova can freeze an open timed door, so it stays open even after Ask steps off the plate. Then wait for a gap in the patrol.",
+  "tiles": [
+    "##########################",
+    "#.....#############..S...#",
+    "#.N.K.#############......#",
+    "#.....#############......#",
+    "#....p............T....EE#",
+    "#.....#############......#",
+    "#.....#############......#",
+    "#s....#############.....s#",
+    "##########################"
+  ],
+  "legend": {
+    "p": {
+      "type": "plate",
+      "out": "p"
+    },
+    "T": {
+      "type": "door",
+      "needs": [
+        "p"
+      ],
+      "timer": 1
+    },
+    "S": {
+      "type": "sentry",
+      "to": [
+        21,
+        7
+      ],
+      "speed": 2.5
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "nova",
+      "text": "That door is so far away from its plate."
+    },
+    {
+      "who": "ask",
+      "text": "Whoever holds the plate is left behind."
+    },
+    {
+      "who": "nova",
+      "text": "Not if I stop time for it. Hold the plate, and run when I say."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "I have never run that fast in my life."
+    },
+    {
+      "who": "nova",
+      "text": "Five seconds is longer than it sounds. Almost."
+    }
+  ]
+}

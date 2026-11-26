@@ -1,0 +1,74 @@
+{
+  "id": "13-two-clocks",
+  "name": "Two Clocks",
+  "chapter": 3,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "hint": "Each plate opens the door in the other corridor for three seconds. Step on your plates at the same moment, then both run.",
+  "tiles": [
+    "######################",
+    "#Na...........B......#",
+    "#GGGGGGGGGGGGGG......#",
+    "#Kb...........A....EE#",
+    "###############......#",
+    "###############.....s#",
+    "######################"
+  ],
+  "legend": {
+    "a": {
+      "type": "plate",
+      "out": "a"
+    },
+    "b": {
+      "type": "plate",
+      "out": "b"
+    },
+    "A": {
+      "type": "door",
+      "needs": [
+        "a"
+      ],
+      "timer": 3
+    },
+    "B": {
+      "type": "door",
+      "needs": [
+        "b"
+      ],
+      "timer": 3
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "nova",
+      "text": "Your plate opens my door, and mine opens yours."
+    },
+    {
+      "who": "ask",
+      "text": "Only for three seconds. We will have to be quick."
+    },
+    {
+      "who": "nova",
+      "text": "On three, then. One, two ..."
+    },
+    {
+      "who": "vault",
+      "text": "TOGETHER, OR NOT AT ALL."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "We hit those plates in the same heartbeat."
+    },
+    {
+      "who": "nova",
+      "text": "I think we are starting to tick like this place."
+    }
+  ]
+}

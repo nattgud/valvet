@@ -1,0 +1,39 @@
+# Dependencies and build output
+node_modules/
+dist/
+.cache/
+*.tgz
+
+# Player data written by the server at runtime
+data/
+
+# Personal deploy settings (server, user, key, paths) – see deploy.example.json
+deploy.json
+
+# Secrets and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Databases and logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+npm-debug.log*
+
+# Local tool and editor settings
+.claude/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

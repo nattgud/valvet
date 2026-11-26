@@ -1,0 +1,85 @@
+{
+  "id": "12-patrol",
+  "name": "Patrol",
+  "chapter": 3,
+  "abilities": {
+    "nova": [
+      "freeze"
+    ],
+    "ask": [
+      "push"
+    ]
+  },
+  "hint": "Push the block onto the plate in the middle to open the exit. Nova freezes a sentry when Ask has to walk its path, and the frozen sentry is harmless.",
+  "tiles": [
+    "######################",
+    "####...S......Z.....s#",
+    "####.................#",
+    "####............O....#",
+    "#s.#.................#",
+    "#EEX......p..........#",
+    "#..#.................#",
+    "####.................#",
+    "####..............KN.#",
+    "####.................#",
+    "######################"
+  ],
+  "legend": {
+    "S": {
+      "type": "sentry",
+      "to": [
+        7,
+        9
+      ],
+      "speed": 2.5
+    },
+    "Z": {
+      "type": "sentry",
+      "to": [
+        14,
+        9
+      ],
+      "speed": 2.2
+    },
+    "O": {
+      "type": "block"
+    },
+    "p": {
+      "type": "plate",
+      "out": "a"
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "a"
+      ]
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "Brass sentries march back and forth, keeping time."
+    },
+    {
+      "who": "ask",
+      "text": "The plate is right in the middle of their beat."
+    },
+    {
+      "who": "nova",
+      "text": "You push, I will freeze whoever gets in your way."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "Left, right, left, right. I will hear them in my sleep."
+    },
+    {
+      "who": "ask",
+      "text": "At least they never learned to look up."
+    }
+  ]
+}

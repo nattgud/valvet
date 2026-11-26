@@ -1,0 +1,1140 @@
+// Ritar Valvet på en canvas. All grafik görs med kod, inga bildfiler behövs.
+import { LANTERN_R, PLAYER_R, ABILITIES } from '../shared/sim.js';
+
+export const COLORS = {
+  bg: '#0a0c18', floor: '#2a2e48', wallTop: '#4a4f78', wallFace: '#2a2d4c', wallEdge: '#6c72a6',
+  pit: '#03040a', nova: '#ffb547', novaDark: '#b8661f', ask: '#3fd6c6', askDark: '#17807a',
+  beam: '#ff3b4e', ice: '#9fe8ff', gold: '#ffd36b', ghost: '#a594ff', bridge: '#7ef0ff',
+};
+const CHANNEL = ['#ff6b6b', '#ffd166', '#06d6a0', '#4cc9f0', '#c77dff', '#ff9f1c', '#f72585', '#a8e05f'];
+export function channelColor(ch) {
+  let h = 0;
+  for (const c of String(ch)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return CHANNEL[h % CHANNEL.length];
+}
+const hash = (x, y) => {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = Math.imul(h ^ (h >>> 16), 2246822507);
+  h ^= h >>> 15;
+  return (h >>> 8) / 16777216;
+};
+// Mjukt brus för stora, långsamma variationer i ljus och färg
+const smoothNoise = (x, y) => {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+};
+const hexRgb = (h) => `${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)}`;
+const EMOTE_TEXT ={ ok: '👍', wait: '✋', help: '❓', here: '📍', go: '➡️', love: '💛' };
+
+export class Renderer {
+  constructor(canvas) {
+    this.c = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.dark = document.createElement('canvas');
+    this.staticC = document.createElement('canvas');
+    this.staticKey = '';
+    this.disp = new Map();
+    this.fx = [];
+    this.t = 0;
+    this.zoomAll = false;
+    this.cam = { x: 0, y: 0, init: false };
+    this.ts = 40;
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  resize() {
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = this.c.clientWidth || window.innerWidth, h = this.c.clientHeight || window.innerHeight;
+    this.c.width = Math.round(w * this.dpr);
+    this.c.height = Math.round(h * this.dpr);
+    this.dark.width = this.c.width;
+    this.dark.height = this.c.height;
+    this.vw = w; this.vh = h;
+  }
+
+  // Tilestorlek och kamera. I helbildsläge (eller i editorn) syns hela banan.
+  layout(sim, focus, opts = {}) {
+    const fit = Math.min((this.vw - (opts.padX || 0)) / sim.w, (this.vh - (opts.padY || 0)) / sim.h);
+    const near = Math.min(64, Math.min(this.vw, this.vh) / 8.5);
+    const ts = opts.fixedTs || (this.zoomAll || opts.editor ? fit : Math.max(fit, near));
+    this.ts = Math.max(6, ts);
+    const W = sim.w * this.ts, H = sim.h * this.ts;
+    let tx = focus ? focus[0] * this.ts : W / 2, ty = focus ? focus[1] * this.ts : H / 2;
+    tx = W <= this.vw ? W / 2 : Math.max(this.vw / 2, Math.min(W - this.vw / 2, tx));
+    ty = H <= this.vh ? H / 2 : Math.max(this.vh / 2, Math.min(H - this.vh / 2, ty));
+    if (opts.cam) { tx = opts.cam[0]; ty = opts.cam[1]; }
+    if (!this.cam.init || opts.snap) { this.cam.x = tx; this.cam.y = ty; this.cam.init = true; }
+    const k = 1 - Math.exp(-(opts.dt || 0.016) * 8);
+    this.cam.x += (tx - this.cam.x) * k;
+    this.cam.y += (ty - this.cam.y) * k;
+    this.ox = Math.round(this.vw / 2 - this.cam.x);
+    this.oy = Math.round(this.vh / 2 - this.cam.y);
+  }
+
+  toScreen(x, y) { return [this.ox + x * this.ts, this.oy + y * this.ts]; }
+  toWorld(sx, sy) { return [(sx - this.ox) / this.ts, (sy - this.oy) / this.ts]; }
+
+  smooth(key, x, y, dt, rate = 18) {
+    let d = this.disp.get(key);
+    if (!d || Math.hypot(d.x - x, d.y - y) > 2.5) { d = { x, y }; this.disp.set(key, d); return d; }
+    const k = 1 - Math.exp(-dt * rate);
+    d.x += (x - d.x) * k; d.y += (y - d.y) * k;
+    return d;
+  }
+
+  addFx(kind, x, y, color) {
+    const R = Math.random;
+    if (kind === 'burst') {
+      this.fx.push({ kind: 'ring', x, y, color, t: 0 });
+      for (let i = 0; i < 22; i++) {
+        const a = R() * Math.PI * 2, s = 1.2 + R() * 2.8;
+        this.part(x, y, Math.cos(a) * s, Math.sin(a) * s - 1, 0.5 + R() * 0.6, color || '#fff', 0.05 + R() * 0.05, 3, true);
+      }
+      return;
+    }
+    if (kind === 'dust') {
+      for (let i = 0; i < 14; i++) {
+        const a = R() * Math.PI * 2, s = 0.4 + R() * 1.2;
+        this.part(x, y, Math.cos(a) * s, Math.sin(a) * s * 0.6 - 0.3, 0.6 + R() * 0.5, '#9d94b8', 0.07 + R() * 0.07, -0.4, false);
+      }
+      return;
+    }
+    if (kind === 'ring') {
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2, s = 1.6 + R();
+        this.part(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.45 + R() * 0.25, color || '#fff', 0.04 + R() * 0.03, 0, true);
+      }
+    }
+    this.fx.push({ kind, x, y, color, t: 0 });
+  }
+
+  // En enkel partikel i världskoordinater (rutor och rutor per sekund)
+  part(x, y, vx, vy, life, color, size, grav = 0, glow = false) {
+    if (!this.parts) this.parts = [];
+    if (this.parts.length > 400) this.parts.shift();
+    this.parts.push({ x, y, vx, vy, life, max: life, color, size, grav, glow });
+  }
+
+  // ---------- Statiskt lager (rutor) ----------
+  buildStatic(sim) {
+    const ts = this.ts * this.dpr;
+    const key = `${sim.rev}:${sim.w}x${sim.h}:${ts.toFixed(2)}:${sim.tiles.length}`;
+    // Ny simulering (t.ex. efter en ändring i editorn) ritas alltid om, även om rev råkar vara samma
+    if (key === this.staticKey && this.staticSim === sim) return;
+    this.staticKey = key;
+    this.staticSim = sim;
+    const c = this.staticC;
+    c.width = Math.ceil(sim.w * ts);
+    c.height = Math.ceil(sim.h * ts);
+    const g = c.getContext('2d');
+    g.fillStyle = COLORS.bg;
+    g.fillRect(0, 0, c.width, c.height);
+    for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) this.drawTile(g, sim, x, y, ts);
+    // Facklor på murar som vetter mot golv (inte på mörka banor, där ljuset är en del av pusslet)
+    this.torches = [];
+    if (!sim.level.dark) {
+      for (let y = 0; y < sim.h - 1; y++) for (let x = 1; x < sim.w - 1; x++) {
+        if (sim.tile(x, y) !== '#' || sim.tile(x, y + 1) !== '.' || (x + y * 2) % 5 !== 2 || hash(x * 3, y * 5) > 0.55) continue;
+        if (this.torches.some((t) => Math.abs(t.x - x) < 3 && t.y === y)) continue;
+        this.torches.push({ x, y, ph: hash(x, y) * 10 });
+        const px = (x + 0.5) * ts, py = (y + 0.78) * ts;
+        g.fillStyle = '#2a1d12';
+        g.fillRect(px - ts * 0.08, py - ts * 0.02, ts * 0.16, ts * 0.18);
+        g.fillStyle = '#6b4a24';
+        g.fillRect(px - ts * 0.12, py - ts * 0.06, ts * 0.24, ts * 0.07);
+      }
+    }
+  }
+
+  drawTorches(ctx) {
+    const ts = this.ts;
+    for (const t of this.torches || []) {
+      const [sx, sy] = this.toScreen(t.x + 0.5, t.y + 0.7);
+      if (sx < -ts || sy < -ts || sx > this.vw + ts || sy > this.vh + ts) continue;
+      const f = 0.85 + Math.sin(this.t * 13 + t.ph) * 0.08 + Math.sin(this.t * 21 + t.ph * 2) * 0.06;
+      ctx.fillStyle = '#ff8a2a';
+      ctx.beginPath(); ctx.ellipse(sx, sy - ts * 0.08 * f, ts * 0.08, ts * 0.16 * f, Math.sin(this.t * 5 + t.ph) * 0.15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffe6a0';
+      ctx.beginPath(); ctx.ellipse(sx, sy - ts * 0.03, ts * 0.04, ts * 0.08 * f, 0, 0, Math.PI * 2); ctx.fill();
+      if (Math.random() < (this.lastDt || 0.016) * 3) this.part(t.x + 0.5 + (Math.random() - 0.5) * 0.1, t.y + 0.5, (Math.random() - 0.5) * 0.3, -0.8, 0.7, '#ffb050', 0.025, -0.3, true);
+    }
+  }
+
+  drawTile(g, sim, x, y, ts) {
+    const t = sim.tile(x, y);
+    const px = x * ts, py = y * ts;
+    const v = hash(x, y), v2 = hash(x * 7 + 13, y * 3 + 91), v3 = hash(x + 311, y + 17);
+    const wall = (a, b) => sim.tile(a, b) === '#';
+    const hole = (a, b) => { const c = sim.tile(a, b); return c === '_' || c === ':' || c === 'G'; };
+    const S = ts + 0.5;
+    const lin = (x0, y0, x1, y1, stops) => {
+      const gr = g.createLinearGradient(x0, y0, x1, y1);
+      stops.forEach(([o, c]) => gr.addColorStop(o, c));
+      return gr;
+    };
+
+    if (t === '#') {
+      const faceH = wall(x, y + 1) ? 0 : ts * 0.42;
+      const capH = ts - faceH;
+      // Murkrön (ovansidan) – svalt sten med mjuk toning
+      const hue = 236 + v * 8, lt = 30 + v * 5;
+      g.fillStyle = lin(px, py, px, py + capH, [[0, `hsl(${hue},22%,${lt + 6}%)`], [1, `hsl(${hue},20%,${lt}%)`]]);
+      g.fillRect(px, py, S, capH + 0.5);
+      // Stenplattor på krönet
+      g.strokeStyle = 'rgba(10,12,30,0.35)';
+      g.lineWidth = Math.max(1, ts * 0.025);
+      g.beginPath();
+      const split = 0.35 + v2 * 0.3;
+      if (v3 > 0.4) { g.moveTo(px + ts * split, py); g.lineTo(px + ts * split, py + capH); }
+      if (v3 < 0.6 && capH > ts * 0.7) { g.moveTo(px, py + capH * 0.5); g.lineTo(px + S, py + capH * 0.5); }
+      g.stroke();
+      g.fillStyle = `rgba(255,255,255,${0.025 + v2 * 0.04})`;
+      g.fillRect(px + ts * 0.1, py + ts * 0.08, ts * 0.5 * (0.6 + v), Math.max(1, ts * 0.04));
+      // Kanter mot öppna ytor
+      const edge = Math.max(1, ts * 0.06);
+      if (!wall(x, y - 1)) { g.fillStyle = 'rgba(190,200,255,0.32)'; g.fillRect(px, py, S, edge); }
+      if (!wall(x - 1, y)) { g.fillStyle = 'rgba(0,0,10,0.45)'; g.fillRect(px, py, edge, capH); g.fillStyle = 'rgba(190,200,255,0.12)'; g.fillRect(px + edge, py, edge * 0.6, capH); }
+      if (!wall(x + 1, y)) { g.fillStyle = 'rgba(0,0,10,0.5)'; g.fillRect(px + ts - edge, py, edge + 0.5, capH); }
+      if (faceH) {
+        // Murens framsida med tegel
+        const fy = py + capH;
+        g.fillStyle = lin(px, fy, px, fy + faceH, [[0, `hsl(${hue},24%,${lt - 12}%)`], [1, `hsl(${hue},26%,${lt - 19}%)`]]);
+        g.fillRect(px, fy, S, faceH + 0.5);
+        g.fillStyle = 'rgba(0,0,0,0.55)';
+        g.fillRect(px, fy, S, Math.max(1, ts * 0.05));
+        const rows = 2, rh = faceH / rows;
+        g.strokeStyle = 'rgba(0,0,12,0.42)';
+        g.lineWidth = Math.max(1, ts * 0.025);
+        g.beginPath();
+        for (let r = 0; r < rows; r++) {
+          const yy = fy + r * rh;
+          if (r) { g.moveTo(px, yy); g.lineTo(px + S, yy); }
+          const off = ((r + x) % 2) * 0.5;
+          for (let k = off; k < 1; k += 0.5) if (k > 0.01) { g.moveTo(px + ts * k, yy); g.lineTo(px + ts * k, yy + rh); }
+        }
+        g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.05)';
+        for (let r = 0; r < rows; r++) g.fillRect(px, fy + r * rh + Math.max(1, ts * 0.03), S, Math.max(1, ts * 0.02));
+        if (v > 0.82) {
+          // Mossa eller en liten rännil
+          g.fillStyle = 'rgba(90,150,110,0.35)';
+          g.beginPath(); g.ellipse(px + ts * (0.2 + v2 * 0.6), fy + faceH * 0.15, ts * 0.12, ts * 0.05, 0, 0, Math.PI * 2); g.fill();
+        }
+      }
+      return;
+    }
+
+    if (t === '_' || t === ':' || t === 'G') {
+      // Avgrund: djupt mörker med svaga stjärnor långt ner
+      g.fillStyle = lin(px, py, px, py + ts, [[0, '#05061a'], [1, '#020210']]);
+      g.fillRect(px, py, S, S);
+      for (let i = 0; i < 3; i++) {
+        const sv = hash(x * 13 + i, y * 17 - i);
+        if (sv > 0.55) {
+          g.fillStyle = `rgba(${150 + i * 30},${160 + i * 20},255,${0.15 + (sv - 0.55) * 0.9})`;
+          const s = Math.max(1, ts * 0.025 * (1 + i * 0.4));
+          g.fillRect(px + hash(x + i, y) * ts * 0.9, py + hash(x, y + i * 5) * ts * 0.9, s, s);
+        }
+      }
+      // Klippkant när marken ovanför tar slut
+      if (!hole(x, y - 1)) {
+        const ch = ts * 0.38;
+        g.fillStyle = lin(px, py, px, py + ch, [[0, wall(x, y - 1) ? 'hsl(232,24%,12%)' : 'hsl(230,20%,22%)'], [0.35, 'hsl(232,24%,12%)'], [1, 'rgba(5,6,26,0)']]);
+        g.fillRect(px, py, S, ch);
+        g.fillStyle = 'rgba(0,0,0,0.4)';
+        for (let k = 0; k < 4; k++) g.fillRect(px + ts * (0.1 + k * 0.25 + v * 0.05), py + ts * 0.05, Math.max(1, ts * 0.02), ch * (0.4 + hash(x + k, y) * 0.5));
+      }
+      if (!hole(x - 1, y)) { g.fillStyle = lin(px, py, px + ts * 0.15, py, [[0, 'rgba(0,0,0,0.55)'], [1, 'rgba(0,0,0,0)']]); g.fillRect(px, py, ts * 0.15, S); }
+      if (!hole(x + 1, y)) { g.fillStyle = lin(px + ts, py, px + ts * 0.85, py, [[0, 'rgba(0,0,0,0.55)'], [1, 'rgba(0,0,0,0)']]); g.fillRect(px + ts * 0.85, py, ts * 0.15 + 0.5, S); }
+      if (t === ':') {
+        g.strokeStyle = 'rgba(165,148,255,0.16)';
+        g.setLineDash([ts * 0.1, ts * 0.12]);
+        g.lineWidth = Math.max(1, ts * 0.03);
+        g.strokeRect(px + ts * 0.12, py + ts * 0.12, ts * 0.76, ts * 0.76);
+        g.setLineDash([]);
+      }
+      if (t === 'G') {
+        // Glasblock som bär lasern igenom
+        g.fillStyle = lin(px, py, px + ts, py + ts, [[0, 'rgba(160,215,255,0.32)'], [1, 'rgba(80,130,220,0.18)']]);
+        g.fillRect(px + 1, py + 1, ts - 2, ts - 2);
+        g.strokeStyle = 'rgba(200,235,255,0.65)';
+        g.lineWidth = Math.max(1, ts * 0.045);
+        g.strokeRect(px + ts * 0.05, py + ts * 0.05, ts * 0.9, ts * 0.9);
+        g.strokeStyle = 'rgba(255,255,255,0.5)';
+        g.lineWidth = Math.max(1, ts * 0.035);
+        g.beginPath();
+        g.moveTo(px + ts * 0.2, py + ts * 0.62); g.lineTo(px + ts * 0.5, py + ts * 0.22);
+        g.moveTo(px + ts * 0.36, py + ts * 0.74); g.lineTo(px + ts * 0.58, py + ts * 0.45);
+        g.stroke();
+      }
+      return;
+    }
+
+    // Golv: stenplattor med fogar, ljus kant uppe till vänster och skugga nere till höger
+    const n = smoothNoise(x / 4.3, y / 4.3), n2 = smoothNoise(x / 7 + 40, y / 7 + 40);
+    const hue = 224 + n2 * 22 + v2 * 4, lt = 16 + n * 6 + v * 2.5;
+    g.fillStyle = `hsl(232,30%,9%)`;
+    g.fillRect(px, py, S, S);
+    const gap = Math.max(1, ts * 0.035);
+    g.fillStyle = lin(px, py, px + ts, py + ts, [[0, `hsl(${hue},20%,${lt + 3}%)`], [1, `hsl(${hue},22%,${lt - 2}%)`]]);
+    g.fillRect(px + gap, py + gap, ts - gap * 2, ts - gap * 2);
+    g.fillStyle = 'rgba(255,255,255,0.07)';
+    g.fillRect(px + gap, py + gap, ts - gap * 2, Math.max(1, ts * 0.03));
+    g.fillRect(px + gap, py + gap, Math.max(1, ts * 0.03), ts - gap * 2);
+    g.fillStyle = 'rgba(0,0,0,0.22)';
+    g.fillRect(px + gap, py + ts - gap - Math.max(1, ts * 0.04), ts - gap * 2, Math.max(1, ts * 0.04));
+    // Små ojämnheter i stenen
+    for (let i = 0; i < 5; i++) {
+      const a = hash(x * 5 + i, y * 11 + i * 3);
+      g.fillStyle = a > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.09)';
+      const s = ts * (0.04 + a * 0.06);
+      g.fillRect(px + ts * (0.12 + hash(i, x + y) * 0.7), py + ts * (0.12 + hash(y, i + x) * 0.7), s, s);
+    }
+    if (v < 0.05) {
+      g.strokeStyle = 'rgba(0,0,0,0.38)';
+      g.lineWidth = Math.max(1, ts * 0.025);
+      g.beginPath(); g.moveTo(px + ts * 0.18, py + ts * 0.28); g.lineTo(px + ts * 0.42, py + ts * 0.48); g.lineTo(px + ts * 0.38, py + ts * 0.74); g.moveTo(px + ts * 0.42, py + ts * 0.48); g.lineTo(px + ts * 0.66, py + ts * 0.55); g.stroke();
+    } else if (v > 0.95 && n2 > 0.45) {
+      g.fillStyle = 'rgba(80,140,100,0.22)';
+      g.beginPath(); g.ellipse(px + ts * 0.3, py + ts * 0.7, ts * 0.2, ts * 0.09, 0.3, 0, Math.PI * 2); g.fill();
+    } else if (v > 0.47 && v < 0.5) {
+      // Inristad runa från byggarna
+      g.strokeStyle = 'rgba(255,211,107,0.1)';
+      g.lineWidth = Math.max(1, ts * 0.03);
+      g.beginPath(); g.moveTo(px + ts * 0.5, py + ts * 0.25); g.lineTo(px + ts * 0.5, py + ts * 0.75); g.moveTo(px + ts * 0.5, py + ts * 0.4); g.lineTo(px + ts * 0.68, py + ts * 0.28); g.moveTo(px + ts * 0.5, py + ts * 0.55); g.lineTo(px + ts * 0.68, py + ts * 0.43); g.stroke();
+    }
+    // Skuggor (ambient occlusion) från murar runt omkring
+    if (wall(x, y - 1)) { g.fillStyle = lin(px, py, px, py + ts * 0.5, [[0, 'rgba(0,0,12,0.55)'], [1, 'rgba(0,0,12,0)']]); g.fillRect(px, py, S, ts * 0.5); }
+    if (wall(x - 1, y)) { g.fillStyle = lin(px, py, px + ts * 0.3, py, [[0, 'rgba(0,0,12,0.4)'], [1, 'rgba(0,0,12,0)']]); g.fillRect(px, py, ts * 0.3, S); }
+    if (wall(x + 1, y)) { g.fillStyle = lin(px + ts, py, px + ts * 0.75, py, [[0, 'rgba(0,0,12,0.3)'], [1, 'rgba(0,0,12,0)']]); g.fillRect(px + ts * 0.75, py, ts * 0.25 + 0.5, S); }
+    if (wall(x - 1, y - 1) && !wall(x, y - 1) && !wall(x - 1, y)) {
+      g.fillStyle = 'rgba(0,0,12,0.25)';
+      g.beginPath(); g.moveTo(px, py); g.lineTo(px + ts * 0.3, py); g.lineTo(px, py + ts * 0.3); g.fill();
+    }
+    if (t === 'E') {
+      // Utgången: en inristad ljuscirkel
+      const cx = px + ts / 2, cy = py + ts / 2;
+      g.fillStyle = 'rgba(255,200,90,0.08)';
+      g.beginPath(); g.arc(cx, cy, ts * 0.42, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,211,107,0.7)';
+      g.lineWidth = Math.max(1, ts * 0.045);
+      g.beginPath(); g.arc(cx, cy, ts * 0.36, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = Math.max(1, ts * 0.03);
+      g.beginPath(); g.arc(cx, cy, ts * 0.22, 0, Math.PI * 2); g.stroke();
+      g.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        g.moveTo(cx + Math.cos(a) * ts * 0.24, cy + Math.sin(a) * ts * 0.24);
+        g.lineTo(cx + Math.cos(a) * ts * 0.34, cy + Math.sin(a) * ts * 0.34);
+      }
+      g.stroke();
+    }
+  }
+
+  // ---------- Hela bilden ----------
+  draw(sim, o = {}) {
+    const ctx = this.ctx, dt = o.dt || 0.016;
+    this.t += dt;
+    this.lastDt = dt;
+    const ts = this.ts, d = this.dpr;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.fillStyle = COLORS.bg;
+    ctx.fillRect(0, 0, this.vw, this.vh);
+    this.buildStatic(sim);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.staticC, this.ox, this.oy, sim.w * ts, sim.h * ts);
+    this.drawTorches(ctx);
+
+    // Skuggolv som lyses upp
+    for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) {
+      if (sim.tiles[y][x] === ':' && (sim.lit(x, y) || o.editor)) this.ghostTile(ctx, x, y, o.editor ? 0.45 : 1);
+    }
+    for (const b of sim.bridges) {
+      const left = b.until - sim.time;
+      const a = left < 1.5 ? (Math.sin(this.t * 20) > 0 ? 0.9 : 0.35) : 0.9;
+      for (const [x, y] of b.tiles) this.bridgeTile(ctx, x, y, a);
+    }
+    if (o.bridgePreview) for (const [x, y] of o.bridgePreview) this.bridgeTile(ctx, x, y, 0.25);
+    // Utgångarnas sken och små ljuspartiklar som stiger
+    const pulse = 0.5 + 0.5 * Math.sin(this.t * 2.5);
+    for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) {
+      if (sim.tiles[y][x] !== 'E') continue;
+      const [sx, sy] = this.toScreen(x + 0.5, y + 0.5);
+      if (sx < -ts || sy < -ts || sx > this.vw + ts || sy > this.vh + ts) continue;
+      const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, ts * 0.6);
+      gr.addColorStop(0, `rgba(255,211,107,${0.22 + pulse * 0.18})`);
+      gr.addColorStop(1, 'rgba(255,211,107,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(sx - ts, sy - ts, ts * 2, ts * 2);
+      for (let k = 0; k < 3; k++) {
+        const ph = (this.t * 0.45 + hash(x + k, y) ) % 1;
+        ctx.fillStyle = `rgba(255,225,150,${(1 - ph) * 0.8})`;
+        const r = Math.max(1, ts * 0.035 * (1 - ph * 0.5));
+        ctx.beginPath(); ctx.arc(sx + (hash(x, y + k) - 0.5) * ts * 0.6 + Math.sin(this.t * 2 + k) * ts * 0.04, sy + ts * 0.25 - ph * ts * 0.9, r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Objekt: platta saker först, sedan stående
+    const flat = [], tall = [];
+    for (const e of sim.ents) {
+      if (e.removed || (e.type === 'shard' && e.taken)) continue;
+      (e.type === 'plate' || e.type === 'checkpoint' ? flat : tall).push(e);
+    }
+    for (const e of flat) this.drawEnt(ctx, sim, e, o, dt);
+    tall.sort((a, b) => a.y - b.y);
+    for (const e of tall) this.drawEnt(ctx, sim, e, o, dt);
+    if (o.editor) for (const s of o.spawns || []) this.drawPlayer(ctx, { role: s.role, x: s.x + 0.5, y: s.y + 0.5, dir: [0, 1], alive: true, lantern: false }, 0, false);
+
+    // Laser
+    for (const b of sim.beams) this.drawBeam(ctx, b.pts);
+
+    // Spelare
+    if (!o.editor) {
+      sim.players.forEach((p, i) => {
+        if (!p.alive) return;
+        const pos = i === o.me ? { x: p.x, y: p.y } : this.smooth('p' + i, p.x, p.y, dt, 16);
+        this.drawPlayer(ctx, { ...p, x: pos.x, y: pos.y }, i, i === o.me, o.emotes?.[i]);
+      });
+    }
+
+    for (const a of o.aims || []) this.drawAim(ctx, a.x, a.y, a.color);
+
+    if (sim.level.dark && !o.editor) this.drawDark(ctx, sim, o);
+    this.drawFx(ctx, dt);
+    if (!o.editor) {
+      this.drawGlow(ctx, sim, o);
+      this.drawMotes(ctx, sim, dt, sim.level.dark);
+      if (!o.noVignette) this.drawVignette(ctx);
+    }
+    if (o.editor && o.drawEditor) o.drawEditor(ctx, this);
+    for (const pg of o.pings || []) this.drawPing(ctx, pg);
+    // Bubblor ovanför spelarna ritas sist så att mörkret inte döljer dem
+    if (!o.editor) sim.players.forEach((p, i) => {
+      if (!p.alive) return;
+      const pos = i === o.me ? p : this.disp.get('p' + i) || p;
+      this.drawLabels(ctx, pos, i, i === o.me, o.emotes?.[i], p.role);
+    });
+  }
+
+  ghostTile(ctx, x, y, a) {
+    const ts = this.ts;
+    const [sx, sy] = this.toScreen(x, y);
+    ctx.globalAlpha = a;
+    const gr = ctx.createLinearGradient(sx, sy, sx + ts, sy + ts);
+    gr.addColorStop(0, 'rgba(150,130,255,0.55)');
+    gr.addColorStop(1, 'rgba(90,70,200,0.45)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(sx + 1, sy + 1, ts - 2, ts - 2);
+    ctx.strokeStyle = 'rgba(210,200,255,0.7)';
+    ctx.lineWidth = Math.max(1, ts * 0.04);
+    ctx.strokeRect(sx + ts * 0.08, sy + ts * 0.08, ts * 0.84, ts * 0.84);
+    ctx.globalAlpha = 1;
+  }
+
+  bridgeTile(ctx, x, y, a) {
+    const ts = this.ts;
+    const [sx, sy] = this.toScreen(x, y);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = 'rgba(90,230,255,0.35)';
+    ctx.fillRect(sx, sy + ts * 0.08, ts, ts * 0.84);
+    ctx.strokeStyle = COLORS.bridge;
+    ctx.lineWidth = Math.max(1, ts * 0.05);
+    for (let i = 0; i < 4; i++) {
+      const yy = sy + ts * (0.2 + i * 0.2);
+      ctx.beginPath(); ctx.moveTo(sx + 2, yy); ctx.lineTo(sx + ts - 2, yy); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  pips(ctx, sx, sy, chans) {
+    const ts = this.ts, r = Math.max(2, ts * 0.07);
+    chans.forEach((ch, i) => {
+      ctx.fillStyle = channelColor(ch);
+      ctx.beginPath();
+      ctx.arc(sx - (chans.length - 1) * r * 1.3 + i * r * 2.6, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    });
+  }
+
+  timerArc(ctx, sx, sy, r, frac, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(2, this.ts * 0.06);
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, frac)));
+    ctx.stroke();
+  }
+
+  drawEnt(ctx, sim, e, o, dt) {
+    const ts = this.ts;
+    let ex = e.x, ey = e.y;
+    if (e.type === 'block' || e.type === 'crate') { const p = this.smooth('e' + e.id, e.x, e.y, dt, 22); ex = p.x; ey = p.y; }
+    const [sx, sy] = this.toScreen(ex, ey);
+    const cx = sx + ts / 2, cy = sy + ts / 2;
+    const frozen = sim.frozen(e);
+    switch (e.type) {
+      case 'plate': {
+        const col = channelColor(e.out);
+        const down = e.pressed ? ts * 0.03 : 0;
+        // Infälld ram
+        ctx.fillStyle = 'rgba(0,0,10,0.5)';
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.1, sy + ts * 0.1, ts * 0.8, ts * 0.8, ts * 0.12); ctx.fill();
+        // Själva plattan, som sjunker lite när den trycks ner
+        const pg = ctx.createLinearGradient(sx, sy + ts * 0.14, sx, sy + ts * 0.86);
+        pg.addColorStop(0, e.pressed ? '#5b5f86' : '#7a80ad'); pg.addColorStop(1, e.pressed ? '#3a3d5c' : '#4a4f78');
+        ctx.fillStyle = pg;
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.15, sy + ts * 0.15 + down, ts * 0.7, ts * (e.pressed ? 0.67 : 0.62), ts * 0.1); ctx.fill();
+        if (!e.pressed) { ctx.fillStyle = '#2e3150'; ctx.fillRect(sx + ts * 0.17, sy + ts * 0.76, ts * 0.66, ts * 0.08); }
+        ctx.strokeStyle = e.pressed ? col : 'rgba(200,210,255,0.25)';
+        ctx.lineWidth = Math.max(1.5, ts * 0.05);
+        if (e.pressed) { ctx.shadowColor = col; ctx.shadowBlur = ts * 0.4; }
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.22, sy + ts * 0.22 + down, ts * 0.56, ts * 0.5, ts * 0.08); ctx.stroke();
+        ctx.shadowBlur = 0;
+        this.pips(ctx, cx, cy - ts * 0.03 + down, [e.out]);
+        break;
+      }
+      case 'checkpoint': {
+        ctx.fillStyle = '#3a3f62';
+        ctx.beginPath(); ctx.ellipse(cx, cy + ts * 0.15, ts * 0.28, ts * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+        if (e.lit) {
+          const f = 0.8 + Math.sin(this.t * 9 + e.id) * 0.15;
+          ctx.fillStyle = '#ffb547';
+          ctx.beginPath(); ctx.ellipse(cx, cy - ts * 0.02, ts * 0.12 * f, ts * 0.22 * f, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff1b8';
+          ctx.beginPath(); ctx.ellipse(cx, cy + ts * 0.03, ts * 0.05, ts * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.strokeStyle = '#6b7099'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(cx, cy + ts * 0.1); ctx.lineTo(cx, cy - ts * 0.2); ctx.stroke();
+        }
+        break;
+      }
+      case 'door': {
+        const horiz = sim.tile(e.x - 1, e.y) === '#' || sim.tile(e.x + 1, e.y) === '#';
+        const col = e.timer > 0 ? '#9a7be6' : '#8790c4';
+        // Dörren glider: animera mellan stängd (1) och öppen (0)
+        const st = this.smooth('d' + e.id, e.open ? 0 : 1, 0, dt, 14).x;
+        // Dörrkarm i sten
+        ctx.fillStyle = '#1a1c30';
+        if (horiz) { ctx.fillRect(sx, sy + ts * 0.05, ts * 0.1, ts * 0.9); ctx.fillRect(sx + ts * 0.9, sy + ts * 0.05, ts * 0.1, ts * 0.9); }
+        else { ctx.fillRect(sx + ts * 0.05, sy, ts * 0.9, ts * 0.1); ctx.fillRect(sx + ts * 0.05, sy + ts * 0.9, ts * 0.9, ts * 0.1); }
+        if (st > 0.02) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(sx, sy, ts, ts); ctx.clip();
+          const bars = (x0, y0, w, h) => {
+            const gr = ctx.createLinearGradient(x0, y0, horiz ? x0 + w : x0, horiz ? y0 : y0 + h);
+            gr.addColorStop(0, '#2a2d4a'); gr.addColorStop(1, '#1c1e34');
+            ctx.fillStyle = gr; ctx.fillRect(x0, y0, w, h);
+            ctx.fillStyle = col;
+            for (let i = 0; i < 3; i++) {
+              if (horiz) ctx.fillRect(sx + ts * (0.18 + i * 0.25), y0 + h * 0.1, ts * 0.12, h * 0.8);
+              else ctx.fillRect(x0 + w * 0.1, sy + ts * (0.18 + i * 0.25), w * 0.8, ts * 0.12);
+            }
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            if (horiz) ctx.fillRect(x0, y0, w, Math.max(1, ts * 0.04)); else ctx.fillRect(x0, y0, Math.max(1, ts * 0.04), h);
+          };
+          // Två halvor som glider isär
+          if (horiz) { bars(sx, sy + ts * 0.08, ts, ts * 0.42 * st); bars(sx, sy + ts * 0.92 - ts * 0.42 * st, ts, ts * 0.42 * st); }
+          else { bars(sx + ts * 0.08, sy, ts * 0.42 * st, ts); bars(sx + ts * 0.92 - ts * 0.42 * st, sy, ts * 0.42 * st, ts); }
+          ctx.restore();
+        } else {
+          ctx.fillStyle = 'rgba(0,0,0,0.25)';
+          ctx.fillRect(sx + ts * 0.1, sy + ts * 0.1, ts * 0.8, ts * 0.8);
+        }
+        if (e.timer > 0 && e.open && e.openUntil > sim.time) this.timerArc(ctx, cx, cy, ts * 0.42, (e.openUntil - sim.time) / e.timer, '#c9b4ff');
+        this.pips(ctx, cx, sy + ts * 0.5, e.needs || []);
+        if (e.mode === 'any' && (e.needs || []).length > 1 && ts > 22) {
+          ctx.font = `600 ${Math.round(ts * 0.18)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          const w = ctx.measureText('or').width + ts * 0.12;
+          ctx.fillStyle = 'rgba(10,10,25,0.8)';
+          ctx.beginPath(); ctx.roundRect(cx - w / 2, sy + ts * 0.7, w, ts * 0.22, ts * 0.08); ctx.fill();
+          ctx.fillStyle = '#e6e8ff'; ctx.fillText('or', cx, sy + ts * 0.815);
+          ctx.textBaseline = 'alphabetic';
+        }
+        break;
+      }
+      case 'lever': {
+        // Stenfot med metallbeslag och spak som tippar mjukt
+        ctx.fillStyle = 'rgba(0,0,10,0.4)';
+        ctx.beginPath(); ctx.ellipse(cx, sy + ts * 0.84, ts * 0.34, ts * 0.09, 0, 0, Math.PI * 2); ctx.fill();
+        const bg = ctx.createLinearGradient(0, sy + ts * 0.52, 0, sy + ts * 0.84);
+        bg.addColorStop(0, '#5a6090'); bg.addColorStop(1, '#2c3052');
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.2, sy + ts * 0.54, ts * 0.6, ts * 0.28, ts * 0.07); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(sx + ts * 0.24, sy + ts * 0.56, ts * 0.52, Math.max(1, ts * 0.03));
+        ctx.fillStyle = '#141628';
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.3, sy + ts * 0.62, ts * 0.4, ts * 0.07, ts * 0.03); ctx.fill();
+        const ang = this.smooth('lv' + e.id, e.on ? 0.65 : -0.65, 0, dt, 16).x;
+        const hx = cx + Math.sin(ang) * ts * 0.38, hy = sy + ts * 0.65 - Math.cos(ang) * ts * 0.38;
+        ctx.strokeStyle = '#8b90b4'; ctx.lineWidth = Math.max(2, ts * 0.1); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(cx, sy + ts * 0.65); ctx.lineTo(hx, hy); ctx.stroke();
+        ctx.strokeStyle = '#d7dbf2'; ctx.lineWidth = Math.max(1, ts * 0.04);
+        ctx.beginPath(); ctx.moveTo(cx, sy + ts * 0.65); ctx.lineTo(hx, hy); ctx.stroke();
+        ctx.lineCap = 'butt';
+        const kc = e.on ? channelColor(e.out) : '#e05a5a';
+        const kg = ctx.createRadialGradient(hx - ts * 0.03, hy - ts * 0.03, 0, hx, hy, ts * 0.12);
+        kg.addColorStop(0, '#fff'); kg.addColorStop(0.35, kc); kg.addColorStop(1, 'rgba(0,0,0,0.6)');
+        ctx.fillStyle = kg;
+        ctx.beginPath(); ctx.arc(hx, hy, ts * 0.11, 0, Math.PI * 2); ctx.fill();
+        this.pips(ctx, cx, sy + ts * 0.9, [e.out]);
+        break;
+      }
+      case 'terminal': {
+        // Konsol med skärm, scanlines och blinkande text
+        ctx.fillStyle = 'rgba(0,0,10,0.4)';
+        ctx.beginPath(); ctx.ellipse(cx, sy + ts * 0.88, ts * 0.4, ts * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+        const cg = ctx.createLinearGradient(0, sy + ts * 0.12, 0, sy + ts * 0.88);
+        cg.addColorStop(0, '#454b78'); cg.addColorStop(1, '#22264a');
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.1, sy + ts * 0.12, ts * 0.8, ts * 0.74, ts * 0.09); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(sx + ts * 0.16, sy + ts * 0.14, ts * 0.68, Math.max(1, ts * 0.03));
+        const scr = e.on ? '#0f3a2a' : '#2a1020';
+        ctx.fillStyle = scr;
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.18, sy + ts * 0.21, ts * 0.64, ts * 0.4, ts * 0.05); ctx.fill();
+        const tc = e.on ? '#3dfc9a' : '#ff5a7a';
+        ctx.fillStyle = tc;
+        ctx.globalAlpha = 0.85;
+        const n = Math.floor(this.t * 2 + e.id);
+        for (let i = 0; i < 3; i++) {
+          const w = (0.2 + hash(i + n * (e.on ? 1 : 0), e.id) * 0.32);
+          ctx.fillRect(sx + ts * 0.24, sy + ts * (0.27 + i * 0.1), ts * w, Math.max(1, ts * 0.04));
+        }
+        if (Math.sin(this.t * 6) > 0) ctx.fillRect(sx + ts * 0.62, sy + ts * 0.47, ts * 0.06, ts * 0.06);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        for (let i = 0; i < 6; i++) ctx.fillRect(sx + ts * 0.18, sy + ts * (0.22 + i * 0.065), ts * 0.64, Math.max(1, ts * 0.015));
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = i === 1 && e.on ? '#3dfc9a' : 'rgba(200,205,240,0.45)';
+          ctx.beginPath(); ctx.roundRect(sx + ts * (0.24 + i * 0.18), sy + ts * 0.68, ts * 0.12, ts * 0.07, ts * 0.02); ctx.fill();
+        }
+        this.pips(ctx, cx, sy + ts * 0.93, [e.out]);
+        break;
+      }
+      case 'block': case 'crate': {
+        const metal = e.type === 'crate';
+        ctx.fillStyle = 'rgba(0,0,10,0.45)';
+        ctx.beginPath(); ctx.ellipse(sx + ts * 0.55, sy + ts * 0.95, ts * 0.5, ts * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = metal ? '#3c5269' : '#544c63';
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.05, sy + ts * 0.05, ts * 0.9, ts * 0.9, ts * 0.08); ctx.fill();
+        const tg = ctx.createLinearGradient(sx, sy, sx + ts, sy + ts * 0.7);
+        tg.addColorStop(0, metal ? '#a6c0da' : '#a99fb6'); tg.addColorStop(1, metal ? '#6e8aa8' : '#7d7390');
+        ctx.fillStyle = tg;
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.05, sy + ts * 0.05, ts * 0.9, ts * 0.64, ts * 0.08); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fillRect(sx + ts * 0.12, sy + ts * 0.08, ts * 0.76, Math.max(1, ts * 0.035));
+        if (metal) {
+          ctx.strokeStyle = '#3b5068'; ctx.lineWidth = Math.max(1.5, ts * 0.06);
+          ctx.beginPath(); ctx.moveTo(sx + ts * 0.1, sy + ts * 0.1); ctx.lineTo(sx + ts * 0.9, sy + ts * 0.62); ctx.moveTo(sx + ts * 0.9, sy + ts * 0.1); ctx.lineTo(sx + ts * 0.1, sy + ts * 0.62); ctx.stroke();
+          ctx.fillStyle = '#d0dbe8';
+          for (const [a, b] of [[0.14, 0.14], [0.86, 0.14], [0.14, 0.58], [0.86, 0.58]]) { ctx.beginPath(); ctx.arc(sx + ts * a, sy + ts * b, ts * 0.04, 0, Math.PI * 2); ctx.fill(); }
+          if (e.pull) { ctx.strokeStyle = 'rgba(255,90,140,0.7)'; ctx.strokeRect(sx + 2, sy + 2, ts - 4, ts - 4); }
+        } else {
+          ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(sx + ts * 0.3, sy + ts * 0.1); ctx.lineTo(sx + ts * 0.38, sy + ts * 0.4); ctx.lineTo(sx + ts * 0.6, sy + ts * 0.5); ctx.stroke();
+        }
+        break;
+      }
+      case 'emitter': {
+        const [dx, dy] = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] }[e.dir] || [1, 0];
+        ctx.fillStyle = 'rgba(0,0,10,0.4)';
+        ctx.beginPath(); ctx.ellipse(cx, sy + ts * 0.9, ts * 0.42, ts * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+        const eg = ctx.createLinearGradient(0, sy + ts * 0.1, 0, sy + ts * 0.9);
+        eg.addColorStop(0, '#6d3e5c'); eg.addColorStop(1, '#2e1b2a');
+        ctx.fillStyle = eg;
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.1, sy + ts * 0.1, ts * 0.8, ts * 0.8, ts * 0.14); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,160,190,0.25)'; ctx.lineWidth = Math.max(1, ts * 0.03);
+        ctx.beginPath(); ctx.roundRect(sx + ts * 0.17, sy + ts * 0.17, ts * 0.66, ts * 0.66, ts * 0.1); ctx.stroke();
+        // Lins i strålens riktning
+        const lx = cx + dx * ts * 0.27, ly = cy + dy * ts * 0.27;
+        ctx.fillStyle = '#1a0d16';
+        ctx.beginPath(); ctx.arc(lx, ly, ts * 0.17, 0, Math.PI * 2); ctx.fill();
+        const lg = ctx.createRadialGradient(lx, ly, 0, lx, ly, ts * 0.14);
+        if (e.active) { lg.addColorStop(0, '#fff'); lg.addColorStop(0.4, COLORS.beam); lg.addColorStop(1, 'rgba(120,0,20,0.8)'); }
+        else { lg.addColorStop(0, '#7a4050'); lg.addColorStop(1, '#2a1018'); }
+        ctx.fillStyle = lg;
+        ctx.beginPath(); ctx.arc(lx, ly, ts * 0.13, 0, Math.PI * 2); ctx.fill();
+        if ((e.needs || []).length) this.pips(ctx, cx - dx * ts * 0.2, cy - dy * ts * 0.2, e.needs);
+        break;
+      }
+      case 'mirror': {
+        ctx.fillStyle = 'rgba(0,0,10,0.4)';
+        ctx.beginPath(); ctx.ellipse(cx, cy + ts * 0.36, ts * 0.38, ts * 0.09, 0, 0, Math.PI * 2); ctx.fill();
+        const mg = ctx.createRadialGradient(cx, cy - ts * 0.1, 0, cx, cy, ts * 0.44);
+        mg.addColorStop(0, '#3e4470'); mg.addColorStop(1, '#22263f');
+        ctx.fillStyle = mg;
+        ctx.beginPath(); ctx.arc(cx, cy, ts * 0.42, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = e.rotating > 0 ? '#c9b4ff' : e.fixed ? '#666b8a' : '#b0b8e0';
+        ctx.lineWidth = Math.max(1, ts * 0.05);
+        ctx.stroke();
+        if (!e.fixed) {
+          ctx.fillStyle = 'rgba(200,210,255,0.5)';
+          for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * ts * 0.36, cy + Math.sin(a) * ts * 0.36, ts * 0.025, 0, Math.PI * 2); ctx.fill(); }
+        }
+        const target = e.orient === '/' ? 1 : -1;
+        const s = this.smooth('mr' + e.id, target, 0, dt, 18).x;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#59628f'; ctx.lineWidth = Math.max(3.5, ts * 0.17);
+        ctx.beginPath(); ctx.moveTo(cx - ts * 0.3, cy + s * ts * 0.3); ctx.lineTo(cx + ts * 0.3, cy - s * ts * 0.3); ctx.stroke();
+        const sg = ctx.createLinearGradient(cx - ts * 0.3, cy + s * ts * 0.3, cx + ts * 0.3, cy - s * ts * 0.3);
+        const sh = (this.t * 0.4 + e.id * 0.3) % 1;
+        sg.addColorStop(0, '#bcd4ff'); sg.addColorStop(Math.max(0, sh - 0.1), '#dfeaff'); sg.addColorStop(sh, '#ffffff'); sg.addColorStop(Math.min(1, sh + 0.1), '#dfeaff'); sg.addColorStop(1, '#a8c0f0');
+        ctx.strokeStyle = sg; ctx.lineWidth = Math.max(2, ts * 0.09);
+        ctx.beginPath(); ctx.moveTo(cx - ts * 0.3, cy + s * ts * 0.3); ctx.lineTo(cx + ts * 0.3, cy - s * ts * 0.3); ctx.stroke();
+        ctx.lineCap = 'butt';
+        if (e.rotating > 0) {
+          ctx.strokeStyle = 'rgba(201,180,255,0.7)'; ctx.lineWidth = Math.max(1, ts * 0.04);
+          const a = this.t * (frozen ? 0 : 3);
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.48, a, a + 1.2); ctx.stroke();
+        }
+        break;
+      }
+      case 'receiver': {
+        const charge = e.charge > 0 ? Math.min(1, (e.hitT || 0) / e.charge) : e.active ? 1 : 0;
+        const glow = e.active ? 1 : charge * 0.7;
+        ctx.fillStyle = '#2a2e48';
+        ctx.fillRect(sx + ts * 0.12, sy + ts * 0.12, ts * 0.76, ts * 0.76);
+        ctx.fillStyle = `rgba(${Math.round(120 + 135 * glow)},${Math.round(80 + 120 * glow)},${Math.round(120 + 40 * glow)},1)`;
+        if (glow > 0.2) { ctx.shadowColor = '#ff9fb0'; ctx.shadowBlur = ts * glow * 0.7; }
+        ctx.beginPath(); ctx.moveTo(cx, sy + ts * 0.15); ctx.lineTo(sx + ts * 0.8, cy); ctx.lineTo(cx, sy + ts * 0.85); ctx.lineTo(sx + ts * 0.2, cy); ctx.closePath(); ctx.fill();
+        ctx.shadowBlur = 0;
+        if (e.charge > 0 && !e.active && charge > 0) this.timerArc(ctx, cx, cy, ts * 0.45, charge, '#ff9fb0');
+        if (e.latch && e.active) { ctx.strokeStyle = COLORS.gold; ctx.lineWidth = 2; ctx.strokeRect(sx + ts * 0.1, sy + ts * 0.1, ts * 0.8, ts * 0.8); }
+        this.pips(ctx, cx, sy + ts * 0.92, [e.out]);
+        break;
+      }
+      case 'sentry': {
+        const p = o.editor ? { x: e.x + 0.5, y: e.y + 0.5 } : this.smooth('e' + e.id, e.px, e.py, dt, 20);
+        const [qx, qy] = this.toScreen(p.x, p.y);
+        if (o.editor && Array.isArray(e.to)) {
+          const [tx, ty] = this.toScreen(e.to[0] + 0.5, e.to[1] + 0.5);
+          ctx.strokeStyle = 'rgba(255,80,80,0.6)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]);
+          ctx.strokeRect(tx - ts * 0.2, ty - ts * 0.2, ts * 0.4, ts * 0.4);
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath(); ctx.ellipse(qx, qy + ts * 0.3, ts * 0.3, ts * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+        const spin = frozen ? 0 : this.t * 4;
+        ctx.fillStyle = frozen ? '#5a8fb0' : '#3d1d2a';
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const a = spin + (i / 16) * Math.PI * 2, r = ts * (i % 2 ? 0.26 : 0.36);
+          ctx.lineTo(qx + Math.cos(a) * r, qy + Math.sin(a) * r);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = frozen ? COLORS.ice : '#ff4057';
+        ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = ts * 0.4;
+        ctx.beginPath(); ctx.arc(qx, qy, ts * 0.11, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+        if (frozen) this.timerArc(ctx, qx, qy, ts * 0.46, (e.frozenUntil - sim.time) / ABILITIES.freeze.duration, COLORS.ice);
+        return;
+      }
+      case 'shard': {
+        const bob = Math.sin(this.t * 3 + e.id) * ts * 0.06;
+        const w = Math.abs(Math.cos(this.t * 2 + e.id)) * 0.18 + 0.06;
+        ctx.fillStyle = '#d6b8ff'; ctx.shadowColor = '#b48cff'; ctx.shadowBlur = ts * 0.5;
+        ctx.beginPath(); ctx.moveTo(cx, cy - ts * 0.25 + bob); ctx.lineTo(cx + ts * w, cy + bob); ctx.lineTo(cx, cy + ts * 0.25 + bob); ctx.lineTo(cx - ts * w, cy + bob); ctx.closePath(); ctx.fill();
+        ctx.shadowBlur = 0;
+        return;
+      }
+    }
+    if (frozen && e.type !== 'sentry') {
+      ctx.fillStyle = 'rgba(159,232,255,0.25)';
+      ctx.fillRect(sx, sy, ts, ts);
+      this.timerArc(ctx, cx, cy, ts * 0.48, (e.frozenUntil - sim.time) / ABILITIES.freeze.duration, COLORS.ice);
+    }
+  }
+
+  drawBeam(ctx, pts) {
+    if (pts.length < 2) return;
+    const ts = this.ts;
+    const path = () => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => { const [sx, sy] = this.toScreen(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+    };
+    const flick = Math.sin(this.t * 37) * 0.03 + Math.sin(this.t * 23) * 0.02;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    path(); ctx.strokeStyle = 'rgba(255,40,70,0.16)'; ctx.lineWidth = ts * (0.5 + flick); ctx.stroke();
+    path(); ctx.strokeStyle = 'rgba(255,59,78,0.35)'; ctx.lineWidth = ts * (0.24 + flick); ctx.stroke();
+    path(); ctx.strokeStyle = COLORS.beam; ctx.lineWidth = Math.max(2, ts * 0.1); ctx.stroke();
+    path(); ctx.strokeStyle = '#fff0f2'; ctx.lineWidth = Math.max(1, ts * 0.035); ctx.stroke();
+    ctx.lineCap = 'butt';
+    // Gnistor där strålen träffar något
+    const [ex, ey] = pts[pts.length - 1];
+    const [sx, sy] = this.toScreen(ex, ey);
+    const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, ts * 0.35);
+    gr.addColorStop(0, 'rgba(255,240,240,0.9)'); gr.addColorStop(0.3, 'rgba(255,70,90,0.5)'); gr.addColorStop(1, 'rgba(255,40,70,0)');
+    ctx.fillStyle = gr; ctx.fillRect(sx - ts * 0.35, sy - ts * 0.35, ts * 0.7, ts * 0.7);
+    if (Math.random() < 0.35) {
+      const a = Math.random() * Math.PI * 2;
+      this.part(ex, ey, Math.cos(a) * 2.2, Math.sin(a) * 2.2 - 0.5, 0.25 + Math.random() * 0.2, '#ff8a96', 0.03, 4, true);
+    }
+  }
+
+  drawPlayer(ctx, p, i, isMe) {
+    const ts = this.ts;
+    const [sx, sy] = this.toScreen(p.x, p.y);
+    const nova = p.role === 'nova';
+    const r = PLAYER_R * ts * (nova ? 1 : 1.08);
+    const dt = this.lastDt || 0.016;
+    // Gånganimation: fart räknas fram ur hur mycket figuren flyttat sig
+    if (!this.walk) this.walk = new Map();
+    const key = (p.role || 'x') + i;
+    let w = this.walk.get(key);
+    if (!w) { w = { x: p.x, y: p.y, spd: 0, ph: 0 }; this.walk.set(key, w); }
+    const moved = Math.hypot(p.x - w.x, p.y - w.y);
+    const inst = moved < 1 ? moved / Math.max(dt, 0.001) : 0;
+    w.spd += (inst - w.spd) * Math.min(1, dt * 12);
+    w.x = p.x; w.y = p.y;
+    const prevPh = w.ph;
+    w.ph += dt * w.spd * 3.2;
+    const m = Math.min(1, w.spd / 3);
+    if (m > 0.4 && Math.floor(prevPh / Math.PI) !== Math.floor(w.ph / Math.PI)) {
+      this.part(p.x + (Math.random() - 0.5) * 0.2, p.y + 0.25, (Math.random() - 0.5) * 0.4, -0.2, 0.4, 'rgba(170,165,200,1)', 0.05, -0.3, false);
+    }
+    const hop = Math.abs(Math.sin(w.ph)) * ts * 0.06 * m;
+    const idle = Math.sin(this.t * 2.4 + i * 1.3) * (1 - m);
+    const sq = idle * 0.03 + (Math.abs(Math.cos(w.ph)) - 0.5) * 0.08 * m;
+    const [dx, dy] = p.dir || [0, 1];
+    const tilt = dx * 0.1 * m + Math.sin(w.ph) * 0.05 * m;
+    const blink = ((this.t + i * 1.7) % 3.7) < 0.12;
+    const base = nova ? COLORS.nova : COLORS.ask, dark = nova ? COLORS.novaDark : COLORS.askDark;
+
+    // Skugga
+    ctx.fillStyle = 'rgba(0,0,8,0.45)';
+    ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.92, r * (0.95 - hop / ts), r * 0.33, 0, 0, Math.PI * 2); ctx.fill();
+    if (isMe) {
+      ctx.strokeStyle = nova ? 'rgba(255,200,120,0.6)' : 'rgba(120,240,225,0.6)';
+      ctx.lineWidth = Math.max(1.5, ts * 0.03);
+      ctx.setLineDash([ts * 0.08, ts * 0.06]);
+      ctx.lineDashOffset = -this.t * ts * 0.3;
+      ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.92, r * 1.3, r * 0.52, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.save();
+    ctx.translate(sx, sy + r * 0.85 - hop);
+    ctx.rotate(tilt);
+    ctx.scale(1 + sq, 1 - sq);
+    ctx.translate(0, -r * 0.85);
+    const outline = Math.max(1, ts * 0.028);
+    if (nova) {
+      // Novas mantel med spetsig huva och guldkant
+      const gr = ctx.createLinearGradient(-r, -r * 1.3, r, r);
+      gr.addColorStop(0, '#ffd08a'); gr.addColorStop(0.45, base); gr.addColorStop(1, dark);
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.3);
+      ctx.bezierCurveTo(r * 0.55, -r * 1.05, r * 1.15, -r * 0.2, r * 1.0, r * 0.82);
+      ctx.quadraticCurveTo(0, r * 1.02, -r * 1.0, r * 0.82);
+      ctx.bezierCurveTo(-r * 1.15, -r * 0.2, -r * 0.55, -r * 1.05, 0, -r * 1.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(40,18,0,0.55)'; ctx.lineWidth = outline; ctx.stroke();
+      ctx.strokeStyle = '#ffe7a8'; ctx.lineWidth = Math.max(1, ts * 0.03);
+      ctx.beginPath(); ctx.moveTo(-r * 0.92, r * 0.72); ctx.quadraticCurveTo(0, r * 0.92, r * 0.92, r * 0.72); ctx.stroke();
+      // Stjärnspänne
+      ctx.fillStyle = '#fff4d0';
+      const by = r * 0.42;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 - Math.PI / 2, rr = k % 2 ? r * 0.06 : r * 0.15; ctx.lineTo(Math.cos(a) * rr, by + Math.sin(a) * rr); }
+      ctx.fill();
+    } else {
+      // Ask: stadig gestalt med axelplåtar och en glödande runa på bröstet
+      const gr = ctx.createRadialGradient(-r * 0.35, -r * 0.45, r * 0.1, 0, 0, r * 1.15);
+      gr.addColorStop(0, '#b6fff6'); gr.addColorStop(0.45, base); gr.addColorStop(1, dark);
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.roundRect(-r * 0.92, -r * 1.0, r * 1.84, r * 1.86, r * 0.75); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,30,30,0.55)'; ctx.lineWidth = outline; ctx.stroke();
+      for (const s of [-1, 1]) {
+        const pg = ctx.createLinearGradient(0, -r * 0.3, 0, r * 0.35);
+        pg.addColorStop(0, '#5fe8da'); pg.addColorStop(1, '#0f5f5a');
+        ctx.fillStyle = pg;
+        ctx.beginPath(); ctx.roundRect(s > 0 ? r * 0.62 : -r * 1.12, -r * 0.3, r * 0.5, r * 0.62, r * 0.2); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,30,30,0.6)'; ctx.lineWidth = outline; ctx.stroke();
+      }
+      const glow = 0.6 + Math.sin(this.t * 3 + i) * 0.25;
+      ctx.strokeStyle = `rgba(200,255,250,${glow})`;
+      ctx.lineWidth = Math.max(1, ts * 0.035);
+      ctx.shadowColor = '#7ffff0'; ctx.shadowBlur = ts * 0.2;
+      ctx.beginPath(); ctx.moveTo(0, r * 0.25); ctx.lineTo(0, r * 0.68); ctx.moveTo(-r * 0.16, r * 0.38); ctx.lineTo(0, r * 0.25); ctx.lineTo(r * 0.16, r * 0.38); ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    // Ansikte i blickriktningen
+    const fx = dx * r * 0.32, fy = -r * 0.22 + dy * r * 0.18;
+    if (dy >= 0 || dx) {
+      ctx.fillStyle = 'rgba(18,12,28,0.92)';
+      ctx.beginPath(); ctx.ellipse(fx, fy, r * 0.52, r * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+      const ex = dx * r * 0.12, eh = blink ? r * 0.02 : r * 0.1;
+      ctx.fillStyle = nova ? '#fff3cf' : '#d9fffb';
+      ctx.shadowColor = nova ? '#ffcf6b' : '#6bfff0'; ctx.shadowBlur = ts * 0.12;
+      ctx.beginPath();
+      ctx.ellipse(fx - r * 0.18 + ex, fy, r * 0.075, eh, 0, 0, Math.PI * 2);
+      ctx.ellipse(fx + r * 0.18 + ex, fy, r * 0.075, eh, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    } else if (nova) {
+      ctx.strokeStyle = 'rgba(120,60,10,0.5)'; ctx.lineWidth = outline;
+      ctx.beginPath(); ctx.moveTo(0, -r * 1.2); ctx.lineTo(0, r * 0.5); ctx.stroke();
+    }
+    ctx.restore();
+
+    if (nova && p.lantern) {
+      // Lyktan gungar lätt när Nova går
+      const sw = Math.sin(w.ph * 0.5 + this.t * 1.5) * 0.25;
+      const lx = sx + r * 1.0 + Math.sin(sw) * r * 0.3, ly = sy + r * 0.25 - hop;
+      ctx.strokeStyle = 'rgba(90,60,20,0.9)'; ctx.lineWidth = Math.max(1, ts * 0.02);
+      ctx.beginPath(); ctx.moveTo(sx + r * 0.75, sy - r * 0.05 - hop); ctx.lineTo(lx, ly - r * 0.25); ctx.stroke();
+      const g2 = ctx.createRadialGradient(lx, ly, 0, lx, ly, ts * 0.7);
+      g2.addColorStop(0, 'rgba(255,235,160,0.95)'); g2.addColorStop(0.25, 'rgba(255,190,90,0.45)'); g2.addColorStop(1, 'rgba(255,170,60,0)');
+      ctx.fillStyle = g2; ctx.fillRect(lx - ts * 0.7, ly - ts * 0.7, ts * 1.4, ts * 1.4);
+      ctx.fillStyle = '#5a3b12';
+      ctx.fillRect(lx - r * 0.2, ly - r * 0.3, r * 0.4, r * 0.08);
+      ctx.fillStyle = '#fff6d0';
+      ctx.beginPath(); ctx.roundRect(lx - r * 0.16, ly - r * 0.22, r * 0.32, r * 0.42, r * 0.1); ctx.fill();
+      if (Math.random() < dt * 6) this.part((lx - this.ox) / ts, (ly - this.oy) / ts, (Math.random() - 0.5) * 0.3, -0.5, 0.8, '#ffd27a', 0.025, -0.2, true);
+    }
+  }
+
+  // Additivt ljus från lysande saker (ritas ovanpå mörkret så att det ser ut att lysa)
+  drawGlow(ctx, sim, o) {
+    const ts = this.ts;
+    const dark = sim.level.dark;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = (x, y, rad, rgb, a) => {
+      const [sx, sy] = this.toScreen(x, y), R = rad * ts;
+      if (sx < -R || sy < -R || sx > this.vw + R || sy > this.vh + R) return;
+      const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, R);
+      gr.addColorStop(0, `rgba(${rgb},${a})`);
+      gr.addColorStop(0.4, `rgba(${rgb},${a * 0.35})`);
+      gr.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = gr;
+      ctx.fillRect(sx - R, sy - R, R * 2, R * 2);
+    };
+    const k = dark ? 1.4 : 1;
+    const pulse = 0.75 + 0.25 * Math.sin(this.t * 2.5);
+    sim.players.forEach((p, i) => {
+      if (!p.alive) return;
+      const pos = i === o.me ? p : this.disp.get('p' + i) || p;
+      if (p.lantern) glow(pos.x + 0.3, pos.y, 2.6, '255,180,80', 0.16 * k);
+      glow(pos.x, pos.y, 0.9, p.role === 'nova' ? '255,180,80' : '70,230,210', 0.08 * k);
+    });
+    for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) if (sim.tiles[y][x] === 'E') glow(x + 0.5, y + 0.5, 1.2, '255,200,90', 0.12 * pulse * k);
+    for (const e of sim.ents) {
+      if (e.removed) continue;
+      switch (e.type) {
+        case 'terminal': if (e.on) glow(e.x + 0.5, e.y + 0.4, 1.1, '60,255,150', 0.2 * k); break;
+        case 'receiver': glow(e.x + 0.5, e.y + 0.5, e.active ? 1.3 : 0.6, '255,120,160', (e.active ? 0.25 : 0.06) * k); break;
+        case 'emitter': if (e.active) glow(e.x + 0.5, e.y + 0.5, 0.9, '255,50,70', 0.22 * k); break;
+        case 'shard': if (!e.taken) glow(e.x + 0.5, e.y + 0.5, 1.1, '190,140,255', 0.2 * pulse * k); break;
+        case 'checkpoint': if (e.lit) glow(e.x + 0.5, e.y + 0.4, 1.8, '255,170,70', 0.2 * k); break;
+        case 'plate': if (e.pressed) glow(e.x + 0.5, e.y + 0.5, 0.8, hexRgb(channelColor(e.out)), 0.14 * k); break;
+        case 'lever': if (e.on) glow(e.x + 0.5, e.y + 0.4, 0.6, hexRgb(channelColor(e.out)), 0.12 * k); break;
+        case 'sentry': glow(e.px, e.py, 1.0, sim.frozen(e) ? '150,230,255' : '255,50,80', 0.16 * k); break;
+      }
+    }
+    for (const t of this.torches || []) glow(t.x + 0.5, t.y + 0.75, 2.4, '255,140,50', 0.1 + Math.sin(this.t * 11 + t.ph) * 0.015);
+    for (const b of sim.bridges) for (const [x, y] of b.tiles) glow(x + 0.5, y + 0.5, 0.9, '90,230,255', 0.12 * k);
+    for (const b of sim.beams) {
+      if (b.pts.length < 2) continue;
+      ctx.beginPath();
+      b.pts.forEach(([x, y], i) => { const [sx, sy] = this.toScreen(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = `rgba(255,40,70,${0.1 * k})`; ctx.lineWidth = ts * 1.1; ctx.stroke();
+      const [ex, ey] = b.pts[b.pts.length - 1];
+      glow(ex, ey, 0.8, '255,90,110', 0.3);
+    }
+    ctx.restore();
+  }
+
+  // Svävande dammkorn som fångar ljuset
+  drawMotes(ctx, sim, dt, dark) {
+    const ts = this.ts;
+    const [wx0, wy0] = this.toWorld(0, 0), [wx1, wy1] = this.toWorld(this.vw, this.vh);
+    const area = Math.max(1, (wx1 - wx0) * (wy1 - wy0));
+    const want = Math.min(70, Math.round(area / 5));
+    if (!this.motes) this.motes = [];
+    const R = Math.random;
+    const spawn = (m) => {
+      m.x = wx0 + R() * (wx1 - wx0); m.y = wy0 + R() * (wy1 - wy0);
+      m.vx = (R() - 0.5) * 0.15; m.vy = -0.05 - R() * 0.12; m.ph = R() * 6.28; m.s = 0.5 + R();
+      return m;
+    };
+    while (this.motes.length < want) this.motes.push(spawn({}));
+    if (this.motes.length > want) this.motes.length = want;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const m of this.motes) {
+      m.x += (m.vx + Math.sin(this.t * 0.7 + m.ph) * 0.05) * dt;
+      m.y += m.vy * dt;
+      if (m.x < wx0 - 1 || m.x > wx1 + 1 || m.y < wy0 - 1 || m.y > wy1 + 1) spawn(m);
+      const tw = 0.5 + 0.5 * Math.sin(this.t * 1.3 + m.ph * 3);
+      const [sx, sy] = this.toScreen(m.x, m.y);
+      ctx.fillStyle = dark ? `rgba(255,210,150,${0.12 * tw})` : `rgba(200,210,255,${0.16 * tw})`;
+      ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.8, ts * 0.025 * m.s), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawVignette(ctx) {
+    const key = `${this.vw}x${this.vh}`;
+    if (this.vigKey !== key) {
+      this.vigKey = key;
+      const c = this.vig || (this.vig = document.createElement('canvas'));
+      c.width = Math.max(1, Math.round(this.vw / 2)); c.height = Math.max(1, Math.round(this.vh / 2));
+      const g = c.getContext('2d');
+      const r = Math.hypot(c.width, c.height) / 2;
+      const gr = g.createRadialGradient(c.width / 2, c.height / 2, r * 0.45, c.width / 2, c.height / 2, r);
+      gr.addColorStop(0, 'rgba(0,0,10,0)');
+      gr.addColorStop(1, 'rgba(0,0,10,0.55)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, c.width, c.height);
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.vig, 0, 0, this.vw, this.vh);
+  }
+
+  drawLabels(ctx, p, i, isMe, emote, role) {
+    const ts = this.ts;
+    const [sx, sy] = this.toScreen(p.x, p.y);
+    if (isMe) {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath(); ctx.moveTo(sx, sy - ts * 0.55); ctx.lineTo(sx - ts * 0.09, sy - ts * 0.68); ctx.lineTo(sx + ts * 0.09, sy - ts * 0.68); ctx.fill();
+    }
+    if (emote && emote.until > this.t) {
+      const bx = sx, by = sy - ts * 0.95;
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      const w = ts * 0.7, h = ts * 0.55;
+      ctx.beginPath(); ctx.roundRect(bx - w / 2, by - h / 2, w, h, ts * 0.15); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(bx - ts * 0.08, by + h / 2 - 1); ctx.lineTo(bx, by + h / 2 + ts * 0.12); ctx.lineTo(bx + ts * 0.08, by + h / 2 - 1); ctx.fill();
+      ctx.font = `${Math.round(ts * 0.36)}px system-ui, "Segoe UI Emoji", "Apple Color Emoji"`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#111';
+      ctx.fillText(EMOTE_TEXT[emote.k] || '•', bx, by + 1);
+      ctx.textBaseline = 'alphabetic';
+    }
+  }
+
+  drawAim(ctx, x, y, color) {
+    const ts = this.ts;
+    const [sx, sy] = this.toScreen(x, y);
+    ctx.strokeStyle = color || '#fff';
+    ctx.lineWidth = Math.max(1.5, ts * 0.05);
+    ctx.setLineDash([ts * 0.15, ts * 0.1]);
+    ctx.lineDashOffset = -this.t * ts;
+    ctx.beginPath(); ctx.arc(sx, sy, ts * 0.58, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  drawPing(ctx, pg) {
+    const ts = this.ts;
+    const [sx, sy] = this.toScreen(pg.x, pg.y);
+    const age = this.t - pg.t0;
+    const col = pg.p === 0 ? COLORS.nova : COLORS.ask;
+    for (let k = 0; k < 2; k++) {
+      const a = ((age * 1.4 + k * 0.5) % 1);
+      ctx.strokeStyle = col; ctx.globalAlpha = 1 - a; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx, sy, ts * (0.2 + a * 0.8), 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - ts * 0.18, sy - ts * 0.4); ctx.lineTo(sx + ts * 0.18, sy - ts * 0.4); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx, sy - ts * 0.48, ts * 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.font = `bold ${Math.round(ts * 0.28)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(pg.k === 'look' ? '?' : '!', sx, sy - ts * 0.47);
+    ctx.textBaseline = 'alphabetic';
+    // Pil vid skärmkanten om pingen är utanför bilden
+    if (sx < 0 || sy < 0 || sx > this.vw || sy > this.vh) {
+      const cx = Math.max(24, Math.min(this.vw - 24, sx)), cy = Math.max(70, Math.min(this.vh - 24, sy));
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.font = 'bold 14px system-ui'; ctx.textBaseline = 'middle';
+      ctx.fillText('!', cx, cy + 1);
+      ctx.textBaseline = 'alphabetic';
+    }
+  }
+
+  drawFx(ctx, dt) {
+    const ts = this.ts;
+    this.fx = this.fx.filter((f) => (f.t += dt * 1.3) < 1);
+    for (const f of this.fx) {
+      const [sx, sy] = this.toScreen(f.x, f.y);
+      const a = 1 - f.t, e = 1 - (1 - f.t) * (1 - f.t);
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = f.color || '#fff';
+      ctx.lineWidth = Math.max(1.5, ts * 0.08 * a);
+      ctx.beginPath(); ctx.arc(sx, sy, ts * (0.2 + e * 1.3), 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = Math.max(1, ts * 0.03 * a);
+      ctx.beginPath(); ctx.arc(sx, sy, ts * (0.1 + e * 0.8), 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // Partiklar
+    if (!this.parts) this.parts = [];
+    this.parts = this.parts.filter((p) => (p.life -= dt) > 0);
+    for (const p of this.parts) {
+      p.vy += p.grav * dt;
+      p.vx *= 1 - dt * 1.5; p.vy *= 1 - dt * 0.8;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      const a = p.life / p.max;
+      const [sx, sy] = this.toScreen(p.x, p.y);
+      ctx.globalAlpha = Math.min(1, a * 1.4);
+      if (p.glow) ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.7, ts * p.size * (0.4 + a * 0.6)), 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawDark(ctx, sim, o) {
+    const g = this.dark.getContext('2d');
+    const d = this.dpr, ts = this.ts;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, this.dark.width, this.dark.height);
+    g.fillStyle = 'rgba(2,3,10,0.94)';
+    g.fillRect(0, 0, this.dark.width, this.dark.height);
+    g.setTransform(d, 0, 0, d, 0, 0);
+    g.globalCompositeOperation = 'destination-out';
+    const light = (x, y, r, a = 1) => {
+      const [sx, sy] = this.toScreen(x, y);
+      const gr = g.createRadialGradient(sx, sy, 0, sx, sy, r * ts);
+      gr.addColorStop(0, `rgba(0,0,0,${a})`);
+      gr.addColorStop(0.65, `rgba(0,0,0,${a * 0.85})`);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.fillRect(sx - r * ts, sy - r * ts, r * ts * 2, r * ts * 2);
+    };
+    sim.players.forEach((p, i) => {
+      if (!p.alive) return;
+      const pos = i === o.me ? p : this.disp.get('p' + i) || p;
+      light(pos.x, pos.y, 1.7, 0.8);
+      if (p.lantern) light(pos.x, pos.y, LANTERN_R + 0.9, 1);
+    });
+    for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) if (sim.tiles[y][x] === 'E') light(x + 0.5, y + 0.5, 1.1, 0.6);
+    for (const e of sim.ents) {
+      if (e.removed) continue;
+      if (e.type === 'shard' && !e.taken) light(e.x + 0.5, e.y + 0.5, 0.9, 0.7);
+      else if (e.type === 'terminal' || e.type === 'receiver' || e.type === 'emitter') light(e.x + 0.5, e.y + 0.5, 0.9, 0.55);
+      else if (e.type === 'sentry') light(e.px, e.py, 0.8, 0.6);
+      else if (e.type === 'checkpoint' && e.lit) light(e.x + 0.5, e.y + 0.5, 1.6, 0.8);
+    }
+    for (const b of sim.bridges) for (const [x, y] of b.tiles) light(x + 0.5, y + 0.5, 0.9, 0.5);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const b of sim.beams) {
+      g.beginPath();
+      b.pts.forEach(([x, y], i) => { const [sx, sy] = this.toScreen(x, y); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy); });
+      g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = ts * 0.7; g.stroke();
+    }
+    for (const pg of o.pings || []) light(pg.x, pg.y, 0.9, 0.7);
+    g.globalCompositeOperation = 'source-over';
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.dark, 0, 0);
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+  }
+}

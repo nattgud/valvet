@@ -1,0 +1,68 @@
+{
+  "id": "07-lantern-bearer",
+  "name": "Lantern Bearer",
+  "chapter": 2,
+  "dark": true,
+  "abilities": {
+    "nova": [
+      "lantern"
+    ],
+    "ask": [
+      "bridge"
+    ]
+  },
+  "hint": "The lantern shines through glass. Nova walks the upper corridor and lights the shadow floor for Ask below. Ask holds the plate for Nova and bridges the pits.",
+  "tiles": [
+    "######################",
+    "#N..........D.......##",
+    "#GGGGGGGGGGGGGGGGGG.##",
+    "#K::::::::_::p:::::.##",
+    "###################.##",
+    "#:s:::::____.........#",
+    "#:::::::____.........#",
+    "#:EE::::____.........#",
+    "#:::::::____.........#",
+    "#:::::::____.........#",
+    "######################"
+  ],
+  "legend": {
+    "p": {
+      "type": "plate",
+      "out": "a"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "a"
+      ]
+    },
+    "s": {
+      "type": "shard",
+      "tile": ":"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "The lower stacks of the Archive have been dark for a thousand years."
+    },
+    {
+      "who": "ask",
+      "text": "My side is nothing but shadow floor. I will fall without light."
+    },
+    {
+      "who": "nova",
+      "text": "I can see you through the glass. Stay level with me and I will light your way."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "I never once looked down. I only looked at your light."
+    },
+    {
+      "who": "nova",
+      "text": "And your bridge carried me over the deep. We are even."
+    }
+  ]
+}
