@@ -1,0 +1,116 @@
+{
+  "id": "23-countdown",
+  "name": "Countdown",
+  "chapter": 5,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "hint": "Each plate opens the door in the other corridor, and the clock starts when your partner steps on. Stand next to your plates, count down out loud and step on together. Then run.",
+  "tiles": [
+    "##########################",
+    "#N.a...1..c....3..e...5.E#",
+    "#GGGGGGGGGGGGGGGGGGGGGGG##",
+    "#K.b...2..d....4..f...6.E#",
+    "############s#############"
+  ],
+  "legend": {
+    "a": {
+      "type": "plate",
+      "out": "a"
+    },
+    "b": {
+      "type": "plate",
+      "out": "b"
+    },
+    "c": {
+      "type": "plate",
+      "out": "c"
+    },
+    "d": {
+      "type": "plate",
+      "out": "d"
+    },
+    "e": {
+      "type": "plate",
+      "out": "e"
+    },
+    "f": {
+      "type": "plate",
+      "out": "f"
+    },
+    "1": {
+      "type": "door",
+      "needs": [
+        "b"
+      ],
+      "timer": 3
+    },
+    "2": {
+      "type": "door",
+      "needs": [
+        "a"
+      ],
+      "timer": 3
+    },
+    "3": {
+      "type": "door",
+      "needs": [
+        "d"
+      ],
+      "timer": 2
+    },
+    "4": {
+      "type": "door",
+      "needs": [
+        "c"
+      ],
+      "timer": 2
+    },
+    "5": {
+      "type": "door",
+      "needs": [
+        "f"
+      ],
+      "timer": 1.5
+    },
+    "6": {
+      "type": "door",
+      "needs": [
+        "e"
+      ],
+      "timer": 1.5
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "Deep under the mountain, two great engines stand cold, side by side."
+    },
+    {
+      "who": "vault",
+      "text": "THE ENGINES TURN ONLY FOR THOSE WHO MOVE AS ONE."
+    },
+    {
+      "who": "ask",
+      "text": "Three gates. Three seconds, then two, then less."
+    },
+    {
+      "who": "nova",
+      "text": "Then we count together. Every time."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "Three, two, one, go. I will be hearing that in my sleep."
+    },
+    {
+      "who": "ask",
+      "text": "We hit the last plates in the same heartbeat. I felt it."
+    }
+  ]
+}

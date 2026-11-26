@@ -2,6 +2,8 @@
   "acts": [
     { "name": "Act I – The Beacon's Heart", "levels": ["01-awakening", "02-corridor-of-darkness", "03-hall-of-mirrors", "04-the-heart"] },
     { "name": "Act II – The Echo Archive", "levels": ["05-leapfrog", "06-borrowed-weight", "07-lantern-bearer", "08-crossfire", "09-stopwatch", "10-the-archivist"] },
-    { "name": "Act III – The Clockwork", "levels": ["11-clockwork-mirrors", "12-patrol", "13-two-clocks", "14-magnet-causeway", "15-lights-out", "16-the-mainspring"] }
+    { "name": "Act III – The Clockwork", "levels": ["11-clockwork-mirrors", "12-patrol", "13-two-clocks", "14-magnet-causeway", "15-lights-out", "16-the-mainspring"] },
+    { "name": "Act IV – The Bound Halls", "levels": ["17-two-wings", "18-weight-and-light", "19-shield-wall", "20-cross-bridges", "21-tethered", "22-the-bound-heart"] },
+    { "name": "Act V – The Twin Engines", "levels": ["23-countdown", "24-escort", "25-shadow-clock", "26-bridge-clock", "27-ignition", "28-the-twin-engines"] }
   ]
 }

@@ -1,0 +1,132 @@
+{
+  "id": "22-the-bound-heart",
+  "name": "The Bound Heart",
+  "chapter": 4,
+  "abilities": {
+    "nova": [
+      "lantern",
+      "freeze",
+      "link"
+    ],
+    "ask": [
+      "push",
+      "bridge",
+      "magnet"
+    ]
+  },
+  "hint": "Work from left to right and take turns: Link, bridge up, light, push, freeze, pull the crate into the long beam, Link again, and hold the last plate.",
+  "tiles": [
+    "##############################",
+    "###########################s##",
+    "#N...._......D.............FE#",
+    "#GGGGG_GGGGGGGGGGGGGGGGGGGGG##",
+    "#GG#GG_GGGGGGGGGGGGGGGGGG#GG##",
+    "#K.......:::...S...........qE#",
+    "#T#h########sO.####.....ciU###",
+    "#############p######v#########",
+    "##############################"
+  ],
+  "legend": {
+    "T": {
+      "type": "terminal",
+      "out": "t"
+    },
+    "U": {
+      "type": "terminal",
+      "out": "u"
+    },
+    "h": {
+      "type": "emitter",
+      "dir": "u",
+      "needs": [
+        "t"
+      ],
+      "invert": true
+    },
+    "i": {
+      "type": "emitter",
+      "dir": "u",
+      "needs": [
+        "u"
+      ],
+      "invert": true
+    },
+    "v": {
+      "type": "emitter",
+      "dir": "u"
+    },
+    "O": {
+      "type": "block"
+    },
+    "c": {
+      "type": "crate"
+    },
+    "p": {
+      "type": "plate",
+      "out": "p"
+    },
+    "q": {
+      "type": "plate",
+      "out": "q"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "p"
+      ]
+    },
+    "F": {
+      "type": "door",
+      "needs": [
+        "q"
+      ]
+    },
+    "S": {
+      "type": "sentry",
+      "to": [
+        17,
+        5
+      ],
+      "speed": 2
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "The heart of the Bound Halls. Two wings, side by side, the whole way through."
+    },
+    {
+      "who": "ask",
+      "text": "I count seven locks. And every one of them is on the wrong side."
+    },
+    {
+      "who": "nova",
+      "text": "Then we take turns. Seven times."
+    },
+    {
+      "who": "vault",
+      "text": "NEITHER OF YOU WALKS ALONE."
+    }
+  ],
+  "outro": [
+    {
+      "who": "story",
+      "text": "The two wings fall silent. Far above, the beacon glows a little brighter."
+    },
+    {
+      "who": "nova",
+      "text": "Seven locks, and each of us opened every single one for the other."
+    },
+    {
+      "who": "ask",
+      "text": "I did not even notice when we stopped needing to talk."
+    },
+    {
+      "who": "story",
+      "text": "End of the fourth act. Somewhere below, two great engines wait to be started."
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "id": "24-escort",
+  "name": "Escort",
+  "chapter": 5,
+  "abilities": {
+    "nova": [
+      "freeze"
+    ],
+    "ask": [
+      "push"
+    ]
+  },
+  "hint": "Ask pushes the block all the way to the plate at the end, which opens Nova's door. Nova freezes each sentry just before Ask reaches it. Wait in the gap between them while Freeze recharges.",
+  "tiles": [
+    "#######################",
+    "#######################",
+    "#######################",
+    "#N.................D.E#",
+    "#GGGGGGGGGGGGGGGGG#####",
+    "#K.O.S......Z.....p####",
+    "##########s######.#####",
+    "#################E#####",
+    "#######################"
+  ],
+  "legend": {
+    "O": {
+      "type": "block"
+    },
+    "p": {
+      "type": "plate",
+      "out": "p"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "p"
+      ]
+    },
+    "S": {
+      "type": "sentry",
+      "to": [
+        8,
+        5
+      ],
+      "speed": 2
+    },
+    "Z": {
+      "type": "sentry",
+      "to": [
+        15,
+        5
+      ],
+      "speed": 2
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "ask",
+      "text": "One block, one long corridor, and two sentries marching up and down it."
+    },
+    {
+      "who": "nova",
+      "text": "I can stop one of them at a time. Not both."
+    },
+    {
+      "who": "ask",
+      "text": "Then I will wait in between. Tell me when you are ready."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "You pushed that stone all the way and never once looked back."
+    },
+    {
+      "who": "ask",
+      "text": "I did not need to. I knew you were watching."
+    }
+  ]
+}

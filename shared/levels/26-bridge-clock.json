@@ -1,0 +1,83 @@
+{
+  "id": "26-bridge-clock",
+  "name": "Bridge Clock",
+  "chapter": 5,
+  "abilities": {
+    "nova": [
+      "freeze"
+    ],
+    "ask": [
+      "bridge"
+    ]
+  },
+  "hint": "Ask bridges the pits upwards for Nova. The gate in the middle opens only if you step on your plates together. Then Nova freezes the sentry so Ask can pass, and Ask bridges the last pit.",
+  "tiles": [
+    "############################",
+    "##############s#############",
+    "#N...._..a..1..........._.E#",
+    "#GGGGG_GGGGGGGGGGGGGGGGG_G##",
+    "#GGGGG_GGGGGGGGGGGGGGGGG_G##",
+    "#K.......b..2......S......E#",
+    "###s########################",
+    "############################"
+  ],
+  "legend": {
+    "a": {
+      "type": "plate",
+      "out": "a"
+    },
+    "b": {
+      "type": "plate",
+      "out": "b"
+    },
+    "1": {
+      "type": "door",
+      "needs": [
+        "b"
+      ],
+      "timer": 2
+    },
+    "2": {
+      "type": "door",
+      "needs": [
+        "a"
+      ],
+      "timer": 2
+    },
+    "S": {
+      "type": "sentry",
+      "to": [
+        21,
+        5
+      ],
+      "speed": 2.2
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "ask",
+      "text": "A bridge, a clock, a sentry and another bridge."
+    },
+    {
+      "who": "nova",
+      "text": "Everything we have learned, but faster."
+    },
+    {
+      "who": "vault",
+      "text": "KEEP TIME."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "I did not wait for you once. You were always already there."
+    },
+    {
+      "who": "ask",
+      "text": "That is what happens when you stop taking turns and start moving together."
+    }
+  ]
+}

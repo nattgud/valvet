@@ -1,0 +1,167 @@
+{
+  "id": "28-the-twin-engines",
+  "name": "The Twin Engines",
+  "chapter": 5,
+  "abilities": {
+    "nova": [
+      "lantern",
+      "freeze",
+      "link"
+    ],
+    "ask": [
+      "push",
+      "bridge",
+      "magnet"
+    ]
+  },
+  "hint": "Link the terminal, bridge the pit, step on the gate plates together and light the shadow floor. Push the block onto the plate, freeze the sentry, and in the engine hall stand on both plates. Ask must cross the left beam before Nova steps on hers.",
+  "tiles": [
+    "########################################",
+    "###############################.v...ws##",
+    "#N...._..a..1.......D.................##",
+    "#GGGGG_GGGGGGGGGGGGGGGGGGGGGGG#.......##",
+    "#GG#GG_GGGGGGGGGGGGGGGGGGGGGGG#..c.d..##",
+    "#K.......b..2:::......S...............##",
+    "#T#h#############sO############.......##",
+    "##################p############.R...Q.##",
+    "##################################X#####",
+    "##################################EE####",
+    "########################################"
+  ],
+  "legend": {
+    "T": {
+      "type": "terminal",
+      "out": "t"
+    },
+    "h": {
+      "type": "emitter",
+      "dir": "u",
+      "needs": [
+        "t"
+      ],
+      "invert": true
+    },
+    "a": {
+      "type": "plate",
+      "out": "a"
+    },
+    "b": {
+      "type": "plate",
+      "out": "b"
+    },
+    "1": {
+      "type": "door",
+      "needs": [
+        "b"
+      ],
+      "timer": 2
+    },
+    "2": {
+      "type": "door",
+      "needs": [
+        "a"
+      ],
+      "timer": 2
+    },
+    "O": {
+      "type": "block"
+    },
+    "p": {
+      "type": "plate",
+      "out": "p"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "p"
+      ]
+    },
+    "S": {
+      "type": "sentry",
+      "to": [
+        25,
+        5
+      ],
+      "speed": 2
+    },
+    "v": {
+      "type": "emitter",
+      "dir": "d",
+      "needs": [
+        "c"
+      ]
+    },
+    "w": {
+      "type": "emitter",
+      "dir": "d",
+      "needs": [
+        "d"
+      ]
+    },
+    "R": {
+      "type": "receiver",
+      "out": "r",
+      "charge": 0.6
+    },
+    "Q": {
+      "type": "receiver",
+      "out": "q",
+      "charge": 0.6
+    },
+    "c": {
+      "type": "plate",
+      "out": "c"
+    },
+    "d": {
+      "type": "plate",
+      "out": "d"
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "r",
+        "q"
+      ],
+      "timer": 2
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "The Twin Engines. They have not turned since the builders fell asleep."
+    },
+    {
+      "who": "ask",
+      "text": "This is it. Everything, all the way to the end."
+    },
+    {
+      "who": "nova",
+      "text": "Then let us not waste a second of it."
+    },
+    {
+      "who": "vault",
+      "text": "TWO HEARTS. ONE BEAT."
+    }
+  ],
+  "outro": [
+    {
+      "who": "story",
+      "text": "The engines catch, and roar, and do not stop. Light pours up through the mountain towards the beacon."
+    },
+    {
+      "who": "nova",
+      "text": "Listen to them. They are running in step."
+    },
+    {
+      "who": "ask",
+      "text": "Like us."
+    },
+    {
+      "who": "story",
+      "text": "End of the fifth act. The beacon burns brighter than it has for a thousand years, but the Vault is not finished with you yet."
+    }
+  ]
+}

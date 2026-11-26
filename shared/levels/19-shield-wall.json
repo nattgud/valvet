@@ -1,0 +1,95 @@
+{
+  "id": "19-shield-wall",
+  "name": "Shield Wall",
+  "chapter": 4,
+  "abilities": {
+    "nova": [
+      "link"
+    ],
+    "ask": [
+      "push"
+    ]
+  },
+  "hint": "A stone block in a beam stops it. Ask pushes the blocks into the long beams that cross both corridors. The short beams only cross Ask's corridor, and Nova switches them off by linking the terminals.",
+  "tiles": [
+    "########################",
+    "#N...................sE#",
+    "#GGG#GGGGGGG#GGGGGG#GG##",
+    "#K....................E#",
+    "###Th#.O.###iU.O.##j#W##",
+    "########v#######v#######",
+    "########################"
+  ],
+  "legend": {
+    "O": {
+      "type": "block"
+    },
+    "v": {
+      "type": "emitter",
+      "dir": "u"
+    },
+    "T": {
+      "type": "terminal",
+      "out": "t"
+    },
+    "U": {
+      "type": "terminal",
+      "out": "u"
+    },
+    "W": {
+      "type": "terminal",
+      "out": "w"
+    },
+    "h": {
+      "type": "emitter",
+      "dir": "u",
+      "needs": [
+        "t"
+      ],
+      "invert": true
+    },
+    "i": {
+      "type": "emitter",
+      "dir": "u",
+      "needs": [
+        "u"
+      ],
+      "invert": true
+    },
+    "j": {
+      "type": "emitter",
+      "dir": "u",
+      "needs": [
+        "w"
+      ],
+      "invert": true
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "A hall striped with red light. Some beams cut through both corridors, some only through one."
+    },
+    {
+      "who": "nova",
+      "text": "I can switch off the short ones. The terminals are on your side, but Link reaches through walls."
+    },
+    {
+      "who": "ask",
+      "text": "And I can stand a stone in the way of the long ones. A shield for each of us."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "You switched off my lights, I blocked yours. That is fair."
+    },
+    {
+      "who": "nova",
+      "text": "Not one beam touched us. Not one."
+    }
+  ]
+}

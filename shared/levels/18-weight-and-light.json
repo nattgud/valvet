@@ -1,0 +1,87 @@
+{
+  "id": "18-weight-and-light",
+  "name": "Weight and Light",
+  "chapter": 4,
+  "dark": true,
+  "abilities": {
+    "nova": [
+      "lantern"
+    ],
+    "ask": [
+      "push"
+    ]
+  },
+  "hint": "Nova lights the shadow floor below through the glass. Ask pushes the blocks down onto the plates to open Nova's doors. The plate in Nova's corridor opens Ask's door, and Nova can light the next stretch while standing on it.",
+  "tiles": [
+    "########################",
+    "########################",
+    "#N.::......D....n..F..E#",
+    "#GGGGGGGGGGGGGGGGGGGGG##",
+    "#K...::::.....X::::...E#",
+    "#########..O.s#####.O.##",
+    "###########p########q###",
+    "########################"
+  ],
+  "legend": {
+    "O": {
+      "type": "block"
+    },
+    "p": {
+      "type": "plate",
+      "out": "p"
+    },
+    "q": {
+      "type": "plate",
+      "out": "q"
+    },
+    "n": {
+      "type": "plate",
+      "out": "n"
+    },
+    "D": {
+      "type": "door",
+      "needs": [
+        "p"
+      ]
+    },
+    "F": {
+      "type": "door",
+      "needs": [
+        "q"
+      ]
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "n"
+      ]
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "The Bound Halls are dark, and the dark is divided."
+    },
+    {
+      "who": "ask",
+      "text": "Shadow floor on my side again. And stone blocks."
+    },
+    {
+      "who": "nova",
+      "text": "My doors are shut, and your plates are wired to them. I will light, you will push."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "I held that plate with my feet and your road with my light, at the same time."
+    },
+    {
+      "who": "ask",
+      "text": "And I never once stepped into the dark. Not bad."
+    }
+  ]
+}

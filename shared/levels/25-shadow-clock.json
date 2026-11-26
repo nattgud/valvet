@@ -1,0 +1,115 @@
+{
+  "id": "25-shadow-clock",
+  "name": "Shadow Clock",
+  "chapter": 5,
+  "dark": true,
+  "abilities": {
+    "nova": [
+      "lantern"
+    ],
+    "ask": []
+  },
+  "hint": "Step on your plates at the same moment, then run side by side. Beyond each of Ask's doors there is shadow floor, so Nova must stay level with Ask the whole way.",
+  "tiles": [
+    "##########################",
+    "#N.a..1...c..3...e..5...E#",
+    "#GGGGGGGGGGGGGGGGGGGGGGG##",
+    "#K.b..2:::d..4:::f..6:::E#",
+    "###########s##############"
+  ],
+  "legend": {
+    "a": {
+      "type": "plate",
+      "out": "a"
+    },
+    "b": {
+      "type": "plate",
+      "out": "b"
+    },
+    "c": {
+      "type": "plate",
+      "out": "c"
+    },
+    "d": {
+      "type": "plate",
+      "out": "d"
+    },
+    "e": {
+      "type": "plate",
+      "out": "e"
+    },
+    "f": {
+      "type": "plate",
+      "out": "f"
+    },
+    "1": {
+      "type": "door",
+      "needs": [
+        "b"
+      ],
+      "timer": 2.5
+    },
+    "2": {
+      "type": "door",
+      "needs": [
+        "a"
+      ],
+      "timer": 2.5
+    },
+    "3": {
+      "type": "door",
+      "needs": [
+        "d"
+      ],
+      "timer": 2
+    },
+    "4": {
+      "type": "door",
+      "needs": [
+        "c"
+      ],
+      "timer": 2
+    },
+    "5": {
+      "type": "door",
+      "needs": [
+        "f"
+      ],
+      "timer": 1.6
+    },
+    "6": {
+      "type": "door",
+      "needs": [
+        "e"
+      ],
+      "timer": 1.6
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "nova",
+      "text": "Gates on a clock again. And your side is dark."
+    },
+    {
+      "who": "ask",
+      "text": "So I run into the dark, and you run next to me with the light."
+    },
+    {
+      "who": "nova",
+      "text": "Shoulder to shoulder. Do not get ahead of me."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "I could not see the floor. I only saw your lantern, right beside me."
+    },
+    {
+      "who": "nova",
+      "text": "We ran like one person with four legs."
+    }
+  ]
+}

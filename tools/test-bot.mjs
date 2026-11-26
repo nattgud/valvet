@@ -61,8 +61,12 @@ function play(id, me, script) {
     else if (op === 'botpush') {
       // Ping the block in front of the bot, then keep pinging it where it ends up after each push
       const [dx, dy] = DIRS[a[0]];
-      const bx = Math.floor(B.x) + dx, by = Math.floor(B.y) + dy;
-      const e = sim.ents.find((e) => !e.removed && (e.type === 'block' || e.type === 'crate') && e.x === bx && e.y === by);
+      // The block is in front of the bot, possibly a tile or two away if the bot stepped back after the last push
+      let bx = Math.floor(B.x), by = Math.floor(B.y), e = null;
+      for (let k = 0; k < 3 && !e; k++) {
+        bx += dx; by += dy;
+        e = sim.ents.find((o) => !o.removed && (o.type === 'block' || o.type === 'crate') && o.x === bx && o.y === by);
+      }
       if (!e) throw new Error(`No block in front of the bot at ${bx},${by}`);
       for (let k = 0; k < a[1] && !e.removed; k++) {
         const [x0, y0] = [e.x, e.y];

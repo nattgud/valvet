@@ -1,0 +1,79 @@
+{
+  "id": "21-tethered",
+  "name": "Tethered",
+  "chapter": 4,
+  "dark": true,
+  "abilities": {
+    "nova": [
+      "lantern"
+    ],
+    "ask": [
+      "bridge"
+    ]
+  },
+  "hint": "Stay close: the lantern only reaches a few tiles. Ask bridges the gaps, Nova keeps the light on Ask. Where the road splits, walk side by side. Nova's plate opens Ask's door, and Ask's plate opens Nova's.",
+  "tiles": [
+    "########################",
+    "#___________________####",
+    "#___________________####",
+    "#___________s_______####",
+    "#N._________:::::::pY.E#",
+    "#..::::___:::_______####",
+    "#K._________:::__:::XqE#",
+    "#___________________####",
+    "#___________________####",
+    "#___________________####",
+    "########################"
+  ],
+  "legend": {
+    "p": {
+      "type": "plate",
+      "out": "p",
+      "tile": ":"
+    },
+    "q": {
+      "type": "plate",
+      "out": "q"
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "p"
+      ]
+    },
+    "Y": {
+      "type": "door",
+      "needs": [
+        "q"
+      ]
+    },
+    "s": {
+      "type": "shard",
+      "tile": ":"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "A road of shadow over a pit with no bottom."
+    },
+    {
+      "who": "ask",
+      "text": "I can bridge the gaps. But I cannot see a thing."
+    },
+    {
+      "who": "nova",
+      "text": "Then stay close to me. Closer than that."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "You never left my light. Not once."
+    },
+    {
+      "who": "ask",
+      "text": "Where would I go? You had the only lamp in the mountain."
+    }
+  ]
+}

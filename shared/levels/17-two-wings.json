@@ -1,0 +1,127 @@
+{
+  "id": "17-two-wings",
+  "name": "Two Wings",
+  "chapter": 4,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "hint": "Every lever opens a door in the other wing. Two of them also close a door in your own wing, so flip them back once your partner is through.",
+  "tiles": [
+    "########################",
+    "###a######b#####c#######",
+    "#N......4.....5...Q.6.E#",
+    "#GGGGGGGGGGGGGGGGGGGGG##",
+    "#K...1.....2....B..3..E#",
+    "#####s#d#####e#######f##",
+    "########################"
+  ],
+  "legend": {
+    "a": {
+      "type": "lever",
+      "out": "a"
+    },
+    "b": {
+      "type": "lever",
+      "out": "b"
+    },
+    "c": {
+      "type": "lever",
+      "out": "c"
+    },
+    "d": {
+      "type": "lever",
+      "out": "d"
+    },
+    "e": {
+      "type": "lever",
+      "out": "e"
+    },
+    "f": {
+      "type": "lever",
+      "out": "f"
+    },
+    "1": {
+      "type": "door",
+      "needs": [
+        "a"
+      ]
+    },
+    "2": {
+      "type": "door",
+      "needs": [
+        "b"
+      ]
+    },
+    "3": {
+      "type": "door",
+      "needs": [
+        "c"
+      ]
+    },
+    "4": {
+      "type": "door",
+      "needs": [
+        "d"
+      ]
+    },
+    "5": {
+      "type": "door",
+      "needs": [
+        "e"
+      ]
+    },
+    "6": {
+      "type": "door",
+      "needs": [
+        "f"
+      ]
+    },
+    "Q": {
+      "type": "door",
+      "needs": [
+        "c"
+      ],
+      "invert": true
+    },
+    "B": {
+      "type": "door",
+      "needs": [
+        "e"
+      ],
+      "invert": true
+    },
+    "s": {
+      "type": "shard",
+      "tile": "."
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "Below the Clockwork lie the Bound Halls, built so that no one could cross them alone."
+    },
+    {
+      "who": "nova",
+      "text": "Two wings again. And every lever on my side is wired to yours."
+    },
+    {
+      "who": "ask",
+      "text": "Then tell me before you pull anything. I would like to keep my nose."
+    },
+    {
+      "who": "vault",
+      "text": "SPEAK BEFORE YOU ACT."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "\"Wait\", \"now\", \"I am through\". Three words, and we used them all."
+    },
+    {
+      "who": "nova",
+      "text": "The halls only open for people who talk to each other."
+    }
+  ]
+}

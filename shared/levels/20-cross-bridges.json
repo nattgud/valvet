@@ -1,0 +1,69 @@
+{
+  "id": "20-cross-bridges",
+  "name": "Cross Bridges",
+  "chapter": 4,
+  "abilities": {
+    "nova": [
+      "freeze"
+    ],
+    "ask": [
+      "bridge"
+    ]
+  },
+  "hint": "The pits run all the way down to Ask's corridor. Ask stands at the bottom of a pit and bridges it upwards so Nova can cross. Nova freezes the sentries in Ask's way through the glass.",
+  "tiles": [
+    "########################",
+    "#####################s##",
+    "#N...._....._....._...E#",
+    "#GGGGG_GGGGG_GGGGG_GGG##",
+    "#GGGGG_GGGGG_GGGGG_GGG##",
+    "#K......S.....Z.......E#",
+    "###s####################",
+    "########################"
+  ],
+  "legend": {
+    "S": {
+      "type": "sentry",
+      "to": [
+        10,
+        5
+      ],
+      "speed": 2
+    },
+    "Z": {
+      "type": "sentry",
+      "to": [
+        16,
+        5
+      ],
+      "speed": 2
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "nova",
+      "text": "Chasms in my corridor, and nothing in yours but brass sentries."
+    },
+    {
+      "who": "ask",
+      "text": "The chasms reach down to me. If I build up, you can walk across."
+    },
+    {
+      "who": "nova",
+      "text": "Then I will keep the sentries still for you. One for one."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "Bridge, freeze, bridge, freeze. We have a rhythm now."
+    },
+    {
+      "who": "nova",
+      "text": "The Clockwork taught us that."
+    }
+  ]
+}

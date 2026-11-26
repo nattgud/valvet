@@ -1,6 +1,6 @@
 # Valvet – roadmap
 
-This plan describes how Valvet grows from today's 16 halls into a full-size co-op game with 60–80 levels, a connected story and a living community. The most important goal is that the game stays **interesting and challenging all the way through**. No level should feel like a repeat, and the difficulty should rise at an even pace without big jumps.
+This plan describes how Valvet grows from today's 28 halls into a full-size co-op game with 60–80 levels, a connected story and a living community. The most important goal is that the game stays **interesting and challenging all the way through**. No level should feel like a repeat, and the difficulty should rise at an even pace without big jumps.
 
 ---
 
@@ -30,12 +30,14 @@ This plan describes how Valvet grows from today's 16 halls into a full-size co-o
 | I   | The Beacon's Heart (done) | Awakening, trust | 4 (+4) |
 | II  | The Echo Archive (6 built) | Memory, sound, information only one sees | 10 |
 | III | The Clockwork (6 built) | Time, rhythm, synchronisation | 10 |
-| IV  | The Sunken Halls | Water, flow, weight | 10 |
-| V   | The Mirror World | Two worlds, swapping places | 10 |
-| VI  | The Builders' Sleep | Everything combined, hard halls | 10 |
-| VII | The Core | Finale, the last exam | 6 |
+| IV  | The Bound Halls (6 built) | Both players needed in every room, split paths | 6 |
+| V   | The Twin Engines (6 built) | Simultaneous action, escorts, shared timers | 6 |
+| VI  | The Sunken Halls | Water, flow, weight | 10 |
+| VII | The Mirror World | Two worlds, swapping places | 10 |
+| VIII | The Builders' Sleep | Everything combined, hard halls | 10 |
+| IX  | The Core | Finale, the last exam | 6 |
 
-About **64 main levels** in total, plus challenge halls and player-made levels.
+About **76 main levels** in total (28 built today), plus challenge halls and player-made levels.
 
 ---
 
@@ -63,23 +65,29 @@ Built: Clockwork Mirrors, Patrol, Two Clocks, Magnet Causeway, Lights Out, The M
 - **Sync plates:** must be pressed within 0.3 seconds of each other. That forces a countdown ("three, two, one, now!").
 - Chains of timed doors where the players have to take turns holding them open.
 
-### Act IV – The Sunken Halls: flow and weight
+### Act IV – The Bound Halls (6 levels built with existing mechanics)
+Built: Two Wings, Weight and Light, Shield Wall, Cross Bridges, Tethered, The Bound Heart. The players are split into separate wings behind glass and keep opening the way for each other: Nova lights Ask's shadow floor and freezes Ask's sentries, Ask builds bridges and holds plates for Nova. Neither player can take more than a few steps alone.
+
+### Act V – The Twin Engines (6 levels built with existing mechanics)
+Built: Countdown, Escort, Shadow Clock, Bridge Clock, Ignition, The Twin Engines. The hardest co-op so far: plates that must be held *at the same time* behind timed doors, escorts where Nova freezes sentries while Ask pushes a block through their path, and beams that only go dark while both players stand still. The players need a spoken countdown to get through.
+
+### Act VI – The Sunken Halls: flow and weight
 - **Water** that rises and falls through locks. Blocks float and can become rafts.
 - **Currents** that carry players and crates with them.
 - New ability for Ask: **Anchor**, which makes Ask heavy: Ask sinks to the bottom and resists currents.
 - New ability for Nova: **Bubble**, which lets Nova carry Ask over water for a short while (both move together).
 
-### Act V – The Mirror World: two worlds
+### Act VII – The Mirror World: two worlds
 - The level exists in two layers. Nova and Ask stand in **separate worlds**, and the walls of one layer are the floor of the other.
 - **Swapping places:** a shared button that lets the players swap positions with each other.
 - Mirrors and lasers cross between the worlds.
 - Lots of communication, since the players do not see the same level.
 
-### Act VI – The Builders' Sleep: combinations
+### Act VIII – The Builders' Sleep: combinations
 - No new abilities. Instead **unusual combinations** of everything before: freeze a sentry *while* it stands on a plate, build a bridge that a laser passes over, pull a metal crate through a mirror world.
 - The players sometimes **trade abilities** with each other through a "transfer stone", so that Ask gets the Lantern for a while.
 
-### Act VII – The Core: finale
+### Act IX – The Core: finale
 - Long, multi-part halls with checkpoints.
 - A final sequence where the Vault tests the players with their own history (levels that recall earlier halls).
 - Two endings depending on whether all memory shards were found.
@@ -98,7 +106,7 @@ Difficulty
  4 |         ▄▄  ▄▄▄  ▄▄██ ███
  2 |  ▄▄▄▄▄██ ███
    +------------------------------------------------------
-     Act I   II        III        IV        V     VI  VII
+     Act I   II   III   IV   V    VI   VII   VIII  IX
 ```
 
 - **Sawtooth curve:** every act starts *easier* than the end of the previous act, because a new mechanic has to be learned, and ends harder.
@@ -167,15 +175,16 @@ Difficulty
 | Version | Content |
 |---------|---------|
 | **0.1** | Act I with 4 levels, rooms and quick match, editor, practice mode, mobile controls |
-| **0.2** (now) | Bot partner in practice mode, English text, Acts II and III with 6 levels each using existing mechanics |
+| **0.2** | Bot partner in practice mode, English text, Acts II and III with 6 levels each using existing mechanics |
+| **0.2.1** (now) | Acts IV and V (The Bound Halls, The Twin Engines): 12 levels that demand ever tighter co-op, 28 levels in total |
 | **0.3** | Act I extended to 8 levels, stars and time goals, hints in steps, statistics per level |
 | **0.4** | The rest of Act II (asymmetric information), echo plates, the Listen ability |
 | **0.5** | Community step 2: likes, verified levels, remix |
 | **0.6** | The rest of Act III (gears, sync plates, Pause), music per act |
-| **0.7** | Act IV (water), PWA and offline practice |
-| **0.8** | Act V (The Mirror World) |
-| **0.9** | Act VI, challenge halls, cosmetics |
-| **1.0** | Act VII, both endings, balancing based on statistics, launch |
+| **0.7** | Act VI (water), PWA and offline practice |
+| **0.8** | Act VII (The Mirror World) |
+| **0.9** | Act VIII, challenge halls, cosmetics |
+| **1.0** | Act IX, both endings, balancing based on statistics, launch |
 
 ---
 

@@ -1,0 +1,117 @@
+{
+  "id": "27-ignition",
+  "name": "Ignition",
+  "chapter": 5,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "hint": "Free each other with the levers. Each plate in the hall switches on one laser, and the exit opens when both receivers are lit. Ask must cross the upper beam before Nova steps on her plate. When the door opens, step off together and run.",
+  "tiles": [
+    "####################",
+    "#m...##########...k#",
+    "#..N.##########.K..#",
+    "#....##########....#",
+    "##A##############B##",
+    "#.................s#",
+    "#>................R#",
+    "#......a....b......#",
+    "#Q................<#",
+    "#########X##########",
+    "#########EE#########",
+    "####################"
+  ],
+  "legend": {
+    "m": {
+      "type": "lever",
+      "out": "m"
+    },
+    "k": {
+      "type": "lever",
+      "out": "k"
+    },
+    "A": {
+      "type": "door",
+      "needs": [
+        "k"
+      ]
+    },
+    "B": {
+      "type": "door",
+      "needs": [
+        "m"
+      ]
+    },
+    ">": {
+      "type": "emitter",
+      "dir": "r",
+      "needs": [
+        "a"
+      ]
+    },
+    "<": {
+      "type": "emitter",
+      "dir": "l",
+      "needs": [
+        "b"
+      ]
+    },
+    "R": {
+      "type": "receiver",
+      "out": "r",
+      "charge": 0.6
+    },
+    "Q": {
+      "type": "receiver",
+      "out": "q",
+      "charge": 0.6
+    },
+    "a": {
+      "type": "plate",
+      "out": "a"
+    },
+    "b": {
+      "type": "plate",
+      "out": "b"
+    },
+    "X": {
+      "type": "door",
+      "needs": [
+        "r",
+        "q"
+      ],
+      "timer": 2
+    },
+    "s": {
+      "type": "shard"
+    }
+  },
+  "intro": [
+    {
+      "who": "story",
+      "text": "The engine room. Two receivers, cold and dark, and two lasers pointing at them."
+    },
+    {
+      "who": "nova",
+      "text": "My plate fires one laser, yours fires the other."
+    },
+    {
+      "who": "ask",
+      "text": "And the door only opens while both engines are lit. So we both stand still, and then we both run."
+    }
+  ],
+  "outro": [
+    {
+      "who": "story",
+      "text": "For a moment both engines roar. Then they fall quiet, waiting for the real thing."
+    },
+    {
+      "who": "ask",
+      "text": "Two seconds. That was all we had, and it was enough."
+    },
+    {
+      "who": "nova",
+      "text": "Next time it will be the real engines."
+    }
+  ]
+}
