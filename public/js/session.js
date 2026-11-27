@@ -13,6 +13,48 @@ export function call(sock, ev, data = {}) {
   });
 }
 
+// Andra spelares figurer: senaste position från servern plus förutsägelse med deras styrspak,
+// så att de rör sig mjukt och utan väntan mellan uppdateringarna.
+class Remotes {
+  constructor(sim) { this.sim = sim; this.last = []; }
+  // [i, x, y, mx, my, dx, dy, warp, epoch] direkt från servern
+  pp(a) {
+    const [i, x, y, mx, my, dx, dy, w, ep] = a;
+    const p = this.sim.players[i];
+    if (!p || ep !== this.sim.epoch) return;
+    const err = Math.hypot(x - p.x, y - p.y);
+    if (w !== p.warp || err > 1.2 || !p.alive) { p.x = x; p.y = y; }
+    else { p.x += (x - p.x) * 0.6; p.y += (y - p.y) * 0.6; }
+    p.warp = w;
+    p.mx = mx; p.my = my; p.dir = [dx, dy];
+    // Positionen är lite gammal när den kommer fram: kör ikapp ett par hundradelar
+    if (p.alive && (mx || my)) this.step(p, mx, my, 0.03);
+    this.last[i] = performance.now();
+  }
+  step(p, mx, my, dt) { const d = p.dir; this.sim.movePlayer(p, mx, my, dt); if (!(Math.abs(mx) > 0.25 || Math.abs(my) > 0.25)) p.dir = d; }
+  // Varje bildruta: flytta figurerna enligt deras senaste styrning
+  update(dt, skip) {
+    const now = performance.now();
+    this.sim.players.forEach((p, i) => {
+      if (i === skip || !p.alive || this.last[i] === undefined) return;
+      if (now - this.last[i] > 250) { p.mx = 0; p.my = 0; return; } // inget nytt på länge: gissa inte vidare
+      if (p.mx || p.my) this.step(p, p.mx, p.my, dt);
+    });
+  }
+  // Snapshots från servern är äldre än de direkta positionerna, så de får inte dra figurerna bakåt
+  applySnap(s, me) {
+    const keep = this.sim.players.map((p, i) => i !== me && this.last[i] !== undefined && performance.now() - this.last[i] < 250
+      ? { x: p.x, y: p.y, w: p.warp, a: p.alive, mx: p.mx, my: p.my, d: p.dir } : null);
+    const ep = this.sim.epoch;
+    this.sim.applySnapshot(s, me);
+    this.sim.players.forEach((p, i) => {
+      const k = keep[i];
+      if (!k || s.ep !== ep || k.w !== p.warp || !p.alive || !k.a || Math.hypot(k.x - p.x, k.y - p.y) > 1.5) return;
+      p.x = k.x; p.y = k.y; p.mx = k.mx; p.my = k.my; p.dir = k.d;
+    });
+  }
+}
+
 export class NetSession {
   constructor(sock, level, me, snap) {
     this.sock = sock;
@@ -22,6 +64,10 @@ export class NetSession {
     this.sendT = 0;
     this.lastSent = '';
     this.idleT = 0;
+    this.lastMove = '';
+    this.remotes = new Remotes(this.sim);
+    sock.off('pp');
+    sock.on('pp', (a) => this.remotes.pp(a));
     if (snap) this.sim.applySnapshot(snap, -1);
   }
   get player() { return this.sim.players[this.me]; }
@@ -31,10 +77,15 @@ export class NetSession {
     const p = this.player;
     if (!playing) { mx = 0; my = 0; }
     this.sim.movePlayer(p, mx, my, dt);
+    this.remotes.update(dt, this.me);
     this.sendT += dt;
     this.idleT += dt;
-    if (this.sendT >= 0.05) {
+    // 30 gånger per sekund, och direkt när man börjar, slutar eller byter riktning
+    const move = `${Math.round(mx * 4)},${Math.round(my * 4)}`;
+    const changed = move !== this.lastMove;
+    if (this.sendT >= 1 / 30 || (changed && this.sendT >= 0.012)) {
       this.sendT = 0;
+      this.lastMove = move;
       const msg = { x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, mx: Math.round(mx * 100) / 100, my: Math.round(my * 100) / 100, d: p.dir, w: p.warp, ep: this.sim.epoch };
       const key = JSON.stringify(msg);
       if (key !== this.lastSent || this.idleT > 0.5) {
@@ -47,7 +98,7 @@ export class NetSession {
   }
 
   applySnap(s) {
-    this.sim.applySnapshot(s, this.me);
+    this.remotes.applySnap(s, this.me);
     return s.ev || [];
   }
 
@@ -56,16 +107,18 @@ export class NetSession {
 
 // TV-skärmen: styr ingen figur, visar bara det servern skickar
 export class WatchSession {
-  constructor(level, snap) {
+  constructor(level, snap, sock) {
     this.local = false;
     this.watch = true;
     this.sim = new Sim(level);
     this.me = -1;
+    this.remotes = new Remotes(this.sim);
+    if (sock) { sock.off('pp'); sock.on('pp', (a) => this.remotes.pp(a)); }
     if (snap) this.sim.applySnapshot(snap, -1);
   }
   get player() { return null; }
-  update(dt) { this.sim.time += dt; return []; }
-  applySnap(s) { this.sim.applySnapshot(s, -1); return s.ev || []; }
+  update(dt) { this.sim.time += dt; this.remotes.update(dt, -1); return []; }
+  applySnap(s) { this.remotes.applySnap(s, -1); return s.ev || []; }
   action() {}
 }
 

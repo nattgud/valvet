@@ -193,6 +193,9 @@ class Room {
     const elapsed = Math.min(0.5, (now - (slot.lastIn || now - 50)) / 1000);
     slot.lastIn = now;
     if (this.sim.acceptPosition(p, +d.x, +d.y, SPEED * elapsed * 1.5 + 0.15)) p.warp++;
+    // Skickas vidare direkt (till TV:n och medspelaren) i stället för att vänta på nästa tick
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    slot.socket?.to(this.code).volatile.emit('pp', [idx, r3(p.x), r3(p.y), r3(p.mx), r3(p.my), p.dir[0], p.dir[1], p.warp, this.sim.epoch]);
   }
 
   act(idx, a) { if (this.phase === 'play' && this.sim) this.sim.action(idx, clean(a, 12)); }
@@ -329,6 +332,12 @@ export class Lobby {
       const r = this.newRoom();
       r.addTv(socket);
       reply({ ok: true, code: r.code });
+    });
+
+    // Fel från klienterna, främst TV:n, så att de syns i serverloggen
+    on('client:error', (d) => {
+      socket.data.errs = (socket.data.errs || 0) + 1;
+      if (socket.data.errs <= 10) console.log(`[client error]${d.tv ? ' [tv]' : ''} ${clean(d.msg, 400)} | ${clean(d.ua, 160)}`);
     });
 
     on('room:leave', (d, reply) => { this.leaveAll(socket); reply({ ok: true }); });

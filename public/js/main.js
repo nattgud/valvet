@@ -188,7 +188,7 @@ async function net(ev, data) {
 
 function startNet(d) {
   const me = app.room ? app.room.you : 0;
-  app.session = app.tv ? new WatchSession(d.level, d.snap) : new NetSession(app.sock, d.level, me, d.snap);
+  app.session = app.tv ? new WatchSession(d.level, d.snap, app.sock) : new NetSession(app.sock, d.level, me, d.snap);
   app.ref = d.ref;
   app.phase = d.phase;
   app.test = false;
@@ -805,8 +805,33 @@ function handleBot(s) {
 // ---------- Spelloopen ----------
 const AIM_COLORS = { freeze: COLORS.ice, link: '#3dfc9a', magnet: '#ff6fa8', interact: '#ffffff' };
 let last = performance.now();
+
+// Fel i webbläsaren rapporteras till servern (syns i serverloggen) och visas på TV:n
+let errCount = 0;
+function reportError(msg) {
+  msg = String(msg || 'unknown error').slice(0, 400);
+  if (errCount++ < 8) {
+    try { app.sock?.emit('client:error', { msg, tv: app.tv, ua: navigator.userAgent.slice(0, 160) }); } catch {}
+    console.error(msg);
+  }
+  if (app.tv) { const el = $('#tv-err'); el.hidden = false; el.textContent = msg; }
+}
+window.addEventListener('error', (e) => reportError(`${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno}`));
+window.addEventListener('unhandledrejection', (e) => reportError('Promise: ' + (e.reason?.stack || e.reason)));
+
+// Spelloopen körs med requestAnimationFrame. Ett fel i en bildruta får aldrig stoppa loopen,
+// och om webbläsaren slutar ge bildrutor (t.ex. i en iframe på en Chromecast) tar en timer över.
+let rafId = 0, timerId = 0;
+function tick(now) {
+  cancelAnimationFrame(rafId);
+  clearTimeout(timerId);
+  rafId = requestAnimationFrame(tick);
+  timerId = setTimeout(() => tick(performance.now()), 100);
+  try { frame(now); } catch (e) { reportError('frame: ' + (e?.stack || e)); }
+}
+
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   const s = app.session;
   if (s?.watch) drawTv(s, dt);
@@ -840,7 +865,6 @@ function frame(now) {
     else renderer.draw(sim, { me: s.me, dt, pings: app.pings, emotes: app.emotes, aims, bridgePreview });
     updateHud();
   } else drawBackdrop(dt);
-  requestAnimationFrame(frame);
 }
 
 // TV:n visar hela banan med båda spelarna
@@ -849,7 +873,7 @@ function drawTv(s, dt) {
   s.update(dt);
   const sim = s.sim;
   app.pings = app.pings.filter((pg) => renderer.t - pg.t0 < 3.2);
-  renderer.drawTv(sim, { me: -1, dt, pings: app.pings, emotes: app.emotes });
+  renderer.drawTv(sim, { me: -1, dt, pings: app.pings, emotes: app.emotes, smoothRate: 40 });
   updateHud();
 }
 
@@ -1009,7 +1033,7 @@ async function boot() {
     app.backdrop = new Sim(await fetchLevel('03-hall-of-mirrors'));
     app.backdrop.ents.filter((e) => e.type === 'mirror' && !e.rotating).forEach((e) => { e.orient = '\\'; });
   } catch {}
-  requestAnimationFrame(frame);
+  tick(performance.now());
 
   if (app.tv) return startTv();
   if (params.has('test')) {

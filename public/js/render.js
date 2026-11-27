@@ -1,6 +1,20 @@
 // Ritar Valvet på en canvas. All grafik görs med kod, inga bildfiler behövs.
 import { LANTERN_R, PLAYER_R, ABILITIES } from '../shared/sim.js';
 
+// Äldre webbläsare (t.ex. på Chromecast) saknar roundRect. Utan den kraschar ritningen.
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    r = Array.isArray(r) ? r[0] || 0 : +r || 0;
+    r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
+    this.moveTo(x + r, y);
+    this.arcTo(x + w, y, x + w, y + h, r);
+    this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r);
+    this.arcTo(x, y, x + w, y, r);
+    this.closePath();
+  };
+}
+
 export const COLORS = {
   bg: '#0a0c18', floor: '#2a2e48', wallTop: '#4a4f78', wallFace: '#2a2d4c', wallEdge: '#6c72a6',
   pit: '#03040a', nova: '#ffb547', novaDark: '#b8661f', ask: '#3fd6c6', askDark: '#17807a',
@@ -468,7 +482,7 @@ export class Renderer {
     if (!o.editor) {
       sim.players.forEach((p, i) => {
         if (!p.alive) return;
-        const pos = i === o.me ? { x: p.x, y: p.y } : this.smooth('p' + i, p.x, p.y, dt, 16);
+        const pos = i === o.me ? { x: p.x, y: p.y } : this.smooth('p' + i, p.x, p.y, dt, o.smoothRate || 22);
         this.drawPlayer(ctx, { ...p, x: pos.x, y: pos.y }, i, i === o.me, o.emotes?.[i]);
       });
     }
