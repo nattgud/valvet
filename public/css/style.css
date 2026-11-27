@@ -378,3 +378,35 @@ button.bb .cd { position: absolute; inset: 0; pointer-events: none; }
 .role-pick button.sel.ask { border-color: var(--ask); background: rgba(63, 214, 198, 0.2); color: #a9fff5; }
 @media (max-width: 420px) { button.bb { width: 44px; height: 44px; } #botbar { padding: 6px; } }
 @media (max-height: 500px) { #botbar { top: calc(54px + var(--safe-t)); } .bot-head { display: none; } button.bb { width: 42px; height: 42px; } }
+
+/* TV-läget: TV:n visar spelet, mobilerna är handkontroller */
+.tvlink { display: block; margin-top: 10px; text-align: center; font-size: 13px; color: var(--muted); }
+.tvbox { margin: 10px 0 4px; }
+.tvbox .status { text-align: center; font-size: 13px; }
+#lb-view button.sel, #lb-view button.sel:hover { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255, 181, 71, 0.35); }
+#pad {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(80vw, 360px);
+  text-align: center; pointer-events: none; color: var(--muted);
+}
+.pad-role { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pad-role .avatar { width: 64px; height: 64px; }
+.pad-role b { font-family: Cinzel, serif; font-size: 26px; color: var(--text); }
+body.pad #btn-zoom { display: none; }
+body.tv #controls, body.tv #joy, body.tv #joy-hint, body.tv #btn-menu, body.tv .hud-right button,
+body.tv #dlg-next, body.tv #botbar, body.tv #emotes { display: none !important; }
+body.tv { cursor: none; }
+body.tv .hud-title b { font-size: 26px; }
+body.tv .hud-title span { font-size: 16px; }
+body.tv .dlg-box { max-width: 900px; }
+body.tv #dlg-text { font-size: 26px; }
+body.tv .toast { font-size: 20px; }
+.tvpanel { width: 100%; max-width: 900px; margin: auto; text-align: center; }
+.tvpanel { overflow: hidden; }
+.tvpanel .logo { margin-bottom: 36px; }
+.tvpanel .kicker { font-size: 18px; }
+.tvpanel .code { font-size: 96px; letter-spacing: 18px; margin: 6px 0; }
+.tv-url { font-size: 20px; color: var(--muted); margin: 0 0 24px; }
+.tv-url b { color: var(--text); }
+.tvpanel .slots { max-width: 640px; margin: 0 auto; }
+.tvpanel .slot span { font-size: 18px; }
+#tv-status { font-size: 18px; margin-top: 18px; }

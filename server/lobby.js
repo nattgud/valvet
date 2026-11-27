@@ -21,6 +21,7 @@ class Room {
     this.sentRev = -1;
     this.quick = false;
     this.created = Date.now();
+    this.tvs = new Set(); // TV-skärmar som bara tittar (Cast eller en webbläsare på TV:n)
   }
   get io() { return this.lobby.io; }
   emit(ev, data) { this.io.to(this.code).emit(ev, data); }
@@ -55,6 +56,21 @@ class Room {
     this.sendRoom();
   }
 
+  addTv(socket) {
+    this.tvs.add(socket);
+    socket.data.tvRoom = this;
+    socket.join(this.code);
+    this.sendRoom();
+    if (this.sim && this.phase !== 'lobby') this.sendLevel(socket);
+  }
+
+  removeTv(socket) {
+    if (!this.tvs.delete(socket)) return;
+    socket.leave(this.code);
+    socket.data.tvRoom = null;
+    this.sendRoom();
+  }
+
   remove(idx) {
     const s = this.slots[idx];
     if (!s) return;
@@ -69,10 +85,13 @@ class Room {
       code: this.code, you, host: this.host() === you, phase: this.phase, quick: this.quick,
       ref: this.ref, refName: this.levelName(this.ref),
       players: this.slots.map((s) => s && { name: s.name, connected: s.connected, ready: false }),
-      ready: this.ready, votes: this.votes,
+      ready: this.ready, votes: this.votes, tv: this.tvs.size,
     };
   }
-  sendRoom() { this.slots.forEach((s, i) => s?.socket?.emit('room', this.info(i))); }
+  sendRoom() {
+    this.slots.forEach((s, i) => s?.socket?.emit('room', this.info(i)));
+    for (const t of this.tvs) t.emit('room', this.info(-1));
+  }
 
   levelName(ref) {
     const raw = this.lobby.resolve(ref);
@@ -225,23 +244,31 @@ export class Lobby {
     if (room) {
       const idx = room.slots.findIndex((s) => s && s.socket === socket);
       if (idx >= 0) room.remove(idx);
-      if (!room.count()) this.closeRoom(room);
+      if (!room.count() && !room.tvs.size) this.closeRoom(room);
     }
     socket.data.room = null;
+    const tv = socket.data.tvRoom;
+    if (tv) { tv.removeTv(socket); if (!tv.count() && !tv.tvs.size) this.closeRoom(tv); }
   }
 
-  closeRoom(room) { room.stopLoop(); this.rooms.delete(room.code); }
+  closeRoom(room) {
+    room.stopLoop();
+    this.rooms.delete(room.code);
+    for (const t of room.tvs) { t.data.tvRoom = null; t.leave(room.code); t.emit('tv:closed', {}); }
+    room.tvs.clear();
+  }
 
   cleanup() {
     const now = Date.now();
     for (const room of this.rooms.values()) {
       room.slots.forEach((s, i) => { if (s && !s.connected && now - s.left > RECONNECT_MS) room.remove(i); });
-      if (!room.count()) this.closeRoom(room);
+      // Ett rum med bara en TV får vänta på spelare, men inte för evigt
+      if (!room.count() && (!room.tvs.size || now - room.created > 6 * 3600000)) this.closeRoom(room);
     }
   }
 
   onConnect(socket) {
-    socket.data = { cid: null, name: 'Player', progress: 0, room: null, saveT: 0 };
+    socket.data = { cid: null, name: 'Player', progress: 0, room: null, tvRoom: null, saveT: 0 };
     const on = (ev, fn) => socket.on(ev, (d, cb) => {
       const reply = typeof cb === 'function' ? cb : () => {};
       try { fn(d || {}, reply); } catch (e) { console.error(ev, e); reply({ ok: false, error: 'Server error' }); }
@@ -286,6 +313,22 @@ export class Lobby {
       if (back >= 0) { r.attach(socket, back); return reply({ ok: true, code }); }
       if (r.add(socket) < 0) return reply({ ok: false, error: 'The room is full.' });
       reply({ ok: true, code });
+    });
+
+    // TV-skärmen: tittar på ett befintligt rum, eller skapar ett tomt rum som spelarna går med i
+    on('tv:watch', (d, reply) => {
+      const code = clean(d.code, 4).toUpperCase();
+      const r = this.rooms.get(code);
+      if (!r) return reply({ ok: false, error: 'There is no room with the code ' + code + '.' });
+      this.leaveAll(socket);
+      r.addTv(socket);
+      reply({ ok: true, code });
+    });
+    on('tv:create', (d, reply) => {
+      this.leaveAll(socket);
+      const r = this.newRoom();
+      r.addTv(socket);
+      reply({ ok: true, code: r.code });
     });
 
     on('room:leave', (d, reply) => { this.leaveAll(socket); reply({ ok: true }); });
@@ -358,6 +401,8 @@ export class Lobby {
       this.queue = this.queue.filter((s) => s !== socket);
       const r = socket.data.room;
       if (r) r.detach(socket);
+      const tv = socket.data.tvRoom;
+      if (tv) { tv.removeTv(socket); if (!tv.count() && !tv.tvs.size) this.closeRoom(tv); }
     });
   }
 

@@ -58,6 +58,10 @@
       </div>
     </div>
     <div id="joy-hint">Drag here to move</div>
+    <div id="pad" hidden>
+      <div class="pad-role"><div id="pad-avatar" class="avatar"></div><b id="pad-name">Nova</b></div>
+      <p>The game is on the TV. Drag on the left to move, abilities are on the right.</p>
+    </div>
   </div>
 
   <div id="toasts"></div>
@@ -81,7 +85,23 @@
         <a class="btn" href="editor.html">Level editor</a>
         <button id="m-help">How to play</button>
       </div>
+      <a class="tvlink" href="?tv">Use this screen as the TV</a>
       <p id="m-status" class="status"></p>
+    </div>
+  </section>
+
+  <!-- The TV screen before the game starts -->
+  <section id="scr-tv" class="screen" hidden>
+    <div class="tvpanel">
+      <div class="logo"><div class="sigil" aria-hidden="true"><i></i><i></i></div><span class="l1">VALVET</span><span class="l2">an adventure for two</span></div>
+      <p class="kicker">Join on your phone with the code</p>
+      <h2 class="code" id="tv-code">----</h2>
+      <p id="tv-url" class="tv-url"></p>
+      <div class="slots">
+        <div class="slot nova"><div class="avatar nova"></div><b>Nova</b><span id="tv-p0">waiting …</span></div>
+        <div class="slot ask"><div class="avatar ask"></div><b>Ask</b><span id="tv-p1">waiting …</span></div>
+      </div>
+      <p id="tv-status" class="status"></p>
     </div>
   </section>
 
@@ -109,6 +129,14 @@
         <div class="slot ask"><div class="avatar ask"></div><b>Ask</b><span id="lb-p1">–</span><small>Force · Bridge · Magnet</small></div>
       </div>
       <button id="lb-swap">Swap roles</button>
+      <div id="lb-tv" class="tvbox">
+        <button id="lb-cast" hidden>📺 Show on TV</button>
+        <p id="lb-tvinfo" class="status"></p>
+        <div id="lb-view" class="row two" hidden>
+          <button id="lb-view-tv">Play on the TV</button>
+          <button id="lb-view-phone">Play on the phone</button>
+        </div>
+      </div>
       <h3>Level</h3>
       <div id="lb-levels" class="levels"></div>
       <div class="row">
@@ -195,6 +223,7 @@
       <button id="ps-resume" class="primary">Continue</button>
       <button id="ps-hint">Show hint</button>
       <button id="ps-restart">Restart level</button>
+      <button id="ps-view" hidden>Show the game on this phone</button>
       <div class="row two"><button id="ps-sound">Sound: on</button><button id="ps-music">Music: on</button></div>
       <button id="ps-editor" hidden>Back to the editor</button>
       <button id="ps-quit">Quit level</button>

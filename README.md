@@ -21,6 +21,15 @@ Open http://localhost:3000 in two tabs (or on two devices on the same network) a
 | `npm run icons` | Redraws the PNG icons |
 | `.\deploy.ps1` | Tests, builds and publishes to the VPS (see `deploy.json`) |
 
+## Playing on a TV
+
+The game can be shown on a TV while the phones act as controllers:
+
+- **Chromecast / Google TV:** in the room, press *Show on TV* (Chrome on Android or desktop). It uses the free public receiver DashCast, which opens `?tv=<code>` on the TV. The TV then connects to the game server by itself, so no video is streamed.
+- **TV browser:** open `<game address>?tv` on the TV. It creates a room and shows the code that the players join with. `?tv=<code>` watches an existing room.
+
+When a TV is connected, each player chooses *Play on the TV* (the phone becomes a controller) or *Play on the phone* (the game is shown on the phone as usual). This can also be changed in the pause menu.
+
 ## Structure
 
 ```

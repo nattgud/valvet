@@ -1,8 +1,8 @@
 // Valvet – klientens huvudprogram: menyer, rum, berättelse, kontroller och spelloop.
 import { Renderer, COLORS } from './render.js';
 import { Input } from './input.js';
-import { sfx, unlockAudio, isMuted, setMuted, isMusicOn, setMusicOn, setMusicMood } from './audio.js';
-import { NetSession, LocalSession, connect, call } from './session.js';
+import { sfx, unlockAudio, isMuted, setMuted, isMusicOn, setMusicOn, setMusicMood, setMusicDucked } from './audio.js';
+import { NetSession, LocalSession, WatchSession, connect, call } from './session.js';
 import { Sim, ABILITIES, ROLE_NAMES } from '../shared/sim.js';
 import { VERSION } from './config.js';
 
@@ -43,7 +43,10 @@ const app = {
   sock: null, ready: null, room: null, session: null, phase: 'menu',
   campaign: [], acts: [], pings: [], emotes: {}, ref: null, test: false,
   dlg: null, abBtns: [], abList: [], backdrop: null, banner: '', connected: false,
+  tv: params.has('tv'), // den här skärmen är TV:n
+  pad: false, // den här mobilen är bara handkontroll, spelet syns på TV:n
 };
+if (app.tv) document.body.classList.add('tv');
 
 window.valvet = app; // för felsökning i konsolen
 const canvas = $('#cv');
@@ -51,7 +54,7 @@ const renderer = new Renderer(canvas);
 const input = new Input(canvas, $('#joy'));
 
 // ---------- Små hjälpfunktioner för gränssnittet ----------
-const SCREENS = ['menu', 'queue', 'lobby', 'solo', 'community', 'help'];
+const SCREENS = ['menu', 'queue', 'lobby', 'solo', 'community', 'help', 'tv'];
 function screen(name) {
   for (const s of SCREENS) $('#scr-' + s).hidden = s !== name;
   $('#hud').hidden = !!name;
@@ -138,6 +141,7 @@ function ensureNet() {
   sock.on('disconnect', () => { app.connected = false; updateWait(); });
   sock.on('room', (info) => {
     app.room = info;
+    if (app.tv) { if (info.phase === 'lobby' && !app.session) screen('tv'); updateTv(); updateWait(); return; }
     if (app.session?.local) return;
     if (info.phase === 'lobby' && !app.session) showLobby();
     updateLobby();
@@ -145,15 +149,18 @@ function ensureNet() {
     updateHud(true);
   });
   sock.on('level', (d) => startNet(d));
+  sock.on('tv:closed', () => { if (app.tv) { endSession(); tvRoom(true); } });
+  sock.on('connect', () => { if (app.tv && app.tvJoined) tvRoom(false); }); // återanslut TV:n efter ett avbrott
   sock.on('snap', (s) => { if (app.session && !app.session.local) handleEvents(app.session.applySnap(s)); });
   sock.on('play', () => { app.phase = 'play'; closeDialog(); });
   sock.on('outro', (d) => {
     app.phase = 'outro';
-    if (d.ref?.type === 'campaign') store.set('progress', Math.max(progress(), d.ref.index + 1));
+    if (d.ref?.type === 'campaign' && !app.tv) store.set('progress', Math.max(progress(), d.ref.index + 1));
     setTimeout(() => showStory(d.lines, 'outro', { stats: d.stats, hasNext: d.hasNext }), 700);
   });
   sock.on('ready', (r) => updateDialogWait(r));
   sock.on('votes', (v) => {
+    if (app.tv) return;
     const other = app.room ? 1 - app.room.you : 1;
     if (v[other] && !v[app.room?.you]) setBanner(`${partnerName()} wants to restart the level. Choose Restart in the menu to agree.`);
     else if (v[app.room?.you] && !v[other]) setBanner(`You want to restart. Waiting for ${partnerName()} …`);
@@ -181,7 +188,7 @@ async function net(ev, data) {
 
 function startNet(d) {
   const me = app.room ? app.room.you : 0;
-  app.session = new NetSession(app.sock, d.level, me, d.snap);
+  app.session = app.tv ? new WatchSession(d.level, d.snap) : new NetSession(app.sock, d.level, me, d.snap);
   app.ref = d.ref;
   app.phase = d.phase;
   app.test = false;
@@ -202,6 +209,7 @@ function endSession() {
   $('#scr-wait').hidden = true;
   input.enabled = false;
   setBanner('');
+  if (app.pad) { app.pad = false; document.body.classList.remove('pad'); $('#pad').hidden = true; setMusicDucked(false); }
 }
 
 // ---------- Lokalt spel (övning och test från editorn) ----------
@@ -234,6 +242,7 @@ function setupLevelUI() {
   const s = app.session;
   setMusicMood(s.sim.level.dark ? 'dark' : 'play', [...(s.sim.level.name || '')].reduce((a, c) => a + c.charCodeAt(0), 0));
   $('#hud-level').textContent = s.sim.level.name;
+  if (s.watch) { app.pings = []; app.emotes = {}; app.abBtns = []; app.abList = []; $('#botbar').hidden = true; updateHud(true); return; }
   $('#btn-switch').hidden = !(s.local && app.test);
   $('#botbar').hidden = !s.bot;
   $('#btn-ping small').textContent = s.bot ? 'Come here' : 'Ping';
@@ -287,6 +296,14 @@ function updateHud(force) {
   const s = app.session;
   if (!s) return;
   const sim = s.sim, p = s.player;
+  if (s.watch) {
+    if (!force && (hudT += 1) % 10) return;
+    const pl = app.room?.players || [];
+    $('#hud-sub').textContent = `Nova: ${pl[0]?.name || '–'} · Ask: ${pl[1]?.name || '–'} · Room ${app.room?.code || ''}`;
+    $('#hud-shards').hidden = !sim.totalShards;
+    $('#hud-shards').textContent = `◆ ${sim.shards}/${sim.totalShards}`;
+    return;
+  }
   for (const ab of app.abBtns) {
     const info = ABILITIES[ab.a];
     const left = Math.max(0, (p.cd[ab.a] || 0) - sim.time);
@@ -318,7 +335,8 @@ function handleEvents(evs) {
   const s = app.session;
   if (!s) return;
   const me = s.me;
-  const name = (i) => (i === me ? 'You' : s.local ? ROLE_NAMES[s.sim.players[i].role] : partnerName());
+  const name = (i) => (s.watch ? app.room?.players[i]?.name || ROLE_NAMES[s.sim.players[i].role]
+    : i === me ? 'You' : s.local ? ROLE_NAMES[s.sim.players[i].role] : partnerName());
   for (const e of evs) {
     switch (e.t) {
       case 'die':
@@ -419,6 +437,11 @@ function renderDialog() {
   else btn.textContent = d.hasNext ? 'Next hall' : app.test ? 'To the editor' : 'Done';
   status('#dlg-wait', '');
   if (atEnd && d.waiting) waitingText();
+  if (app.tv) {
+    clearTimeout(app.dlgTimer);
+    if (!atEnd) app.dlgTimer = setTimeout(() => { if (app.dlg === d) { d.i++; renderDialog(); } }, 6500);
+    else if (app.lastReady) updateDialogWait(app.lastReady);
+  }
 }
 
 function waitingText() {
@@ -427,13 +450,20 @@ function waitingText() {
 }
 
 function updateDialogWait(ready) {
+  app.lastReady = ready;
   if (!app.dlg || !app.room) return;
+  if (app.tv) {
+    const who = [0, 1].filter((i) => ready[i]).map((i) => app.room.players[i]?.name || ROLE_NAMES[i ? 'ask' : 'nova']);
+    status('#dlg-wait', who.length ? `${who.join(' and ')} ${who.length > 1 ? 'are' : 'is'} ready.` : 'Press the button on your phones when you are ready.');
+    return;
+  }
   const me = app.room.you;
   if (ready[me]) { app.dlg.waiting = true; waitingText(); }
   else if (ready[1 - me]) status('#dlg-wait', `${partnerName()} is ready.`);
 }
 
 $('#dlg-next').onclick = () => {
+  if (app.tv) return;
   unlockAudio();
   sfx('ui');
   const d = app.dlg;
@@ -453,6 +483,8 @@ $('#dlg-next').onclick = () => {
 $('#dlg').addEventListener('click', (e) => { if (e.target.id === 'dlg') $('#dlg-next').click(); });
 
 function closeDialog() {
+  clearTimeout(app.dlgTimer);
+  app.lastReady = null;
   $('#dlg').hidden = true;
   if (app.dlg?.kind !== 'hint') app.dlg = null;
   else app.dlg = null;
@@ -461,7 +493,9 @@ function closeDialog() {
 // ---------- Rummet ----------
 function showLobby() {
   if (app.session) return;
+  if (app.tv) { screen('tv'); updateTv(); return; }
   screen('lobby');
+  loadCast();
   updateLobby();
 }
 
@@ -492,6 +526,7 @@ function updateLobby() {
   else if (r.host) st = `Selected level: ${r.ref.type === 'custom' ? 'custom level ' + r.ref.code + ' – ' : ''}${r.refName || ''}`;
   else st = `Waiting for ${r.players[1 - r.you]?.name || 'the host'} to start. Selected level: ${r.refName || ''}`;
   status('#lb-status', st);
+  updateTvBox();
 }
 
 function roomLink(code) { return `${location.origin}${location.pathname}?room=${code}`; }
@@ -642,6 +677,8 @@ function openPause() {
   $('#ps-music').textContent = isMusicOn() ? 'Music: on' : 'Music: off';
   $('#ps-info').textContent = app.session.local ? 'Practice mode' : `Room ${app.room?.code || ''} · the game keeps running while the menu is open`;
   $('#ps-restart').textContent = app.session.local ? 'Restart level' : 'Vote to restart';
+  $('#ps-view').hidden = app.session.local || !(app.room?.tv > 0);
+  $('#ps-view').textContent = viewPref() === 'tv' ? 'Show the game on this phone' : 'Show the game on the TV only';
   $('#scr-pause').hidden = false;
 }
 $('#ps-resume').onclick = () => { $('#scr-pause').hidden = true; };
@@ -674,6 +711,12 @@ $('#ps-leave').onclick = $('#wait-leave').onclick = async () => {
 function updateWait() {
   const s = app.session;
   if (!s || s.local) { $('#scr-wait').hidden = true; return; }
+  if (s.watch) {
+    const gone = app.room?.players.find((p) => !p || !p.connected);
+    $('#scr-wait').hidden = app.connected && !gone;
+    $('#wait-title').textContent = !app.connected ? 'Lost the connection to the server. Retrying …' : `Waiting for ${gone?.name || 'a player'} to come back …`;
+    return;
+  }
   const partnerGone = app.room && !app.room.players[1 - app.room.you]?.connected;
   const show = !app.connected || partnerGone;
   $('#scr-wait').hidden = !show;
@@ -684,7 +727,7 @@ input.on('interact', () => useAbility('interact'));
 input.on('ability', (i) => { if (app.abList[i]) useAbility(app.abList[i]); });
 input.on('ping', () => { const p = app.session?.player; if (p) sendPing(p.x, p.y - 0.2, 'here'); });
 input.on('pingAt', (sx, sy) => {
-  if (!app.session || app.phase !== 'play') return;
+  if (!app.session || app.phase !== 'play' || app.pad) return;
   const [x, y] = renderer.toWorld(sx, sy);
   sendPing(x, y, 'look');
 });
@@ -766,7 +809,8 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   const s = app.session;
-  if (s) {
+  if (s?.watch) drawTv(s, dt);
+  else if (s) {
     const playing = app.phase === 'play';
     input.enabled = playing && $('#scr-pause').hidden && $('#dlg').hidden && $('#scr-wait').hidden;
     if (!input.enabled) input.release();
@@ -791,11 +835,163 @@ function frame(now) {
       }
     }
     app.pings = app.pings.filter((pg) => renderer.t - pg.t0 < 3.2);
-    renderer.draw(sim, { me: s.me, dt, pings: app.pings, emotes: app.emotes, aims, bridgePreview });
+    updatePad();
+    if (app.pad) drawPad(p);
+    else renderer.draw(sim, { me: s.me, dt, pings: app.pings, emotes: app.emotes, aims, bridgePreview });
     updateHud();
   } else drawBackdrop(dt);
   requestAnimationFrame(frame);
 }
+
+// TV:n visar hela banan med båda spelarna
+function drawTv(s, dt) {
+  input.enabled = false;
+  s.update(dt);
+  const sim = s.sim;
+  const alive = sim.players.filter((p) => p.alive);
+  const fx = alive.length ? alive.reduce((a, p) => a + p.x, 0) / alive.length : sim.w / 2;
+  const fy = alive.length ? alive.reduce((a, p) => a + p.y, 0) / alive.length : sim.h / 2;
+  renderer.zoomAll = true;
+  renderer.layout(sim, [fx, fy], { dt, padY: 90 });
+  app.pings = app.pings.filter((pg) => renderer.t - pg.t0 < 3.2);
+  renderer.draw(sim, { me: -1, dt, pings: app.pings, emotes: app.emotes });
+  updateHud();
+}
+
+// Handkontrolläget: mobilen visar bara knapparna och vem man är
+function drawPad(p) {
+  const c = renderer.ctx, w = canvas.width, h = canvas.height;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  const col = p.role === 'nova' ? COLORS.nova : COLORS.ask;
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'source-over';
+  c.fillStyle = COLORS.bg;
+  c.fillRect(0, 0, w, h);
+  const g = c.createRadialGradient(w / 2, h * 0.4, 0, w / 2, h * 0.4, Math.max(w, h) * 0.55);
+  g.addColorStop(0, col + '2e');
+  g.addColorStop(1, col + '00');
+  c.fillStyle = g;
+  c.fillRect(0, 0, w, h);
+  if (!p.alive) { c.fillStyle = 'rgba(255,80,80,0.18)'; c.fillRect(0, 0, w, h); }
+}
+
+const viewPref = () => store.get('view', 'tv'); // 'tv' = spela på TV:n när en TV är ansluten
+function updatePad() {
+  const on = !!(app.session && !app.session.local && app.room?.tv > 0 && viewPref() === 'tv');
+  if (on === app.pad) return;
+  app.pad = on;
+  document.body.classList.toggle('pad', on);
+  $('#pad').hidden = !on;
+  setMusicDucked(on);
+  renderer.zoomAll = false;
+  renderer.cam.init = false;
+  if (on) {
+    const role = app.session.player.role;
+    $('#pad-avatar').className = 'avatar ' + role;
+    $('#pad-name').textContent = ROLE_NAMES[role];
+    $('#pad-name').style.color = role === 'nova' ? COLORS.nova : COLORS.ask;
+    toast('The game is on the TV. Your phone is the controller.');
+  }
+}
+function setViewPref(v) {
+  store.set('view', v);
+  updateTvBox();
+  updatePad();
+}
+
+// ---------- TV-skärmen ----------
+async function tvRoom(fresh) {
+  await ensureNet();
+  let r = null;
+  if (!fresh && app.tvCode) r = await call(app.sock, 'tv:watch', { code: app.tvCode });
+  if (!r?.ok) r = await call(app.sock, 'tv:create');
+  if (!r.ok) return status('#tv-status', r.error || 'Could not reach the game server.', true);
+  app.tvCode = r.code;
+  app.tvJoined = true;
+  history.replaceState(null, '', '?tv=' + r.code);
+  if (!app.session) screen('tv');
+  updateTv();
+}
+function updateTv() {
+  const r = app.room;
+  if (!r) return;
+  $('#tv-code').textContent = r.code;
+  $('#tv-url').innerHTML = `Open <b>${esc(location.host + location.pathname)}</b> on your phone and join with the code.`;
+  r.players.forEach((p, i) => {
+    const el = $('#tv-p' + i);
+    el.textContent = p ? p.name + (p.connected ? '' : ' · disconnected') : 'waiting …';
+    el.className = p ? (p.connected ? 'me' : 'off') : '';
+  });
+  const both = r.players.every((p) => p && p.connected);
+  status('#tv-status', both ? `Ready! ${r.players.find(Boolean)?.name || 'The host'} starts the game from their phone. Level: ${r.refName || ''}` : 'Waiting for two players …');
+  if (app.session) updateHud(true);
+}
+async function startTv() {
+  unlockAudio();
+  window.addEventListener('keydown', () => unlockAudio());
+  try { await navigator.wakeLock?.request('screen'); } catch {}
+  document.addEventListener('visibilitychange', async () => { if (!document.hidden) try { await navigator.wakeLock?.request('screen'); } catch {} });
+  app.tvCode = (params.get('tv') || '').trim().toUpperCase().slice(0, 4) || null;
+  screen('tv');
+  status('#tv-status', 'Connecting …');
+  tvRoom(false);
+}
+
+// ---------- Visa på TV:n (Google Cast via den publika mottagaren DashCast, gratis) ----------
+const DASHCAST_APP = '84912283';
+const DASHCAST_NS = 'urn:x-cast:com.madmod.dashcast';
+const cast = { ctx: null, loaded: false, ok: false };
+function tvUrl(code) { return `${location.origin}${location.pathname}?tv=${code}`; }
+function loadCast() {
+  if (cast.loaded) return;
+  cast.loaded = true;
+  // Cast för webbsidor finns bara i Chrome (Android och dator), inte i Safari på iPhone
+  if (!window.chrome || /iPhone|iPad|iPod/.test(navigator.userAgent)) return;
+  window.__onGCastApiAvailable = (ok) => {
+    if (!ok || !window.cast?.framework) return;
+    const cf = window.cast.framework;
+    cast.ctx = cf.CastContext.getInstance();
+    cast.ctx.setOptions({ receiverApplicationId: DASHCAST_APP, autoJoinPolicy: window.chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
+    cast.ctx.addEventListener(cf.CastContextEventType.CAST_STATE_CHANGED, () => updateTvBox());
+    cast.ok = true;
+    updateTvBox();
+  };
+  const sc = document.createElement('script');
+  sc.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
+  document.head.appendChild(sc);
+}
+function updateTvBox() {
+  const r = app.room;
+  if (!r) return;
+  const st = cast.ok ? cast.ctx.getCastState() : null;
+  const S = window.cast?.framework?.CastState;
+  $('#lb-cast').hidden = !cast.ok || st === S?.NO_DEVICES_AVAILABLE;
+  $('#lb-cast').disabled = st === S?.CONNECTING;
+  const hasTv = r.tv > 0;
+  $('#lb-view').hidden = !hasTv;
+  $('#lb-view-tv').classList.toggle('sel', viewPref() === 'tv');
+  $('#lb-view-phone').classList.toggle('sel', viewPref() !== 'tv');
+  if (hasTv) $('#lb-tvinfo').textContent = viewPref() === 'tv' ? 'A TV is connected. The game is shown there and your phone becomes the controller.' : 'A TV is connected, but you see the game on your phone.';
+  else $('#lb-tvinfo').innerHTML = `${cast.ok && !$('#lb-cast').hidden ? '' : 'Show the game on a TV: '}open <b>${esc(location.host + location.pathname)}?tv=${r.code}</b> in the TV's browser${cast.ok && !$('#lb-cast').hidden ? ' if it has no Chromecast' : ''}.`;
+}
+$('#lb-cast').onclick = async () => {
+  if (!cast.ctx || !app.room) return;
+  try {
+    if (!cast.ctx.getCurrentSession()) await cast.ctx.requestSession();
+    const session = cast.ctx.getCurrentSession();
+    if (!session) return;
+    await session.sendMessage(DASHCAST_NS, { url: tvUrl(app.room.code), force: false, reload: false, reload_time: 0 });
+    $('#lb-tvinfo').textContent = 'Starting on the TV …';
+  } catch (err) {
+    if (err !== 'cancel' && err !== window.chrome?.cast?.ErrorCode?.CANCEL) $('#lb-tvinfo').textContent = `Could not start on the TV (${err?.message || err}).`;
+  }
+};
+$('#lb-view-tv').onclick = () => setViewPref('tv');
+$('#lb-view-phone').onclick = () => setViewPref('phone');
+$('#ps-view').onclick = () => {
+  setViewPref(viewPref() === 'tv' ? 'phone' : 'tv');
+  $('#scr-pause').hidden = true;
+};
 
 // Bakgrund i menyerna: en sal som lever sitt eget liv
 let bdT = 0;
@@ -820,6 +1016,7 @@ async function boot() {
   } catch {}
   requestAnimationFrame(frame);
 
+  if (app.tv) return startTv();
   if (params.has('test')) {
     const lv = store.get('editor.level', null);
     if (lv) return startLocal(lv, { type: 'test' }, true);

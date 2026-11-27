@@ -54,6 +54,21 @@ export class NetSession {
   action(a) { this.sock.emit('act', { a }); }
 }
 
+// TV-skärmen: styr ingen figur, visar bara det servern skickar
+export class WatchSession {
+  constructor(level, snap) {
+    this.local = false;
+    this.watch = true;
+    this.sim = new Sim(level);
+    this.me = -1;
+    if (snap) this.sim.applySnapshot(snap, -1);
+  }
+  get player() { return null; }
+  update(dt) { this.sim.time += dt; return []; }
+  applySnap(s) { this.sim.applySnapshot(s, -1); return s.ev || []; }
+  action() {}
+}
+
 export class LocalSession {
   // me = den figur spelaren styr. Med bot: true styr en bot den andra figuren.
   constructor(level, { me = 0, bot = true } = {}) {

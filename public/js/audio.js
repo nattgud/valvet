@@ -130,9 +130,13 @@ const MOODS = {
 let mood = 'menu', moodSeed = 0, timer = null, nextChord = 0, chordIx = 0, nextPluck = 0;
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
+// När mobilen bara är handkontroll spelar TV:n musiken, så mobilen tystar sin
+let ducked = false;
+export function setMusicDucked(d) { if (d !== ducked) { ducked = d; applyMusicLevel(); } }
+
 function applyMusicLevel() {
   if (!musicBus) return;
-  const v = musicOn ? MOODS[mood].vol : 0;
+  const v = musicOn && !ducked ? MOODS[mood].vol : 0;
   musicBus.gain.setTargetAtTime(v, ctx.currentTime, 1.2);
 }
 
