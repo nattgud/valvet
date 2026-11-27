@@ -143,6 +143,7 @@ function ensureNet() {
   });
   sock.on('disconnect', () => { app.connected = false; updateWait(); });
   sock.on('room', (info) => {
+    if (app.queued) { app.queued = false; showQueueCount(); } // matchad: står inte längre i kön
     app.room = info;
     if (app.tv) { if (info.phase === 'lobby' && !app.session) screen('tv'); updateTv(); updateWait(); return; }
     if (app.session?.local) return;
@@ -154,6 +155,8 @@ function ensureNet() {
   sock.on('level', (d) => startNet(d));
   sock.on('tv:closed', () => { if (app.tv) { endSession(); tvRoom(true); } });
   sock.on('connect', () => { if (app.tv && app.tvJoined) tvRoom(false); }); // återanslut TV:n efter ett avbrott
+  // Hur många som väntar på snabbmatchning (jag själv räknas inte när jag står i kön)
+  sock.on('queue:count', (n) => { app.queueCount = n | 0; showQueueCount(); });
   sock.on('snap', (s) => { if (app.session && !app.session.local) handleEvents(app.session.applySnap(s)); });
   sock.on('play', () => { app.phase = 'play'; closeDialog(); });
   sock.on('outro', (d) => {
@@ -596,10 +599,19 @@ $('#m-quick').onclick = async () => {
   unlockAudio();
   store.set('name', myName());
   screen('queue');
+  app.queued = true;
   const r = await net('queue:join');
+  if (!r.ok || !r.waiting) { app.queued = false; showQueueCount(); }
   if (!r.ok) { screen('menu'); status('#m-status', r.error, true); }
 };
-$('#q-cancel').onclick = async () => { await call(app.sock, 'queue:leave'); screen('menu'); };
+function showQueueCount() {
+  const n = Math.max(0, (app.queueCount || 0) - (app.queued ? 1 : 0));
+  const el = $('#m-qcount');
+  el.hidden = !n;
+  el.textContent = n === 1 ? '1 player waiting' : `${n} players waiting`;
+  $('#m-quick').classList.toggle('has-queue', n > 0);
+}
+$('#q-cancel').onclick = async () => { await call(app.sock, 'queue:leave'); app.queued = false; showQueueCount(); screen('menu'); };
 function soloRole() { return store.get('soloRole') === 'ask' ? 1 : 0; }
 function showSoloRole() {
   $('#solo-nova').classList.toggle('sel', soloRole() === 0);
@@ -1102,6 +1114,7 @@ async function boot() {
     if (lv) return startLocal(lv, { type: 'test' }, true);
   }
   screen('menu');
+  ensureNet().catch(() => {}); // anslut direkt så att kö-räknaren på Quick match syns
   const code = params.get('room') || params.get('rum');
   const bana = params.get('level') || params.get('bana');
   if (code) { $('#in-code').value = code.toUpperCase(); if (store.get('name', '')) joinRoom(code); else { status('#m-status', 'Enter your name and press Join.'); $('#in-name').focus(); } }

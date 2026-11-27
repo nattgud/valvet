@@ -221,8 +221,19 @@ export class Lobby {
     this.store = store;
     this.rooms = new Map();
     this.queue = [];
+    this.queueSent = -1;
     io.on('connection', (s) => this.onConnect(s));
-    setInterval(() => this.cleanup(), 10000);
+    setInterval(() => { this.cleanup(); this.syncQueue(); }, 10000);
+  }
+
+  // Antal som står i kö till snabbmatchning, skickas till alla när det ändras så att startmenyn
+  // visar om någon annan väntar på en partner
+  queueCount() { return this.queue.filter((s) => s.connected).length; }
+  syncQueue() {
+    const n = this.queueCount();
+    if (n === this.queueSent) return;
+    this.queueSent = n;
+    this.io.emit('queue:count', n);
   }
 
   campaignLevel(i) { const id = this.campaign[i]; return id ? this.levels[id] : null; }
@@ -243,6 +254,7 @@ export class Lobby {
 
   leaveAll(socket) {
     this.queue = this.queue.filter((s) => s !== socket);
+    this.syncQueue();
     const room = socket.data.room;
     if (room) {
       const idx = room.slots.findIndex((s) => s && s.socket === socket);
@@ -272,6 +284,7 @@ export class Lobby {
 
   onConnect(socket) {
     socket.data = { cid: null, name: 'Player', progress: 0, room: null, tvRoom: null, saveT: 0 };
+    socket.emit('queue:count', this.queueCount());
     const on = (ev, fn) => socket.on(ev, (d, cb) => {
       const reply = typeof cb === 'function' ? cb : () => {};
       try { fn(d || {}, reply); } catch (e) { console.error(ev, e); reply({ ok: false, error: 'Server error' }); }
@@ -351,7 +364,8 @@ export class Lobby {
       this.leaveAll(socket);
       this.queue = this.queue.filter((s) => s.connected && s.data.cid !== socket.data.cid);
       const other = this.queue.shift();
-      if (!other) { this.queue.push(socket); return reply({ ok: true, waiting: true }); }
+      if (!other) { this.queue.push(socket); this.syncQueue(); return reply({ ok: true, waiting: true }); }
+      this.syncQueue();
       const r = this.newRoom();
       r.quick = true;
       r.add(other);
@@ -362,7 +376,7 @@ export class Lobby {
       other.emit('matched', { code: r.code });
       reply({ ok: true, waiting: false, code: r.code });
     });
-    on('queue:leave', (d, reply) => { this.queue = this.queue.filter((s) => s !== socket); reply({ ok: true }); });
+    on('queue:leave', (d, reply) => { this.queue = this.queue.filter((s) => s !== socket); this.syncQueue(); reply({ ok: true }); });
 
     on('room:swap', () => {
       const r = room();
@@ -413,6 +427,7 @@ export class Lobby {
 
     socket.on('disconnect', () => {
       this.queue = this.queue.filter((s) => s !== socket);
+      this.syncQueue();
       const r = socket.data.room;
       if (r) r.detach(socket);
       const tv = socket.data.tvRoom;

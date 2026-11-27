@@ -431,3 +431,10 @@ body.tv .toast { font-size: 20px; }
 #tv-err { position: fixed; left: 8px; right: 8px; bottom: 6px; z-index: 99; font: 12px/1.3 ui-monospace, Consolas, monospace; color: #ff9aa8; background: rgba(0, 0, 0, 0.6); padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: pre-wrap; max-height: 30vh; overflow: hidden; }
 #tv-stat { display: none; }
 body.tv #tv-stat { display: block; position: fixed; right: 10px; bottom: 6px; z-index: 98; font: 12px ui-monospace, Consolas, monospace; color: rgba(255, 255, 255, 0.4); pointer-events: none; }
+
+/* Antal i kö till snabbmatchning */
+#m-quick { display: flex; align-items: center; justify-content: center; gap: 10px; }
+#m-quick.has-queue { border-color: rgba(61, 252, 154, 0.55); box-shadow: 0 0 18px -6px rgba(61, 252, 154, 0.6); }
+.qcount { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; background: rgba(61, 252, 154, 0.14); color: #7dffb8; }
+.qcount::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #3dfc9a; box-shadow: 0 0 8px #3dfc9a; animation: qpulse 1.6s ease-in-out infinite; }
+@keyframes qpulse { 50% { opacity: 0.35; } }
