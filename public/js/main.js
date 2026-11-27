@@ -848,13 +848,8 @@ function drawTv(s, dt) {
   input.enabled = false;
   s.update(dt);
   const sim = s.sim;
-  const alive = sim.players.filter((p) => p.alive);
-  const fx = alive.length ? alive.reduce((a, p) => a + p.x, 0) / alive.length : sim.w / 2;
-  const fy = alive.length ? alive.reduce((a, p) => a + p.y, 0) / alive.length : sim.h / 2;
-  renderer.zoomAll = true;
-  renderer.layout(sim, [fx, fy], { dt, padY: 90 });
   app.pings = app.pings.filter((pg) => renderer.t - pg.t0 < 3.2);
-  renderer.draw(sim, { me: -1, dt, pings: app.pings, emotes: app.emotes });
+  renderer.drawTv(sim, { me: -1, dt, pings: app.pings, emotes: app.emotes });
   updateHud();
 }
 

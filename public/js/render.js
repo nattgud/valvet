@@ -75,6 +75,77 @@ export class Renderer {
     this.oy = Math.round(this.vh / 2 - this.cam.y);
   }
 
+  // TV:n: en gemensam bild när spelarna är nära varandra, annars delad skärm.
+  // Skärmen delas längs en linje vinkelrät mot riktningen mellan spelarna. Precis vid gränsen
+  // visar båda halvorna exakt samma bild, så delningen glider fram utan hopp.
+  drawTv(sim, o = {}) {
+    const vw = this.vw, vh = this.vh;
+    const fit = Math.min(vw / sim.w, vh / sim.h);
+    const near = Math.min(vw, vh) / 11;
+    // Får hela banan plats i en bra storlek visas den i sin helhet
+    if (fit >= near * 0.8) {
+      this.ts = fit * 0.96;
+      this.ox = Math.round((vw - sim.w * this.ts) / 2);
+      this.oy = Math.round((vh - sim.h * this.ts) / 2);
+      this.draw(sim, o);
+      return;
+    }
+    const ts = this.ts = near;
+    // Spelarnas utjämnade positioner (samma som ritas)
+    const pos = sim.players.map((p, i) => this.disp.get('p' + i) || p);
+    const [a, b] = pos;
+    const hx = ((b.x - a.x) * ts) / 2, hy = ((b.y - a.y) * ts) / 2; // halva avståndet i pixlar
+    // Spelarna ska hållas inom en ellips med lite marginal mot kanterna
+    const W = Math.max(ts, vw / 2 - ts * 1.6), H = Math.max(ts, vh / 2 - ts * 1.6);
+    const h = Math.hypot(hx, hy);
+    const nx = h ? hx / h : 1, ny = h ? hy / h : 0;
+    const r = 1 / Math.hypot(nx / W, ny / H); // ellipsens radie i spelarnas riktning
+    // Kameran hålls inom banan. Samma låsning i båda lägena, så övergången förblir sömlös.
+    const lock = (c, size, view) => (size * ts <= view ? size / 2 : Math.max(view / 2 / ts, Math.min(size - view / 2 / ts, c)));
+    const center = (wx, wy) => {
+      this.ox = Math.round(vw / 2 - lock(wx, sim.w, vw) * ts);
+      this.oy = Math.round(vh / 2 - lock(wy, sim.h, vh) * ts);
+    };
+    if (h <= r) {
+      center((a.x + b.x) / 2, (a.y + b.y) / 2);
+      this.draw(sim, o);
+      this.splitA = 0;
+      return;
+    }
+    const k = r / ts;
+    const ctx = this.ctx, d = this.dpr, L = (vw + vh) * 2;
+    const cx = vw / 2, cy = vh / 2, tx = -ny, ty = nx;
+    const half = (side) => {
+      ctx.save();
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+      ctx.beginPath();
+      ctx.moveTo(cx + tx * L, cy + ty * L);
+      ctx.lineTo(cx + tx * L + side * nx * L, cy + ty * L + side * ny * L);
+      ctx.lineTo(cx - tx * L + side * nx * L, cy - ty * L + side * ny * L);
+      ctx.lineTo(cx - tx * L, cy - ty * L);
+      ctx.closePath();
+      ctx.clip();
+    };
+    // Nova på sidan mot -n, Ask på sidan mot +n
+    half(-1);
+    center(a.x + nx * k, a.y + ny * k);
+    this.draw(sim, { ...o, noMotes: true });
+    ctx.restore();
+    half(1);
+    center(b.x - nx * k, b.y - ny * k);
+    this.draw(sim, { ...o, noMotes: true, pass2: true });
+    ctx.restore();
+    // Skiljelinjen tonas in medan halvorna glider isär
+    const alpha = Math.min(1, (h - r) / (ts * 1.2));
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.strokeStyle = `rgba(5,6,14,${0.85 * alpha})`;
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(cx + tx * L, cy + ty * L); ctx.lineTo(cx - tx * L, cy - ty * L); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,230,180,${0.35 * alpha})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
   toScreen(x, y) { return [this.ox + x * this.ts, this.oy + y * this.ts]; }
   toWorld(sx, sy) { return [(sx - this.ox) / this.ts, (sy - this.oy) / this.ts]; }
 
@@ -337,7 +408,8 @@ export class Renderer {
 
   // ---------- Hela bilden ----------
   draw(sim, o = {}) {
-    const ctx = this.ctx, dt = o.dt || 0.016;
+    // pass2 = andra halvan av en delad skärm: samma bildruta, så ingenting ska röra sig en gång till
+    const ctx = this.ctx, dt = o.pass2 ? 0 : o.dt || 0.016;
     this.t += dt;
     this.lastDt = dt;
     const ts = this.ts, d = this.dpr;
@@ -407,7 +479,7 @@ export class Renderer {
     this.drawFx(ctx, dt);
     if (!o.editor) {
       this.drawGlow(ctx, sim, o);
-      this.drawMotes(ctx, sim, dt, sim.level.dark);
+      if (!o.noMotes) this.drawMotes(ctx, sim, dt, sim.level.dark);
       if (!o.noVignette) this.drawVignette(ctx);
     }
     if (o.editor && o.drawEditor) o.drawEditor(ctx, this);
