@@ -53,7 +53,7 @@ const canvas = $('#cv');
 const renderer = new Renderer(canvas);
 // TV-boxar har svag grafik: rita i 1080p utan extra pixeltäthet och utan dyra dekorationer
 // Upplösningen anpassas efter hur många bilder per sekund TV:n hinner (se mätningen nedan)
-if (app.tv) { renderer.maxDpr = 0.75; renderer.resize(); renderer.setLite(true); }
+if (app.tv) { renderer.maxDpr = 1; renderer.resize(); renderer.setLite(true); renderer.enableLayers(); }
 const input = new Input(canvas, $('#joy'));
 
 // ---------- Små hjälpfunktioner för gränssnittet ----------
@@ -823,7 +823,7 @@ window.addEventListener('error', (e) => reportError(`${e.message} @ ${(e.filenam
 window.addEventListener('unhandledrejection', (e) => reportError('Promise: ' + (e.reason?.stack || e.reason)));
 
 // ---------- Mätning av fördröjning (syns i hörnet på TV:n och i serverloggen) ----------
-const stat = { frames: 0, fps: 0, rtt: 0, offset: 0, ppAge: [], t0: performance.now() };
+const stat = { frames: 0, workSum: 0, work: 0, fps: 0, rtt: 0, offset: 0, ppAge: [], t0: performance.now() };
 window.valvetStat = stat;
 async function measure() {
   const sock = app.sock;
@@ -835,26 +835,28 @@ async function measure() {
   stat.rtt = t1 - t0;
   stat.offset = st - (t0 + t1) / 2; // serverns klocka minus vår
 }
-// TV:n: sänk upplösningen tills den hinner minst ~40 bilder per sekund, höj igen om det finns marginal
+// TV: golv och väggar har alltid full skärpa (egna lager). Upplösningen för det som rör sig
+// sänks tills TV:n hinner minst ~42 bilder per sekund och höjs igen när det finns marginal.
 function adaptTv() {
-  const cur = renderer.maxDpr, fps = stat.fps;
+  const cur = renderer.maxDpr, fps = stat.fps, top = Math.min(2, devicePixelRatio || 1);
   let next = cur;
-  if (fps < 40 && cur > 0.4) next = Math.max(0.4, cur - (fps < 25 ? 0.15 : 0.08));
-  else if (fps >= 57 && cur < 1) next = Math.min(1, cur + 0.05);
+  if (fps < 42 && cur > 0.5) next = Math.max(0.5, cur - (fps < 28 ? 0.2 : 0.1));
+  else if (fps >= 55 && cur < top) next = Math.min(top, cur + 0.1);
   if (Math.abs(next - cur) > 0.001) { renderer.maxDpr = next; renderer.resize(); }
 }
 function statLine() {
   const ages = stat.ppAge.slice().sort((a, b) => a - b);
   const med = ages.length ? Math.round(ages[ages.length >> 1]) : null;
-  return `${stat.fps} fps · ping ${stat.rtt} ms · ${app.sock?.io?.engine?.transport?.name || '–'}` + (med != null ? ` · move age ${med} ms` : '');
+  return `${stat.fps} fps · draw ${stat.work} ms · ping ${stat.rtt} ms · ${app.sock?.io?.engine?.transport?.name || '–'}` + (med != null ? ` · move age ${med} ms` : '') + ` · canvas ${renderer.c.width}x${renderer.c.height}` + (renderer.layered ? ' + layers' : '');
 }
 setInterval(() => {
   const now = performance.now();
   stat.fps = Math.round((stat.frames * 1000) / (now - stat.t0));
-  stat.frames = 0; stat.t0 = now;
+  stat.work = stat.frames ? +(stat.workSum / stat.frames).toFixed(1) : 0;
+  stat.frames = 0; stat.workSum = 0; stat.t0 = now;
   measure();
   if (app.tv && app.session) adaptTv();
-  if (app.tv) $('#tv-stat').textContent = statLine() + ` · ${Math.round(renderer.c.width)}×${Math.round(renderer.c.height)}`;
+  if (app.tv) $('#tv-stat').textContent = statLine();
 }, 2000);
 setInterval(() => {
   if (!app.sock?.connected || !app.session || app.session.local) return;
@@ -871,7 +873,9 @@ function tick(now) {
   rafId = requestAnimationFrame(tick);
   timerId = setTimeout(() => tick(performance.now()), 100);
   stat.frames++;
+  const w0 = performance.now();
   try { frame(now); } catch (e) { reportError('frame: ' + (e?.stack || e)); }
+  stat.workSum += performance.now() - w0;
 }
 
 function frame(now) {

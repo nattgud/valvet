@@ -166,14 +166,24 @@ export class Renderer {
     const fit = Math.min(vw / sim.w, vh / sim.h);
     const near = Math.min(vw, vh) / 11;
     // Får hela banan plats i en bra storlek visas den i sin helhet
+    const L0 = this.layered ? 0 : undefined, L1 = this.layered ? 1 : undefined;
+    const begin = () => {
+      if (!this.layered) return;
+      this.buildLayers(sim);
+      this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.ctx.clearRect(0, 0, this.c.width, this.c.height);
+    };
     if (fit >= near * 0.8) {
       this.ts = fit * 0.96;
       this.ox = Math.round((vw - sim.w * this.ts) / 2);
       this.oy = Math.round((vh - sim.h * this.ts) / 2);
-      this.draw(sim, o);
+      begin();
+      this.draw(sim, { ...o, layer: L0 });
+      if (this.layered) { this.setLayer(0, true, this.ox, this.oy); this.setLayer(1, false); }
       return;
     }
     const ts = this.ts = near;
+    begin();
     // Spelarnas utjämnade positioner (samma som ritas)
     const pos = sim.players.map((p, i) => this.disp.get('p' + i) || p);
     const [a, b] = pos;
@@ -191,32 +201,39 @@ export class Renderer {
     };
     if (h <= r) {
       center((a.x + b.x) / 2, (a.y + b.y) / 2);
-      this.draw(sim, o);
+      this.draw(sim, { ...o, layer: L0 });
+      if (this.layered) { this.setLayer(0, true, this.ox, this.oy); this.setLayer(1, false); }
       this.splitA = 0;
       return;
     }
     const k = r / ts;
     const ctx = this.ctx, d = this.dpr, L = (vw + vh) * 2;
     const cx = vw / 2, cy = vh / 2, tx = -ny, ty = nx;
+    const quad = (side) => [
+      [cx + tx * L, cy + ty * L],
+      [cx + tx * L + side * nx * L, cy + ty * L + side * ny * L],
+      [cx - tx * L + side * nx * L, cy - ty * L + side * ny * L],
+      [cx - tx * L, cy - ty * L],
+    ];
     const half = (side) => {
       ctx.save();
       ctx.setTransform(d, 0, 0, d, 0, 0);
       ctx.beginPath();
-      ctx.moveTo(cx + tx * L, cy + ty * L);
-      ctx.lineTo(cx + tx * L + side * nx * L, cy + ty * L + side * ny * L);
-      ctx.lineTo(cx - tx * L + side * nx * L, cy - ty * L + side * ny * L);
-      ctx.lineTo(cx - tx * L, cy - ty * L);
+      quad(side).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.closePath();
       ctx.clip();
     };
+    const cssClip = (side) => 'polygon(' + quad(side).map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',') + ')';
     // Nova på sidan mot -n, Ask på sidan mot +n
     half(-1);
     center(a.x + nx * k, a.y + ny * k);
-    this.draw(sim, { ...o, noMotes: true });
+    this.draw(sim, { ...o, noMotes: true, layer: L0 });
+    if (this.layered) this.setLayer(0, true, this.ox, this.oy, cssClip(-1));
     ctx.restore();
     half(1);
     center(b.x - nx * k, b.y - ny * k);
-    this.draw(sim, { ...o, noMotes: true, pass2: true });
+    this.draw(sim, { ...o, noMotes: true, pass2: true, layer: L1 });
+    if (this.layered) this.setLayer(1, true, this.ox, this.oy, cssClip(1));
     ctx.restore();
     // Skiljelinjen tonas in medan halvorna glider isär
     const alpha = Math.min(1, (h - r) / (ts * 1.2));
@@ -281,7 +298,11 @@ export class Renderer {
     if (key === this.staticKey && this.staticSim === sim) return;
     this.staticKey = key;
     this.staticSim = sim;
-    const c = this.staticC;
+    this.paintStatic(this.staticC, sim, ts);
+  }
+
+  // Golv, väggar och fackelhållare: ritas en gång till en stor bild med ts pixlar per tile
+  paintStatic(c, sim, ts) {
     c.width = Math.ceil(sim.w * ts);
     c.height = Math.ceil(sim.h * ts);
     const g = c.getContext('2d');
@@ -302,6 +323,53 @@ export class Renderer {
         g.fillRect(px - ts * 0.12, py - ts * 0.06, ts * 0.24, ts * 0.07);
       }
     }
+  }
+
+  // TV: golv och väggar läggs som egna lager i skärmens fulla upplösning. Webbläsarens
+  // kompositor flyttar och klipper dem på grafikkortet, så canvasen behöver bara rita det
+  // som rör sig och kan ha lägre upplösning utan att banan ser suddig ut.
+  enableLayers() {
+    if (this.layers) return;
+    this.layered = true;
+    this.layers = [0, 1].map(() => {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = `position:fixed;top:0;left:0;width:100vw;height:100vh;overflow:hidden;pointer-events:none;display:none;background:${COLORS.bg}`;
+      const c = document.createElement('canvas');
+      c.style.cssText = 'position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform';
+      wrap.appendChild(c);
+      this.c.parentNode.insertBefore(wrap, this.c);
+      return { wrap, c, st: {} };
+    });
+  }
+
+  buildLayers(sim) {
+    const ts = this.ts;
+    const lim = 4096; // största texturen äldre grafikkretsar klarar
+    const px = Math.min(Math.min(2, window.devicePixelRatio || 1) * ts, lim / sim.w, lim / sim.h);
+    const key = `${sim.rev}:${sim.w}x${sim.h}:${px.toFixed(2)}:${ts.toFixed(2)}:${sim.tiles.length}`;
+    if (key === this.layerKey && this.layerSim === sim) return;
+    this.layerKey = key; this.layerSim = sim;
+    const [a, b] = this.layers;
+    this.paintStatic(a.c, sim, px);
+    b.c.width = a.c.width; b.c.height = a.c.height;
+    b.c.getContext('2d').drawImage(a.c, 0, 0);
+    for (const l of this.layers) { l.c.style.width = sim.w * ts + 'px'; l.c.style.height = sim.h * ts + 'px'; }
+  }
+
+  // Sätt bara stilar som ändrats (att skriva samma stil varje bildruta kostar ändå)
+  setLayer(i, show, ox, oy, clip) {
+    const l = this.layers[i], st = l.st;
+    const disp = show ? 'block' : 'none';
+    if (st.disp !== disp) { st.disp = disp; l.wrap.style.display = disp; }
+    if (!show) return;
+    const tr = `translate3d(${ox}px,${oy}px,0)`;
+    if (st.tr !== tr) { st.tr = tr; l.c.style.transform = tr; }
+    const cp = clip || 'none';
+    if (st.cp !== cp) { st.cp = cp; l.wrap.style.clipPath = cp; l.wrap.style.webkitClipPath = cp; }
+  }
+
+  hideLayers() {
+    if (this.layers) for (let i = 0; i < 2; i++) this.setLayer(i, false);
   }
 
   drawTorches(ctx) {
@@ -497,11 +565,14 @@ export class Renderer {
     this.lastDt = dt;
     const ts = this.ts, d = this.dpr;
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    ctx.fillStyle = COLORS.bg;
-    ctx.fillRect(0, 0, this.vw, this.vh);
-    this.buildStatic(sim);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.staticC, this.ox, this.oy, sim.w * ts, sim.h * ts);
+    if (o.layer == null) {
+      this.hideLayers();
+      ctx.fillStyle = COLORS.bg;
+      ctx.fillRect(0, 0, this.vw, this.vh);
+      this.buildStatic(sim);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.staticC, this.ox, this.oy, sim.w * ts, sim.h * ts);
+    }
     this.drawTorches(ctx);
 
     // Skuggolv som lyses upp
