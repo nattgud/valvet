@@ -195,7 +195,7 @@ class Room {
     if (this.sim.acceptPosition(p, +d.x, +d.y, SPEED * elapsed * 1.5 + 0.15)) p.warp++;
     // Skickas vidare direkt (till TV:n och medspelaren) i stället för att vänta på nästa tick
     const r3 = (v) => Math.round(v * 1000) / 1000;
-    slot.socket?.to(this.code).volatile.emit('pp', [idx, r3(p.x), r3(p.y), r3(p.mx), r3(p.my), p.dir[0], p.dir[1], p.warp, this.sim.epoch]);
+    slot.socket?.to(this.code).volatile.emit('pp', [idx, r3(p.x), r3(p.y), r3(p.mx), r3(p.my), p.dir[0], p.dir[1], p.warp, this.sim.epoch, Date.now()]);
   }
 
   act(idx, a) { if (this.phase === 'play' && this.sim) this.sim.action(idx, clean(a, 12)); }
@@ -338,6 +338,11 @@ export class Lobby {
     on('client:error', (d) => {
       socket.data.errs = (socket.data.errs || 0) + 1;
       if (socket.data.errs <= 10) console.log(`[client error]${d.tv ? ' [tv]' : ''} ${clean(d.msg, 400)} | ${clean(d.ua, 160)}`);
+    });
+
+    on('lat', (d, reply) => reply(Date.now()));
+    on('client:stat', (d) => {
+      console.log(`[stat]${d.tv ? ' [tv]' : d.pad ? ' [pad]' : ' [phone]'} ${clean(d.line, 200)} | ${num(d.w, 0, 9999)}x${num(d.h, 0, 9999)}@${num(d.dpr, 0, 9)} | ${clean(d.ua, 120)}`);
     });
 
     on('room:leave', (d, reply) => { this.leaveAll(socket); reply({ ok: true }); });

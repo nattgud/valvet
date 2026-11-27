@@ -61,7 +61,7 @@ export class Renderer {
   }
 
   resize() {
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(this.maxDpr || 2, window.devicePixelRatio || 1);
     const w = this.c.clientWidth || window.innerWidth, h = this.c.clientHeight || window.innerHeight;
     this.c.width = Math.round(w * this.dpr);
     this.c.height = Math.round(h * this.dpr);

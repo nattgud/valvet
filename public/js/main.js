@@ -51,6 +51,8 @@ if (app.tv) document.body.classList.add('tv');
 window.valvet = app; // för felsökning i konsolen
 const canvas = $('#cv');
 const renderer = new Renderer(canvas);
+// TV-boxar har svag grafik: rita i 1080p utan extra pixeltäthet och utan dyra dekorationer
+if (app.tv) { renderer.maxDpr = 1; renderer.resize(); }
 const input = new Input(canvas, $('#joy'));
 
 // ---------- Små hjälpfunktioner för gränssnittet ----------
@@ -819,6 +821,37 @@ function reportError(msg) {
 window.addEventListener('error', (e) => reportError(`${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno}`));
 window.addEventListener('unhandledrejection', (e) => reportError('Promise: ' + (e.reason?.stack || e.reason)));
 
+// ---------- Mätning av fördröjning (syns i hörnet på TV:n och i serverloggen) ----------
+const stat = { frames: 0, fps: 0, rtt: 0, offset: 0, ppAge: [], t0: performance.now() };
+window.valvetStat = stat;
+async function measure() {
+  const sock = app.sock;
+  if (!sock?.connected) return;
+  const t0 = Date.now();
+  const st = await new Promise((res) => sock.timeout(3000).emit('lat', {}, (err, t) => res(err ? null : t)));
+  if (st == null) return;
+  const t1 = Date.now();
+  stat.rtt = t1 - t0;
+  stat.offset = st - (t0 + t1) / 2; // serverns klocka minus vår
+}
+function statLine() {
+  const ages = stat.ppAge.slice().sort((a, b) => a - b);
+  const med = ages.length ? Math.round(ages[ages.length >> 1]) : null;
+  return `${stat.fps} fps · ping ${stat.rtt} ms · ${app.sock?.io?.engine?.transport?.name || '–'}` + (med != null ? ` · move age ${med} ms` : '');
+}
+setInterval(() => {
+  const now = performance.now();
+  stat.fps = Math.round((stat.frames * 1000) / (now - stat.t0));
+  stat.frames = 0; stat.t0 = now;
+  measure();
+  if (app.tv) $('#tv-stat').textContent = statLine();
+}, 2000);
+setInterval(() => {
+  if (!app.sock?.connected || !app.session || app.session.local) return;
+  app.sock.emit('client:stat', { line: statLine(), tv: app.tv, pad: app.pad, ua: navigator.userAgent.slice(0, 120), w: innerWidth, h: innerHeight, dpr: devicePixelRatio });
+  stat.ppAge = [];
+}, 10000);
+
 // Spelloopen körs med requestAnimationFrame. Ett fel i en bildruta får aldrig stoppa loopen,
 // och om webbläsaren slutar ge bildrutor (t.ex. i en iframe på en Chromecast) tar en timer över.
 let rafId = 0, timerId = 0;
@@ -827,6 +860,7 @@ function tick(now) {
   clearTimeout(timerId);
   rafId = requestAnimationFrame(tick);
   timerId = setTimeout(() => tick(performance.now()), 100);
+  stat.frames++;
   try { frame(now); } catch (e) { reportError('frame: ' + (e?.stack || e)); }
 }
 
@@ -873,7 +907,7 @@ function drawTv(s, dt) {
   s.update(dt);
   const sim = s.sim;
   app.pings = app.pings.filter((pg) => renderer.t - pg.t0 < 3.2);
-  renderer.drawTv(sim, { me: -1, dt, pings: app.pings, emotes: app.emotes, smoothRate: 40 });
+  renderer.drawTv(sim, { me: -1, dt, pings: app.pings, emotes: app.emotes, smoothRate: 40, noMotes: true, noVignette: true });
   updateHud();
 }
 
@@ -999,7 +1033,7 @@ $('#lb-cast').onclick = async () => {
     if (!cast.ctx.getCurrentSession()) await cast.ctx.requestSession();
     const session = cast.ctx.getCurrentSession();
     if (!session) return;
-    await session.sendMessage(DASHCAST_NS, { url: tvUrl(app.room.code), force: false, reload: false, reload_time: 0 });
+    await session.sendMessage(DASHCAST_NS, { url: tvUrl(app.room.code), force: true, reload: false, reload_time: 0 });
     $('#lb-tvinfo').textContent = 'Starting on the TV …';
   } catch (err) {
     if (err !== 'cancel' && err !== window.chrome?.cast?.ErrorCode?.CANCEL) $('#lb-tvinfo').textContent = `Could not start on the TV (${err?.message || err}).`;

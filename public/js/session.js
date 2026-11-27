@@ -19,7 +19,9 @@ class Remotes {
   constructor(sim) { this.sim = sim; this.last = []; }
   // [i, x, y, mx, my, dx, dy, warp, epoch] direkt från servern
   pp(a) {
-    const [i, x, y, mx, my, dx, dy, w, ep] = a;
+    const [i, x, y, mx, my, dx, dy, w, ep, st] = a;
+    const vs = typeof window !== 'undefined' && window.valvetStat;
+    if (vs && st && vs.rtt) { vs.ppAge.push(Date.now() + vs.offset - st); if (vs.ppAge.length > 300) vs.ppAge.shift(); }
     const p = this.sim.players[i];
     if (!p || ep !== this.sim.epoch) return;
     const err = Math.hypot(x - p.x, y - p.y);
