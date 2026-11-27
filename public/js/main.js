@@ -52,7 +52,8 @@ window.valvet = app; // för felsökning i konsolen
 const canvas = $('#cv');
 const renderer = new Renderer(canvas);
 // TV-boxar har svag grafik: rita i 1080p utan extra pixeltäthet och utan dyra dekorationer
-if (app.tv) { renderer.maxDpr = 1; renderer.resize(); }
+// Upplösningen anpassas efter hur många bilder per sekund TV:n hinner (se mätningen nedan)
+if (app.tv) { renderer.maxDpr = 0.75; renderer.resize(); renderer.setLite(true); }
 const input = new Input(canvas, $('#joy'));
 
 // ---------- Små hjälpfunktioner för gränssnittet ----------
@@ -834,6 +835,14 @@ async function measure() {
   stat.rtt = t1 - t0;
   stat.offset = st - (t0 + t1) / 2; // serverns klocka minus vår
 }
+// TV:n: sänk upplösningen tills den hinner minst ~40 bilder per sekund, höj igen om det finns marginal
+function adaptTv() {
+  const cur = renderer.maxDpr, fps = stat.fps;
+  let next = cur;
+  if (fps < 40 && cur > 0.4) next = Math.max(0.4, cur - (fps < 25 ? 0.15 : 0.08));
+  else if (fps >= 57 && cur < 1) next = Math.min(1, cur + 0.05);
+  if (Math.abs(next - cur) > 0.001) { renderer.maxDpr = next; renderer.resize(); }
+}
 function statLine() {
   const ages = stat.ppAge.slice().sort((a, b) => a - b);
   const med = ages.length ? Math.round(ages[ages.length >> 1]) : null;
@@ -844,7 +853,8 @@ setInterval(() => {
   stat.fps = Math.round((stat.frames * 1000) / (now - stat.t0));
   stat.frames = 0; stat.t0 = now;
   measure();
-  if (app.tv) $('#tv-stat').textContent = statLine();
+  if (app.tv && app.session) adaptTv();
+  if (app.tv) $('#tv-stat').textContent = statLine() + ` · ${Math.round(renderer.c.width)}×${Math.round(renderer.c.height)}`;
 }, 2000);
 setInterval(() => {
   if (!app.sock?.connected || !app.session || app.session.local) return;
