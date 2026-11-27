@@ -53,7 +53,7 @@ const canvas = $('#cv');
 const renderer = new Renderer(canvas);
 // TV-boxar har svag grafik: rita i 1080p utan extra pixeltäthet och utan dyra dekorationer
 // Upplösningen anpassas efter hur många bilder per sekund TV:n hinner (se mätningen nedan)
-if (app.tv) { renderer.maxDpr = 1; renderer.resize(); renderer.setLite(true); renderer.enableLayers(); }
+if (app.tv) { renderer.maxDpr = 0.8; renderer.resize(); renderer.setLite(true); renderer.enableLayers(); }
 const input = new Input(canvas, $('#joy'));
 
 // ---------- Små hjälpfunktioner för gränssnittet ----------
@@ -841,6 +841,9 @@ async function measure() {
 const tvAdapt = { top: 0, cap: 9, capUntil: 0 };
 function adaptTv() {
   const cur = renderer.maxDpr, fps = stat.fps, now = performance.now();
+  // Ny bana: allt byggs upp de första sekunderna, så de mätningarna säger inget om TV:n
+  const sim = app.session?.sim;
+  if (sim !== tvAdapt.sim) { tvAdapt.sim = sim; tvAdapt.changed = now + 3000; return; }
   if (now - (tvAdapt.changed || 0) < 3500) return; // mätningen precis efter ett byte är missvisande
   const max = Math.min(2, devicePixelRatio || 1);
   tvAdapt.top = Math.max(fps, tvAdapt.top * 0.98);
