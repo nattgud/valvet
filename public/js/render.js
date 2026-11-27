@@ -73,7 +73,7 @@ export class Renderer {
   // rita om gradienter, kurvor och mjuka skuggor varje gång. Upplösningen avrundas i små steg
   // så att en kamera som zoomar inte tvingar fram nya bilder varje bildruta.
   spriteScale() {
-    const px = this.ts * this.dpr;
+    const px = this.ts * (this.layered ? Math.min(2, window.devicePixelRatio || 1) : this.dpr);
     return Math.pow(2, Math.ceil(Math.log2(Math.max(4, px)) * 8) / 8);
   }
 
@@ -94,10 +94,75 @@ export class Renderer {
     return c;
   }
 
-  // Stämpla en sprite med mitten i (cx, cy) i skärmkoordinater
-  stamp(ctx, c, cx, cy, sx = 1, sy = 1) {
-    const ts = this.ts, w = c.tw * ts * sx, h = c.th * ts * sy;
-    ctx.drawImage(c, cx - w / 2, cy - h / 2, w, h);
+  // Rita en förritad bild. (px, py) är vridpunkten i skärmkoordinater och bildens mitt ligger
+  // (offx, offy) från den efter vridning och skalning; w och h är storleken i pixlar.
+  // På TV:n blir bilden i stället ett eget element i full upplösning som grafikkortet flyttar.
+  put(ctx, c, key, px, py, w, h, rot = 0, sx = 1, sy = 1, offx = 0, offy = 0, alpha = 1) {
+    if (this.domLayer != null) return this.domPut(c, key, px, py, w, h, rot, sx, sy, offx, offy, alpha);
+    if (alpha !== 1) ctx.globalAlpha = alpha;
+    ctx.imageSmoothingEnabled = true;
+    if (!rot && sx === 1 && sy === 1) ctx.drawImage(c, px + offx - w / 2, py + offy - h / 2, w, h);
+    else {
+      ctx.save(); ctx.translate(px, py); if (rot) ctx.rotate(rot); ctx.scale(sx, sy);
+      ctx.drawImage(c, offx - w / 2, offy - h / 2, w, h);
+      ctx.restore();
+    }
+    if (alpha !== 1) ctx.globalAlpha = 1;
+  }
+
+  // Element återanvänds per bild och lager; bara stilar som ändrats skrivs.
+  domPut(c, key, px, py, w, h, rot, sx, sy, offx, offy, alpha) {
+    const L = this.layers[this.domLayer];
+    let pool = L.pool.get(key);
+    if (!pool) L.pool.set(key, (pool = []));
+    const n = L.used.get(key) || 0;
+    L.used.set(key, n + 1);
+    let el = pool[n];
+    if (!el) {
+      el = document.createElement('canvas');
+      el.width = c.width; el.height = c.height;
+      el.getContext('2d').drawImage(c, 0, 0);
+      el.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform';
+      el.st = {};
+      L.world.appendChild(el);
+      pool.push(el);
+    }
+    const st = el.st, f = (v) => Math.round(v * 100) / 100;
+    if (st.w !== w || st.h !== h) { st.w = w; st.h = h; el.style.width = w + 'px'; el.style.height = h + 'px'; }
+    // Läget räknas relativt banans hörn, så att en kamera som rör sig bara flyttar själva lagret
+    let tr = `translate(${f(px - this.ox)}px,${f(py - this.oy)}px)`;
+    if (rot) tr += ` rotate(${Math.round(rot * 1000) / 1000}rad)`;
+    if (sx !== 1 || sy !== 1) tr += ` scale(${Math.round(sx * 1000) / 1000},${Math.round(sy * 1000) / 1000})`;
+    tr += ` translate(${f(offx - w / 2)}px,${f(offy - h / 2)}px)`;
+    if (st.tr !== tr) { st.tr = tr; el.style.transform = tr; }
+    const z = ++L.z;
+    if (st.z !== z) { st.z = z; el.style.zIndex = z; }
+    const op = Math.round(alpha * 100) / 100;
+    if (st.op !== op) { st.op = op; el.style.opacity = op; }
+    if (st.hid) { st.hid = false; el.style.display = ''; }
+  }
+
+  // Före och efter en TV-bildruta: nollställ räkningen och göm element som inte användes
+  domBegin() {
+    const s = this.spriteScale();
+    for (const L of this.layers) {
+      if (L.scale !== s) { for (const pool of L.pool.values()) for (const el of pool) el.remove(); L.pool.clear(); L.scale = s; }
+      L.used = new Map(); L.z = 0;
+    }
+  }
+
+  domEnd() {
+    for (const L of this.layers) for (const [key, pool] of L.pool) {
+      for (let i = L.used.get(key) || 0; i < pool.length; i++) {
+        const el = pool[i];
+        if (!el.st.hid) { el.st.hid = true; el.style.display = 'none'; }
+      }
+    }
+  }
+
+  // Mjuk oval skugga (fyller hela bilden)
+  shadowSprite(a) {
+    return this.radSprite('shadow:' + a, [[0, `rgba(0,0,8,${a})`], [0.75, `rgba(0,0,8,${a})`], [1, 'rgba(0,0,8,0)']]);
   }
 
   // Mjukt runt sken, samma bild i alla storlekar (gradienter tål att skalas)
@@ -162,6 +227,13 @@ export class Renderer {
   // Skärmen delas längs en linje vinkelrät mot riktningen mellan spelarna. Precis vid gränsen
   // visar båda halvorna exakt samma bild, så delningen glider fram utan hopp.
   drawTv(sim, o = {}) {
+    if (this.layered) this.domBegin();
+    this.drawTvInner(sim, o);
+    if (this.layered) this.domEnd();
+    this.domLayer = null;
+  }
+
+  drawTvInner(sim, o) {
     const vw = this.vw, vh = this.vh;
     const fit = Math.min(vw / sim.w, vh / sim.h);
     const near = Math.min(vw, vh) / 11;
@@ -334,11 +406,14 @@ export class Renderer {
     this.layers = [0, 1].map(() => {
       const wrap = document.createElement('div');
       wrap.style.cssText = `position:fixed;top:0;left:0;width:100vw;height:100vh;overflow:hidden;pointer-events:none;display:none;background:${COLORS.bg}`;
+      const world = document.createElement('div');
+      world.style.cssText = 'position:absolute;top:0;left:0;width:0;height:0;transform-origin:0 0;will-change:transform';
       const c = document.createElement('canvas');
-      c.style.cssText = 'position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform';
-      wrap.appendChild(c);
+      c.style.cssText = 'position:absolute;top:0;left:0;z-index:0';
+      world.appendChild(c);
+      wrap.appendChild(world);
       this.c.parentNode.insertBefore(wrap, this.c);
-      return { wrap, c, st: {} };
+      return { wrap, world, c, st: {}, pool: new Map(), used: new Map(), z: 0 };
     });
   }
 
@@ -363,7 +438,7 @@ export class Renderer {
     if (st.disp !== disp) { st.disp = disp; l.wrap.style.display = disp; }
     if (!show) return;
     const tr = `translate3d(${ox}px,${oy}px,0)`;
-    if (st.tr !== tr) { st.tr = tr; l.c.style.transform = tr; }
+    if (st.tr !== tr) { st.tr = tr; l.world.style.transform = tr; }
     const cp = clip || 'none';
     if (st.cp !== cp) { st.cp = cp; l.wrap.style.clipPath = cp; l.wrap.style.webkitClipPath = cp; }
   }
@@ -565,6 +640,7 @@ export class Renderer {
     this.lastDt = dt;
     const ts = this.ts, d = this.dpr;
     ctx.setTransform(d, 0, 0, d, 0, 0);
+    this.domLayer = o.layer ?? null;
     if (o.layer == null) {
       this.hideLayers();
       ctx.fillStyle = COLORS.bg;
@@ -656,9 +732,7 @@ export class Renderer {
       g.lineWidth = Math.max(1, s * 0.04);
       g.strokeRect(o + s * 0.08, o + s * 0.08, s * 0.84, s * 0.84);
     });
-    ctx.globalAlpha = a;
-    ctx.drawImage(c, sx, sy, ts, ts);
-    ctx.globalAlpha = 1;
+    this.put(ctx, c, 'ghost', sx + ts / 2, sy + ts / 2, ts, ts, 0, 1, 1, 0, 0, a);
   }
 
   bridgeTile(ctx, x, y, a) {
@@ -675,9 +749,7 @@ export class Renderer {
         g.beginPath(); g.moveTo(o + 2, yy); g.lineTo(o + s - 2, yy); g.stroke();
       }
     });
-    ctx.globalAlpha = a;
-    ctx.drawImage(c, sx, sy, ts, ts);
-    ctx.globalAlpha = 1;
+    this.put(ctx, c, 'bridge', sx + ts / 2, sy + ts / 2, ts, ts, 0, 1, 1, 0, 0, a);
   }
 
   pips(ctx, sx, sy, chans) {
@@ -711,7 +783,7 @@ export class Renderer {
     // Förritad bild av objektets fasta delar, centrerad på rutan (ritkoden får en egen ruta med origo i mitten)
     const S = (key, paint) => {
       const c = this.sprite(key, 2, 2, (g, s) => paint(g, -s / 2, -s / 2, s, 0, 0));
-      ctx.drawImage(c, cx - ts, cy - ts, ts * 2, ts * 2);
+      this.put(ctx, c, key, cx, cy, ts * 2, ts * 2);
     };
     ctx.imageSmoothingEnabled = true;
     switch (e.type) {
@@ -968,22 +1040,24 @@ export class Renderer {
           ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]);
           ctx.strokeRect(tx - ts * 0.2, ty - ts * 0.2, ts * 0.4, ts * 0.4);
         }
-        ctx.fillStyle = 'rgba(0,0,0,0.35)';
-        ctx.beginPath(); ctx.ellipse(qx, qy + ts * 0.3, ts * 0.3, ts * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+        this.put(ctx, this.shadowSprite(0.35), 'shadow:0.35', qx, qy + ts * 0.3, ts * 0.6, ts * 0.2);
         const spin = frozen ? 0 : this.t * 4;
-        ctx.fillStyle = frozen ? '#5a8fb0' : '#3d1d2a';
-        ctx.beginPath();
-        for (let i = 0; i < 16; i++) {
-          const a = spin + (i / 16) * Math.PI * 2, r = ts * (i % 2 ? 0.26 : 0.36);
-          ctx.lineTo(qx + Math.cos(a) * r, qy + Math.sin(a) * r);
-        }
-        ctx.closePath(); ctx.fill();
+        const spikes = this.sprite(`spikes:${frozen ? 1 : 0}`, 0.8, 0.8, (g, s) => {
+          g.fillStyle = frozen ? '#5a8fb0' : '#3d1d2a';
+          g.beginPath();
+          for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * Math.PI * 2, r = s * (i % 2 ? 0.26 : 0.36);
+            g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          }
+          g.closePath(); g.fill();
+        });
+        this.put(ctx, spikes, `spikes:${frozen ? 1 : 0}`, qx, qy, ts * 0.8, ts * 0.8, spin % (Math.PI * 2));
         const core = this.sprite(`sentry:${frozen ? 1 : 0}`, 1.2, 1.2, (g, s) => {
           g.fillStyle = frozen ? COLORS.ice : '#ff4057';
           g.shadowColor = g.fillStyle; g.shadowBlur = s * 0.4;
           g.beginPath(); g.arc(0, 0, s * 0.11, 0, Math.PI * 2); g.fill();
         });
-        this.stamp(ctx, core, qx, qy);
+        this.put(ctx, core, `sentry:${frozen ? 1 : 0}`, qx, qy, ts * 1.2, ts * 1.2);
         if (frozen) this.timerArc(ctx, qx, qy, ts * 0.46, (e.frozenUntil - sim.time) / ABILITIES.freeze.duration, COLORS.ice);
         return;
       }
@@ -995,7 +1069,7 @@ export class Renderer {
           g.fillStyle = '#d6b8ff'; g.shadowColor = '#b48cff'; g.shadowBlur = s * 0.5;
           g.beginPath(); g.moveTo(0, -s * 0.25); g.lineTo(s * 0.24, 0); g.lineTo(0, s * 0.25); g.lineTo(-s * 0.24, 0); g.closePath(); g.fill();
         });
-        this.stamp(ctx, spr, cx, cy + bob, w / 0.24, 1);
+        this.put(ctx, spr, 'shard', cx, cy + bob, ts * 1.6, ts * 1.6, 0, w / 0.24, 1);
         return;
       }
     }
@@ -1061,8 +1135,7 @@ export class Renderer {
     const base = nova ? COLORS.nova : COLORS.ask, dark = nova ? COLORS.novaDark : COLORS.askDark;
 
     // Skugga
-    ctx.fillStyle = 'rgba(0,0,8,0.45)';
-    ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.92, r * (0.95 - hop / ts), r * 0.33, 0, 0, Math.PI * 2); ctx.fill();
+    this.put(ctx, this.shadowSprite(0.45), 'shadow:0.45', sx, sy + r * 0.92, r * 2 * (0.95 - hop / ts), r * 0.66);
     if (isMe) {
       ctx.strokeStyle = nova ? 'rgba(255,200,120,0.6)' : 'rgba(120,240,225,0.6)';
       ctx.lineWidth = Math.max(1.5, ts * 0.03);
@@ -1072,20 +1145,14 @@ export class Renderer {
       ctx.setLineDash([]);
     }
 
-    ctx.save();
-    ctx.translate(sx, sy + r * 0.85 - hop);
-    ctx.rotate(tilt);
-    ctx.scale(1 + sq, 1 - sq);
-    ctx.translate(0, -r * 0.85);
-    // Kropp och ansikte är förritade per roll, blickriktning och blinkning
-    const rk = r / ts;
-    const spr = this.sprite(`pl:${p.role}:${dx},${dy}:${blink ? 1 : 0}`, rk * 3, rk * 3, (g, s) => {
+    // Kropp och ansikte är förritade per roll, blickriktning och blinkning. Gång, lutning och
+    // studs läggs på när bilden ritas (vridpunkt vid fötterna, bildens mitt 0,95 r ovanför).
+    const rk = r / ts, skey = `pl:${p.role}:${dx},${dy}:${blink ? 1 : 0}`;
+    const spr = this.sprite(skey, rk * 3, rk * 3, (g, s) => {
       g.translate(0, rk * s * 0.1);
       this.paintBody(g, rk * s, s, nova, dx, dy, blink, base, dark);
     });
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(spr, -r * 1.5, -r * 1.6, r * 3, r * 3);
-    ctx.restore();
+    this.put(ctx, spr, skey, sx, sy + r * 0.85 - hop, r * 3, r * 3, tilt, 1 + sq, 1 - sq, 0, -r * 0.95);
 
     if (nova && p.lantern) {
       // Lyktan gungar lätt när Nova går

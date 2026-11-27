@@ -410,6 +410,24 @@ body.tv .toast { font-size: 20px; }
 .tvpanel .slots { max-width: 640px; margin: 0 auto; }
 .tvpanel .slot span { font-size: 18px; }
 #tv-status { font-size: 18px; margin-top: 18px; }
+/* TV-startsidan: två spalter som skalar med skärmens höjd, så att allt får plats på alla TV-apparater */
+#scr-tv { padding: 4vh 5vw; overflow: hidden; }
+#scr-tv .tvpanel { max-width: none; display: flex; align-items: center; gap: 6vw; }
+#scr-tv .tv-left { flex: 1.15; min-width: 0; }
+#scr-tv .tv-right { flex: 1; min-width: 0; }
+#scr-tv .logo { margin: 0 0 4vh; }
+#scr-tv .logo .sigil { transform: scale(1.2); margin-bottom: 1.5vh; }
+#scr-tv .logo .l1 { font-size: 10vh; letter-spacing: 1.6vh; }
+#scr-tv .logo .l2 { font-size: 2.6vh; letter-spacing: 0.6vh; }
+#scr-tv .kicker { font-size: 3.2vh; margin: 0; }
+#scr-tv .code { font-size: 17vh; letter-spacing: 3vh; margin: 1vh 0; line-height: 1.1; }
+#scr-tv .tv-url { font-size: 3.2vh; margin: 0; }
+#scr-tv .slots { flex-direction: column; gap: 2.5vh; margin: 0; max-width: none; }
+#scr-tv .slot { flex-direction: row; gap: 3vh; padding: 2.4vh 3vh; text-align: left; border-width: 2px; border-radius: 2.4vh; }
+#scr-tv .slot .avatar { width: 11vh; height: 11vh; }
+#scr-tv .slot b { font-size: 5vh; min-width: 15vh; }
+#scr-tv .slot span { font-size: 4.2vh; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scr-tv #tv-status { font-size: 3.2vh; margin-top: 3vh; text-align: left; }
 #tv-err { position: fixed; left: 8px; right: 8px; bottom: 6px; z-index: 99; font: 12px/1.3 ui-monospace, Consolas, monospace; color: #ff9aa8; background: rgba(0, 0, 0, 0.6); padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: pre-wrap; max-height: 30vh; overflow: hidden; }
 #tv-stat { display: none; }
 body.tv #tv-stat { display: block; position: fixed; right: 10px; bottom: 6px; z-index: 98; font: 12px ui-monospace, Consolas, monospace; color: rgba(255, 255, 255, 0.4); pointer-events: none; }
