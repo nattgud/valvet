@@ -836,13 +836,23 @@ async function measure() {
   stat.offset = st - (t0 + t1) / 2; // serverns klocka minus vår
 }
 // TV: golv och väggar har alltid full skärpa (egna lager). Upplösningen för det som rör sig
-// sänks tills TV:n hinner minst ~42 bilder per sekund och höjs igen när det finns marginal.
+// höjs så länge TV:n håller sin högsta takt (skärmens egen takt, ofta 50–60) och sänks om den
+// tappar tydligt. En nivå som inte orkades med provas inte igen på en stund, så att det inte pendlar.
+const tvAdapt = { top: 0, cap: 9, capUntil: 0 };
 function adaptTv() {
-  const cur = renderer.maxDpr, fps = stat.fps, top = Math.min(2, devicePixelRatio || 1);
+  const cur = renderer.maxDpr, fps = stat.fps, now = performance.now();
+  if (now - (tvAdapt.changed || 0) < 3500) return; // mätningen precis efter ett byte är missvisande
+  const max = Math.min(2, devicePixelRatio || 1);
+  tvAdapt.top = Math.max(fps, tvAdapt.top * 0.98);
+  if (now > tvAdapt.capUntil) tvAdapt.cap = 9;
   let next = cur;
-  if (fps < 42 && cur > 0.5) next = Math.max(0.5, cur - (fps < 28 ? 0.2 : 0.1));
-  else if (fps >= 55 && cur < top) next = Math.min(top, cur + 0.1);
-  if (Math.abs(next - cur) > 0.001) { renderer.maxDpr = next; renderer.resize(); }
+  if (fps < Math.max(30, tvAdapt.top * 0.85) && cur > 0.5) {
+    next = Math.max(0.5, cur - (fps < tvAdapt.top * 0.6 ? 0.2 : 0.1));
+    tvAdapt.cap = cur - 0.05; tvAdapt.capUntil = now + 60000;
+  } else if (fps >= tvAdapt.top * 0.93 && cur < max && cur + 0.1 < tvAdapt.cap) {
+    next = Math.min(max, cur + 0.1);
+  }
+  if (Math.abs(next - cur) > 0.001) { renderer.maxDpr = next; renderer.resize(); tvAdapt.changed = now; }
 }
 function statLine() {
   const ages = stat.ppAge.slice().sort((a, b) => a - b);
