@@ -26,7 +26,8 @@ if (-not (Test-Path node_modules)) { Invoke-Native 'npm' @('install', '--no-audi
 Invoke-Native 'node' @('tools/test-rules.mjs')
 Invoke-Native 'node' @('tools/test-levels.mjs')
 Invoke-Native 'node' @('tools/test-bot.mjs')
-Invoke-Native 'node' @('tools/test-vault.mjs', '8')
+Invoke-Native 'node' @('tools/test-bosses.mjs', '3')
+Invoke-Native 'node' @('tools/test-adventure.mjs', '2')
 $env:VALVET_SOCKET_PATH = "$($cfg.socketPrefix)/socket.io"
 Invoke-Native 'node' @('tools/build.mjs')
 $version = (Get-Content dist/VERSION -Raw).Trim()

@@ -1,4 +1,4 @@
-// Spelar upp en skriven lösning för båda spelarna. Används av test-levels.mjs och test-vault.mjs.
+// Spelar upp en skriven lösning för båda spelarna. Används av test-levels.mjs och test-adventure.mjs.
 import { DIRS } from '../shared/sim.js';
 import { Bot } from '../shared/bot.js';
 
@@ -66,6 +66,8 @@ export function run(sim, cmds, log) {
         let done = true;
         for (const [i, [tx, ty]] of Object.entries(goals)) {
           const p = sim.players[i];
+          // Efter en bosstrid är salen fri att gå i: den som ramlar vaknar och går vidare, som i spelet
+          if (!p.alive && sim.boss?.mode === 'dead') { done = false; continue; }
           if (!p.alive) throw new Error(`Player ${p.role} died on the way to ${tx},${ty} (${log()})`);
           const cx = tx + 0.5, cy = ty + 0.5;
           if (Math.floor(p.x) === tx && Math.floor(p.y) === ty && Math.hypot(cx - p.x, cy - p.y) < 0.08) continue;
@@ -113,8 +115,7 @@ export function run(sim, cmds, log) {
         const asleep = !awake && sim.ents.find((e) => (e.type === 'shade' || e.type === 'boss') && sim.present(e));
         let v = bots[0].update(DT);
         if (asleep && sim.players[0].alive) {
-          const n = nextStep(sim, sim.players[0], Math.floor(asleep.px), Math.floor(asleep.py));
-          if (n) v = bots[0].steer(n);
+          v = bots[0].approach(Math.floor(asleep.px), Math.floor(asleep.py));
         }
         step(sim, { 0: v, 1: bots[1].update(DT) });
         if ((t += DT) > 300) throw new Error('The fight never ended (' + log() + ')' + (sim.boss ? ' boss ' + sim.boss.mode + ' layer ' + sim.boss.layer : ''));

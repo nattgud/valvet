@@ -1,10 +1,10 @@
-// Kampanjens pusselsalar. De byggs av samma pusselgeneratorer som Valvet men med fasta frön, så att
+// Kampanjens pusselsalar. De byggs av samma pusselgeneratorer som äventyrets salar men med fasta frön, så att
 // varje sal alltid ser likadan ut. `node tools/halls.mjs` skriver om banfilerna i shared/levels.
 // rooms: [sort, inställningar], bends: åt vilket håll vägen svänger efter varje rum (null = rakt fram)
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { roomFloor, rngOf } from '../shared/vault.js';
+import { roomFloor, rngOf } from '../shared/rooms.js';
 import { flood } from '../shared/puzzles.js';
 import { fold, foldSolution } from '../shared/shape.js';
 

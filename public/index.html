@@ -63,6 +63,7 @@
     </div>
   </div>
 
+  <div id="title-card" hidden></div>
   <div id="toasts"></div>
   <div id="tv-err" hidden></div>
   <div id="tv-stat"></div>
@@ -79,7 +80,7 @@
       </div>
       <button id="m-quick">Quick match<span id="m-qcount" class="qcount" hidden></span></button>
       <div class="row two">
-        <button id="m-solo">Practice solo</button>
+        <button id="m-solo">Play with a bot</button>
         <button id="m-community">Player levels</button>
       </div>
       <div class="row two">
@@ -115,7 +116,7 @@
     <div class="panel center">
       <div class="spinner"></div>
       <h2>Looking for a partner …</h2>
-      <p>You start on the furthest level you have both reached.</p>
+      <p>You continue the journey of the one who has not come as far.</p>
       <button id="q-cancel">Cancel</button>
     </div>
   </section>
@@ -142,8 +143,8 @@
           <button id="lb-view-phone">Play on the phone</button>
         </div>
       </div>
-      <h3>Level</h3>
-      <div id="lb-levels" class="levels"></div>
+      <h3>The journey</h3>
+      <div id="lb-levels" class="quest"></div>
       <div class="row">
         <input id="lb-custom" maxlength="6" placeholder="Custom level code" autocapitalize="characters">
         <button id="lb-custom-btn">Pick</button>
@@ -157,15 +158,15 @@
   <!-- Pick a practice level -->
   <section id="scr-solo" class="screen" hidden>
     <div class="panel">
-      <h2>Practice solo</h2>
-      <p>Play with a bot as your partner. The bot follows you. Hold your finger on a spot (right-click on desktop) to send it there. Point at a block, a lever or a mirror and it will push or use that thing.</p>
+      <h2>Play with a bot</h2>
+      <p>The whole adventure, with a bot as your partner. The bot follows you. Hold your finger on a spot (right-click on desktop) to send it there. Point at a block, a lever or a mirror and it will push or use that thing.</p>
       <h3>You play as</h3>
       <div class="row two role-pick">
         <button id="solo-nova" class="nova">Nova</button>
         <button id="solo-ask" class="ask">Ask</button>
       </div>
-      <h3>Level</h3>
-      <div id="solo-levels" class="levels"></div>
+      <h3>The journey</h3>
+      <div id="solo-levels" class="quest"></div>
       <button class="ghost back">Back</button>
     </div>
   </section>
@@ -194,13 +195,13 @@
         <li>The <b>Thread</b> is the straight line of light between you. Walls, closed doors, blocks and lasers break it. Glass does not.</li>
         <li><b>Crystals</b> light up when the Thread touches them.</li>
         <li><b>Shades</b> hunt the nearest of you. Cut them with the Thread: one of you is bait, the other one stands behind.</li>
-        <li><b>Bosses:</b> stand on opposite sides and hold the Thread through them until the ring is full. A coloured shell breaks when you light the crystal with the same colour. Step aside when it stares at you.</li>
+        <li><b>Bosses</b> all play by their own rules. Look at what the hall is built for, and read the hint in the menu if you get stuck.</li>
         <li><b>Amber</b> is Nova's colour and <b>teal</b> is Ask's. Veils, lamps, statues and singing stones answer only to their own.</li>
         <li>The <b>bell</b> puts blocks and statues back if you get stuck.</li>
         <li><b>Gold frame</b> = stays lit or open for good. No gold = goes back after a while.</li>
       </ul>
-      <h3>The Endless Vault</h3>
-      <p>Opens when you have beaten the first boss. New halls every time, with a boss on every fifth floor. You share six lights ✦. Each fall costs one, a memory shard gives one back and a beaten boss fills them all.</p>
+      <h3>The journey</h3>
+      <p>Five chapters, each with ten halls and a boss that guards one of the five flames. Carry them all up to the beacon to finish the story. You find new powers along the way. Every new journey builds other halls, so no two are alike.</p>
       <h3>Controls</h3>
       <ul>
         <li><b>Mobile:</b> drag your thumb on the left part of the screen to move. The buttons on the right are your abilities and <i>Use</i>.</li>
@@ -219,7 +220,7 @@
         <li><b>Bridge</b> builds an energy bridge across the pit in front of Ask for six seconds.</li>
         <li><b>Magnet</b> pulls a metal crate in the facing direction towards Ask.</li>
       </ul>
-      <h3>Practice with a bot</h3>
+      <h3>Playing with a bot</h3>
       <ul>
         <li><b>Follow / Wait:</b> the bot follows you. Press <i>Follow</i> (F) to make it wait where it stands.</li>
         <li><b>Send:</b> hold your finger on a tile or right-click (Q points where the mouse is). The bot walks there and stays, e.g. on a plate.</li>

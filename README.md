@@ -1,6 +1,6 @@
 # Valvet
 
-A top-down real-time puzzle adventure for two players online. Nova and Ask have different abilities and must work together to make their way through the halls of the Vault. You can also practise alone with a bot partner.
+A top-down real-time puzzle adventure for two players online. Nova and Ask have different abilities and must work together to relight five stolen flames and climb to the Beacon. The journey is five chapters of ten halls and a boss, plus an epilogue. Every journey is built from its own seed, so a replay has other halls. You can also play the whole adventure with a bot partner.
 
 - **Roadmap:** [ROADMAP.md](ROADMAP.md)
 
@@ -16,7 +16,7 @@ Open http://localhost:3000 in two tabs (or on two devices on the same network) a
 | Command | What it does |
 |---------|--------------|
 | `npm start` | Starts the server (game, rooms and editor) on port 3000 |
-| `npm test` | Plays every campaign level with scripted solutions, then again with one scripted player and the bot partner (both roles), and then random floors of the Endless Vault |
+| `npm test` | Checks the rules, plays every handmade hall with scripted solutions and with the bot partner (both roles), fights every boss in random arenas, and plays whole adventures from the first hall to the Beacon |
 | `npm run build` | Builds `dist/client` and `dist/server` |
 | `npm run icons` | Redraws the PNG icons |
 | `.\deploy.ps1` | Tests, builds and publishes to the VPS (see `deploy.json`) |
@@ -34,9 +34,15 @@ When a TV is connected, each player chooses *Play on the TV* (the phone becomes 
 
 ```
 shared/sim.js        The game simulation (runs on the server, in the client and in the editor)
-shared/vault.js      Builds the floors of the Endless Vault from a seed, each with its own solution
-shared/bot.js        The bot partner used in practice mode
-shared/levels/       The campaign levels and campaign.json
+shared/adventure.js  The journey: which hall, boss and powers belong to each stage of a seed
+shared/story.js      Chapters, dialogue, boss hints and the ending
+shared/rooms.js      The puzzle rooms that halls are built from, each with its own solution
+shared/trials.js     Rooms that need a certain power
+shared/arenas.js     The boss halls
+shared/bosses.js     How each boss moves, attacks and is beaten
+shared/duel.js       How the bot fights each boss
+shared/bot.js        The bot partner
+shared/levels/       The handmade halls (the landmarks of the journey) and campaign.json
 server/              Express + Socket.IO: rooms, matchmaking, saved levels
 public/              The client: game, editor, styles and icons
 tools/               Level and bot tests (solutions.mjs), build and icons

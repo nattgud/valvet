@@ -157,8 +157,6 @@ export class LocalSession {
     if (this.bot) { const mode = this.bot.mode; this.bot = new Bot(this.sim, 1 - this.me); if (mode !== 'follow') this.bot.wait(); this.bot.take(); }
   }
   restart() {
-    // I Valvet kostar en omstart ett ljus, precis som på servern
-    if (this.sim.level.light) this.sim.level.light = Math.max(1, this.sim.light - 1);
     this.sim.reset();
     if (this.bot) { this.bot = new Bot(this.sim, this.bot.i); }
   }

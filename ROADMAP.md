@@ -20,8 +20,9 @@ This plan describes how Valvet grows from today's 40 halls into a full-size co-o
 - **The Thread** is the straight line of light between the players, at most 12 tiles long. Walls, closed doors, blocks and lasers break it, glass does not. It is the signature of the game and is visible in every hall.
 - **Crystals** light up when the Thread touches them. **Shades** hunt the nearest player and are cut by the Thread. **Bosses** are bound by holding the Thread through them; a coloured shell breaks when the crystal with the same colour is lit.
 - **Gold frame** = stays lit or open for good. No gold = goes back after a while.
-- Every act ends with a boss: The Warden, The Hollow, The Pendulum, The Weaver, The Unlit.
-- **The Endless Vault** (opens after The Warden) builds new floors from handmade rooms that follow the same rules, with a boss on every fifth floor. The players share six lights. Never add a rule there that the campaign has not taught.
+- **The journey (built):** five chapters of ten halls and a boss, then the Beacon. The Drowned Garden (Mother Thorn), The Frozen Archive (The Rime King), The Clockwork Deep (The Great Hand), The Bound Cathedral (Sorrow and Scorn) and The Ember Engine (The Unlit). Every boss has its own rule and its own way to be beaten. The handmade halls are landmarks; the other halls are built from a seed, so a replay is a new journey.
+- **Powers are found on the way.** Every built hall needs at least one power from each player, and never one that has not been found yet.
+- The act tables below are the original plan and are kept as a source of ideas.
 
 ---
 

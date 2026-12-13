@@ -1,11 +1,14 @@
 // Rum, rumskoder, snabbmatchning och själva spelloopen på servern.
 import { Sim, TICK, SPEED, DIRS } from '../shared/sim.js';
 import { randomCode } from './store.js';
-import { makeFloor, isBossFloor, nextLight, restFloor } from '../shared/vault.js';
+import { makeStage, markFor, stageInfo, LAST, STAGES, CHAPTERS } from '../shared/adventure.js';
 
 const RECONNECT_MS = 120000;
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
 const num = (v, lo, hi) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : 0);
+const newSeed = () => 1 + Math.floor(Math.random() * 1e9);
+// En resa som en klient skickat: fröet bestämmer salarna, etappen var man är
+const quest = (d) => ({ type: 'quest', seed: num(d?.seed, 0, 2e9) | 0 || newSeed(), stage: num(d?.stage, 0, STAGES) | 0 });
 const EMOTES = ['ok', 'wait', 'help', 'here', 'go', 'love'];
 
 class Room {
@@ -14,7 +17,7 @@ class Room {
     this.code = code;
     this.slots = [null, null];
     this.phase = 'lobby';
-    this.ref = { type: 'campaign', index: 0 };
+    this.ref = quest();
     this.sim = null;
     this.ready = [false, false];
     this.votes = [false, false];
@@ -33,7 +36,7 @@ class Room {
   add(socket) {
     const idx = this.slots.findIndex((s) => !s);
     if (idx < 0) return -1;
-    this.slots[idx] = { cid: socket.data.cid, name: socket.data.name, progress: socket.data.progress, socket, connected: true, left: 0, lastIn: 0 };
+    this.slots[idx] = { cid: socket.data.cid, name: socket.data.name, socket, connected: true, left: 0, lastIn: 0 };
     this.attach(socket, idx);
     return idx;
   }
@@ -95,13 +98,12 @@ class Room {
   }
 
   levelName(ref) {
-    if (ref.type === 'vault') return `The Endless Vault, floor ${ref.floor}`;
-    const raw = this.lobby.resolve(ref);
-    return raw ? raw.name : '';
+    if (ref.type === 'quest') { const i = stageInfo(ref.stage); return i.end ? i.label : `${CHAPTERS[i.chapter].name}, ${i.boss ? CHAPTERS[i.chapter].bossName : 'hall ' + i.n}`; }
+    return this.lobby.resolve(ref)?.name || '';
   }
 
   sendLevel(target) {
-    const lines = this.phase === 'intro' ? this.sim.level.intro : this.phase === 'outro' && !this.sim.failed ? this.sim.level.outro : [];
+    const lines = this.phase === 'intro' ? this.sim.level.intro : this.phase === 'outro' ? this.sim.level.outro : [];
     (target || this.io.to(this.code)).emit('level', {
       level: this.sim.level, ref: this.ref, phase: this.phase, lines, ready: this.ready,
       hasNext: this.hasNext(), stats: this.stats || null,
@@ -109,15 +111,13 @@ class Room {
     });
   }
 
-  hasNext() { return this.ref.type === 'vault' || this.ref.type === 'campaign' && !!this.lobby.campaignLevel(this.ref.index + 1); }
+  hasNext() { return this.ref.type === 'quest' && this.ref.stage < LAST; }
 
   start(ref) {
     const raw = this.lobby.resolve(ref);
     if (!raw) return false;
     this.stopLoop();
-    this.ref = ref.type === 'custom' ? { type: 'custom', code: ref.code }
-      : ref.type === 'vault' ? { type: 'vault', floor: ref.floor, seed: ref.seed, light: ref.light }
-      : { type: 'campaign', index: ref.index };
+    this.ref = ref.type === 'custom' ? { type: 'custom', code: ref.code } : { type: 'quest', seed: ref.seed, stage: ref.stage };
     this.sim = new Sim(raw);
     this.phase = 'intro';
     this.ready = [false, false];
@@ -149,16 +149,12 @@ class Room {
       this.emit('play', {});
       this.sendRoom();
       this.startLoop();
-    } else if (this.ref.type === 'vault') {
-      const { seed, floor } = this.ref;
-      if (this.sim.failed) this.start(vaultRun(restFloor(floor)));
-      else this.start({ type: 'vault', seed, floor: floor + 1, light: nextLight(floor, this.sim.light) });
     } else if (this.hasNext()) {
-      this.start({ type: 'campaign', index: this.ref.index + 1 });
+      this.start({ ...this.ref, stage: this.ref.stage + 1 });
     } else {
-      const done = this.ref.type === 'campaign';
+      // Efter Fyren väntar en ny resa med andra salar
+      if (this.ref.type === 'quest') this.ref = quest();
       this.toLobby();
-      this.emit('end', { campaign: done });
       this.sendRoom();
     }
   }
@@ -179,12 +175,12 @@ class Room {
     const withTiles = sim.rev !== this.sentRev;
     this.sentRev = sim.rev;
     this.emit('snap', sim.snapshot(withTiles, sim.takeEvents()));
-    if (sim.complete || sim.failed) {
+    if (sim.complete) {
       this.stopLoop();
       this.phase = 'outro';
       this.ready = [false, false];
-      this.stats = { time: Math.round(sim.time), deaths: sim.deaths, shards: sim.shards, total: sim.totalShards, ...(this.ref.type === 'vault' ? { floor: this.ref.floor, light: Math.max(0, sim.light), failed: sim.failed, boss: isBossFloor(this.ref.floor) } : {}) };
-      this.emit('outro', { lines: sim.failed ? [] : sim.level.outro, stats: this.stats, ref: this.ref, hasNext: this.hasNext() });
+      this.stats = { time: Math.round(sim.time), deaths: sim.deaths, shards: sim.shards, total: sim.totalShards };
+      this.emit('outro', { lines: sim.level.outro, stats: this.stats, ref: this.ref, hasNext: this.hasNext() });
       this.sendRoom();
     }
   }
@@ -213,24 +209,17 @@ class Room {
     this.votes[idx] = !this.votes[idx];
     if (this.votes.every(Boolean)) {
       this.votes = [false, false];
-      // I Valvet kostar en omstart ett ljus, annars vore fallen gratis
-      if (this.sim.level.light) this.sim.level.light = Math.max(1, this.sim.light - 1);
       this.sim.reset();
       this.sentRev = -1;
-      if (this.sim.level.light) this.sendLevel();
       this.emit('toast', { text: 'The level restarts.' });
     }
     this.emit('votes', this.votes);
   }
 }
 
-// En ny vandring i det oändliga Valvet från en viss våning
-const vaultRun = (floor) => ({ type: 'vault', floor, seed: Math.floor(Math.random() * 1e9), light: nextLight(5, 0) });
-
 export class Lobby {
-  constructor(io, { campaign, levels, store }) {
+  constructor(io, { levels, store }) {
     this.io = io;
-    this.campaign = campaign;
     this.levels = levels;
     this.store = store;
     this.rooms = new Map();
@@ -250,14 +239,11 @@ export class Lobby {
     this.io.emit('queue:count', n);
   }
 
-  campaignLevel(i) { const id = this.campaign[i]; return id ? this.levels[id] : null; }
   resolve(ref) {
     if (!ref) return null;
     if (ref.type === 'custom') return this.store.get(ref.code);
-    if (ref.type === 'vault') return makeFloor(ref.seed, ref.floor, ref.light);
-    return this.campaignLevel(ref.index | 0);
+    return makeStage(ref.seed, ref.stage, this.levels[markFor(ref.seed, ref.stage)]);
   }
-  campaignInfo() { return this.campaign.map((id, i) => ({ index: i, id, name: this.levels[id].name })); }
 
   newRoom() {
     let code;
@@ -298,7 +284,7 @@ export class Lobby {
   }
 
   onConnect(socket) {
-    socket.data = { cid: null, name: 'Player', progress: 0, room: null, tvRoom: null, saveT: 0 };
+    socket.data = { cid: null, name: 'Player', run: quest(), room: null, tvRoom: null, saveT: 0 };
     socket.emit('queue:count', this.queueCount());
     const on = (ev, fn) => socket.on(ev, (d, cb) => {
       const reply = typeof cb === 'function' ? cb : () => {};
@@ -310,15 +296,16 @@ export class Lobby {
     on('hello', (d, reply) => {
       socket.data.cid = clean(d.cid, 40) || randomCode(12);
       socket.data.name = clean(d.name, 16) || 'Player';
-      socket.data.progress = num(d.progress, 0, 999) | 0;
+      this.setRun(socket, d.run);
       // Återanslut till ett rum där samma spelare tappade anslutningen
       let rejoined = null;
       for (const r of this.rooms.values()) {
         const idx = r.slots.findIndex((s) => s && s.cid === socket.data.cid && !s.connected);
         if (idx >= 0) { r.attach(socket, idx); rejoined = r.code; break; }
       }
-      reply({ ok: true, campaign: this.campaignInfo(), rejoined });
+      reply({ ok: true, rejoined });
     });
+    on('run', (d) => this.setRun(socket, d));
 
     on('name', (d) => {
       socket.data.name = clean(d.name, 16) || 'Player';
@@ -330,7 +317,9 @@ export class Lobby {
       this.leaveAll(socket);
       const r = this.newRoom();
       r.add(socket);
+      r.ref = socket.data.run;
       if (d.ref) this.select(r, d.ref);
+      r.sendRoom();
       reply({ ok: true, code: r.code });
     });
 
@@ -385,9 +374,8 @@ export class Lobby {
       r.quick = true;
       r.add(other);
       r.add(socket);
-      const index = Math.min(other.data.progress, socket.data.progress);
-      // Har båda klarat hela kampanjen fortsätter de ner i det oändliga Valvet
-      r.start(this.campaignLevel(index) ? { type: 'campaign', index } : vaultRun(1));
+      // Den som kommit kortast får följa sin egen resa vidare
+      r.start(other.data.run.stage < socket.data.run.stage ? other.data.run : socket.data.run);
       other.emit('matched', { code: r.code });
       reply({ ok: true, waiting: false, code: r.code });
     });
@@ -456,14 +444,17 @@ export class Lobby {
       const code = clean(ref.code, 8).toUpperCase();
       if (!this.store.get(code)) return { ok: false, error: 'No level found with the code ' + code + '.' };
       r.ref = { type: 'custom', code };
-    } else if (ref.type === 'vault') {
-      r.ref = vaultRun(restFloor(Math.max(1, num(ref.floor, 1, 9999) | 0)));
     } else {
-      const index = num(ref.index, 0, 999) | 0;
-      if (!this.campaignLevel(index)) return { ok: false };
-      r.ref = { type: 'campaign', index };
+      r.ref = quest(ref);
+      if (r.ref.stage > LAST) return { ok: false };
     }
     r.sendRoom();
     return { ok: true };
+  }
+
+  // Spelarens egen resa, sparad i webbläsaren. Den som nått slutet börjar på en ny.
+  setRun(socket, d) {
+    const run = quest(d);
+    socket.data.run = run.stage > LAST ? quest() : run;
   }
 }

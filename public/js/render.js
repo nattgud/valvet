@@ -1,5 +1,7 @@
 // Ritar Valvet på en canvas. All grafik görs med kod, inga bildfiler behövs.
 import { LANTERN_R, PLAYER_R, ABILITIES } from '../shared/sim.js';
+import { BOSSES } from '../shared/bosses.js';
+import { drawAdventureBoss, drawWell } from './bossart.js';
 import { themeOf } from './themes.js';
 
 // Äldre webbläsare (t.ex. på Chromecast) saknar roundRect. Utan den kraschar ritningen.
@@ -243,7 +245,7 @@ export class Renderer {
     // inset = det som täcks av knappar på små skärmar. Banan får rullas förbi kanten så att spelaren aldrig göms där.
     const { l = 0, r = 0, t = 0, b = 0, soft } = opts.inset || {};
     const fit = soft ? Math.min(this.vw / sim.w, this.vh / sim.h) : Math.min((this.vw - l - r) / sim.w, (this.vh - t - b) / sim.h);
-    const near = Math.min(64, Math.min(this.vw, this.vh) / 8.5);
+    const near = Math.min(64, Math.min(this.vw, this.vh) / (opts.wide ? 10.5 : 8.5)); // wide: bossen ska också synas
     const ts = opts.fixedTs || (this.zoomAll || opts.editor ? fit : Math.max(fit, near));
     this.ts = Math.max(6, ts);
     const W = sim.w * this.ts, H = sim.h * this.ts;
@@ -999,6 +1001,8 @@ export class Renderer {
     });
   }
 
+  channelColor(ch) { return channelColor(ch); }
+
   timerArc(ctx, sx, sy, r, frac, color) {
     ctx.strokeStyle = color;
     ctx.lineWidth = Math.max(2, this.ts * 0.06);
@@ -1022,6 +1026,7 @@ export class Renderer {
     ctx.imageSmoothingEnabled = true;
     switch (e.type) {
       case 'plate': {
+        if (e.well) { drawWell(this, ctx, e, cx, cy); break; }
         const col = channelColor(e.out);
         const down = e.pressed ? ts * 0.03 : 0;
         S(`plate:${e.pressed ? 1 : 0}:${e.out}`, (ctx, sx, sy, ts, cx, cy) => {
@@ -1585,6 +1590,7 @@ export class Renderer {
 
   drawBoss(ctx, sim, e, o, dt, frozen) {
     if (e.mode === 'dead' && !o.editor) return;
+    if (BOSSES[e.kind] && !o.editor) return drawAdventureBoss(this, ctx, sim, e, o, dt, frozen);
     const ts = this.ts;
     const p = o.editor ? { x: e.x + 0.5, y: e.y + 0.5 } : this.smooth('e' + e.id, e.px, e.py, dt, 20);
     const [x, y] = this.toScreen(p.x, p.y);

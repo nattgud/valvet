@@ -37,6 +37,6 @@ if (fs.existsSync(pub)) {
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: true }, serveClient: false, pingInterval: 10000, pingTimeout: 8000, maxHttpBufferSize: 400000 });
-const lobby = new Lobby(io, { campaign, levels, store: new LevelStore(DATA_DIR) });
+const lobby = new Lobby(io, { levels, store: new LevelStore(DATA_DIR) });
 
 server.listen(PORT, HOST, () => console.log(`Valvet multiplayer server on ${HOST}:${PORT} (${campaign.length} levels)`));

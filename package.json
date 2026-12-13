@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/server.js",
     "dev": "node --watch server/server.js",
-    "test": "node tools/test-rules.mjs && node tools/test-levels.mjs && node tools/test-bot.mjs && node tools/test-vault.mjs 8",
+    "test": "node tools/test-rules.mjs && node tools/test-levels.mjs && node tools/test-bot.mjs && node tools/test-puzzles.mjs 3 && node tools/test-bosses.mjs 3 && node tools/test-adventure.mjs 2",
     "build": "node tools/build.mjs",
     "icons": "node tools/make-icons.mjs"
   },

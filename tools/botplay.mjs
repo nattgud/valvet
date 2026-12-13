@@ -1,4 +1,4 @@
-// En skriven "människa" spelar med övningsboten. Används av test-bot.mjs och test-vault.mjs.
+// En skriven "människa" spelar med övningsboten. Används av test-bot.mjs och test-adventure.mjs.
 import { Sim, DIRS } from '../shared/sim.js';
 import { Bot } from '../shared/bot.js';
 
@@ -41,7 +41,14 @@ export function play(level, me, script) {
     if (op === 'go') { const [x, y] = a; while (!at(H, x, y)) { tick(humanStep(sim, H, x, y, bot)); limit(40); } }
     else if (op === 'ping') bot.pingAt(a[0] + 0.5, a[1] + 0.5);
     else if (op === 'block') { const e = sim.ents.find((e) => !e.removed && (e.type === 'block' || e.type === 'crate') && e.x === a[0] && e.y === a[1]); if (!e) throw new Error('No block at ' + a); bot.pingAt(a[0] + 0.5, a[1] + 0.5); const [x0, y0] = [e.x, e.y]; while (e.x === x0 && e.y === y0 && !e.removed) { tick(); limit(20); } for (let i = 0; i < 20; i++) tick(); }
-    else if (op === 'bot') { if (a[0] === 'at') { while (!at(B, a[1], a[2])) { tick(); limit(40); } } else bot.ability(a[0]); tick(); }
+    else if (op === 'bot') { if (a[0] === 'span') {
+      // Ska boten själv över bygger den bron när den blir skickad dit. Annars är bron till för människan.
+      const real = sim.lit;
+      sim.lit = () => true;
+      const walk = bot.search((x, y) => x === a[1] && y === a[2], new Set());
+      sim.lit = real;
+      if (walk) bot.ability('bridge');
+    } else if (a[0] === 'at') { while (!at(B, a[1], a[2])) { tick(); limit(40); } } else bot.ability(a[0]); tick(); }
     else if (op === 'lantern') { if (sim.players[0].lantern !== a[0]) { if (me === 0) sim.action(0, 'lantern'); else bot.ability('lantern'); } tick(); }
     else if (op === 'fight') {
       // Människan spelar vettigt: håller Tråden genom målet, eller går fram och väcker det. Boten följer bara.
@@ -51,8 +58,8 @@ export function play(level, me, script) {
       while (!a[0].every((n) => sim.signals[n])) {
         const awake = sim.ents.some((e) => sim.present(e) && (e.type === 'shade' ? e.awake : e.type === 'boss' && e.mode !== 'sleep'));
         const asleep = !awake && sim.ents.find((e) => (e.type === 'shade' || e.type === 'boss') && sim.present(e));
-        tick(asleep && H.alive ? humanStep(sim, H, Math.floor(asleep.px), Math.floor(asleep.py), bot) : brain.update(DT));
-        limit(200);
+        tick(asleep && H.alive ? brain.approach(Math.floor(asleep.px), Math.floor(asleep.py)) : brain.update(DT));
+        limit(400);
       }
       while (!H.alive || !B.alive) tick();
       bot.wait();
@@ -101,7 +108,9 @@ export function play(level, me, script) {
 // and pushes a block when the human pings it. It is told to wait at the start instead of following.
 export function convert(solution, me) {
   const out = [['hold']];
-  for (const [op, ...a] of solution) {
+  for (const [i, [op, ...a]] of solution.entries()) {
+    const next = solution[i + 1]?.[0] === 'go' && solution[i + 1][1][1 - me];
+    if (op === 'act' && a[0] !== me && a[1] === 'bridge' && next) { out.push(['bot', 'span', ...next]); continue; }
     if (op === 'go') {
       const h = a[0][me], b = a[0][1 - me];
       out.push(['both', h ? h[0] : null, h ? h[1] : null, b ? b[0] : null, b ? b[1] : null]);

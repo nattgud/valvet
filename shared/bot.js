@@ -3,6 +3,8 @@
 // Den tar också några egna beslut: undviker strålar och väktare, tänder lyktan vid skuggolv,
 // fryser väktare som kommer för nära och går till en utgång när spelaren står på en.
 import { DIRS, SPEED, ABILITIES, distToLine } from './sim.js';
+import { BOSSES } from './bosses.js';
+import { duel, bossDanger, handCells } from './duel.js';
 
 const DIR_LIST = Object.values(DIRS);
 const key = (x, y) => x + ',' + y;
@@ -144,6 +146,7 @@ export class Bot {
     for (const e of sim.ents) {
       if ((e.type !== 'shade' && e.type !== 'boss') || !sim.present(e) || sim.frozen(e)) continue;
       if (e.type === 'shade' ? !e.awake : e.mode === 'stun' || e.mode === 'sleep') continue;
+      if (BOSSES[e.kind] && !bossDanger(sim, e, bad)) continue;
       const R = e.type === 'boss' ? 2.1 : 1.35, n = Math.ceil(R);
       for (let dy = -n; dy <= n; dy++) for (let dx = -n; dx <= n; dx++) {
         const x = Math.floor(e.px) + dx, y = Math.floor(e.py) + dy;
@@ -239,6 +242,56 @@ export class Bot {
     return null;
   }
 
+  // Ingen väg dit, men kanske med en bro? Går till kanten, bygger bron och svarar med styrningen (null = går inte).
+  crossing(goal, bad) {
+    const real = this.sim.lit;
+    this.sim.lit = () => true; // skuggolvet på andra sidan kan medspelaren lysa upp
+    try { return this.cross(goal, bad); } finally { this.sim.lit = real; }
+  }
+  cross(goal, bad) {
+    const sim = this.sim, p = this.p, here = [Math.floor(p.x), Math.floor(p.y)];
+    if (!sim.has(p, 'bridge') || sim.tile(...here) === '_') return null;
+    const prev = new Map([[key(...here), null]]), q = [[...here, 0, null]]; // [x, y, antal broar, den första bron]
+    for (const [x, y, n, first] of q) {
+      if (goal(x, y)) {
+        if (!first) return null;
+        if (first.x === here[0] && first.y === here[1]) {
+          if ((p.cd.bridge || 0) > sim.time || Math.hypot(here[0] + 0.5 - p.x, here[1] + 0.5 - p.y) > 0.3) return this.center(here);
+          p.dir = first.d;
+          sim.action(this.i, 'bridge');
+          return [0, 0];
+        }
+        const path = this.search((a, b) => a === first.x && b === first.y, bad);
+        return path && path.length > 1 ? this.steer(path[1]) : null;
+      }
+      for (const d of DIR_LIST) {
+        const a = x + d[0], b = y + d[1];
+        if (!prev.has(key(a, b)) && this.passable(a, b, bad)) { prev.set(key(a, b), 1); q.push([a, b, n, first]); }
+        let k = 1;
+        while (k <= ABILITIES.bridge.length && sim.tile(x + d[0] * k, y + d[1] * k) === '_' && !(k > 1 && goal(x + d[0] * k, y + d[1] * k))) k++; // målet kan vara ute på själva bron
+        const tx = x + d[0] * k, ty = y + d[1] * k;
+        if (k < 2 || n > 2 || prev.has(key(tx, ty)) || !(this.passable(tx, ty, bad) || goal(tx, ty))) continue;
+        prev.set(key(tx, ty), 1); q.push([tx, ty, n + 1, first || { x, y, d }]);
+      }
+    }
+    return null;
+  }
+
+  // Ett steg mot en plats som kanske inte går att nå: till den närmaste rutan som går
+  approach(x, y) {
+    let best = null, bd = Infinity;
+    this.search((a, b) => { const d = Math.hypot(a - x, b - y); if (d < bd) { bd = d; best = [a, b]; } return false; }, this.hazards());
+    const path = best && this.search((a, b) => a === best[0] && b === best[1], this.hazards());
+    return path && path.length > 1 ? this.steer(path[1]) : [0, 0];
+  }
+
+  // Som search, men räknar släckt skuggolv som gångbart: boten vet var vägen går även innan ljuset är där
+  searchDark(goal, bad) {
+    const sim = this.sim, real = sim.lit;
+    sim.lit = () => true;
+    try { return this.search(goal, bad); } finally { sim.lit = real; }
+  }
+
   // ---------- Varje bildruta ----------
   // Returnerar styrspakens riktning [mx, my] för boten.
   update(dt) {
@@ -253,7 +306,7 @@ export class Bot {
 
     // Står boten i fara: gå till närmaste säkra ruta först
     if (bad.has(key(...here))) {
-      const path = this.search((x, y) => !bad.has(key(x, y)), new Set());
+      const path = this.search((x, y) => !bad.has(key(x, y)), sim.boss?.kind === 'clock' && sim.boss.mode === 'chase' ? handCells(sim, sim.boss) : new Set());
       if (path && path.length > 1) return this.steer(path[1]);
     }
 
@@ -267,13 +320,17 @@ export class Bot {
 
     switch (this.mode) {
       case 'follow': {
-        const q = h.alive && this.quarry();
+        const own = sim.boss && BOSSES[sim.boss.kind] && sim.boss.mode !== 'sleep' && sim.boss.mode !== 'dead'; // bossen har en egen taktik
+        const v = own && duel(this, sim.boss, bad);
+        if (v) return v;
+        const q = !own && h.alive && this.quarry();
         if (q) return this.engage(q, bad);
         const d = Math.hypot(h.x - p.x, h.y - p.y);
         if (!h.alive || d < 1.4) return [0, 0];
         const hx = Math.floor(h.x), hy = Math.floor(h.y);
         const path = this.search((x, y) => Math.abs(x - hx) + Math.abs(y - hy) <= 1 && Math.hypot(x + 0.5 - h.x, y + 0.5 - h.y) < 1.5, bad);
-        if (!path) return [0, 0];
+        // Spelaren är redan över på andra sidan: kom efter på en egen bro
+        if (!path) return (this.stuckT > 1 && !own && this.crossing((x, y) => x === hx && y === hy, bad)) || [0, 0];
         if (path.length === 1) return d > 1.6 ? this.toward(h.x, h.y, 0.7) : [0, 0];
         return this.steer(path[1]);
       }
@@ -282,6 +339,8 @@ export class Bot {
         if (here[0] === gx && here[1] === gy) { this.mode = 'hold'; return this.center(here); }
         const path = this.search((x, y) => x === gx && y === gy, bad);
         if (!path) {
+          const over = this.mode === 'goto' && this.crossing((x, y) => x === gx && y === gy, bad);
+          if (over) return over;
           if (this.mode === 'goto') { this.thinkT += dt; if (this.thinkT > 1.5) { this.thinkT = 0; this.say('I can’t get there right now. I’ll go as soon as the way opens.'); this.mode = 'hold'; } }
           return [0, 0];
         }

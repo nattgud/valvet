@@ -3,8 +3,9 @@ import { Renderer, COLORS } from './render.js';
 import { Input } from './input.js';
 import { sfx, unlockAudio, isMuted, setMuted, isMusicOn, setMusicOn, setMusicMood, setMusicDucked } from './audio.js';
 import { NetSession, LocalSession, WatchSession, connect, call } from './session.js';
-import { Sim, ABILITIES, ROLE_NAMES, MAX_LIGHT } from '../shared/sim.js';
-import { makeFloor, nextLight, restFloor, isBossFloor } from '../shared/vault.js';
+import { Sim, ABILITIES, ROLE_NAMES } from '../shared/sim.js';
+import { makeStage, markFor, stageInfo, powersAt, CHAPTERS, POWERS, HALLS, PER, LAST, STAGES } from '../shared/adventure.js';
+import { BOSS_TIPS } from '../shared/story.js';
 import { VERSION } from './config.js';
 
 const $ = (s) => document.querySelector(s);
@@ -38,11 +39,13 @@ const FAIL = {
   magnet: 'No metal crate in the direction you face.',
 };
 const DEATH = { laser: 'got burned by a laser beam', sentry: 'got caught by a sentry', fall: 'fell into the darkness', shade: 'was swallowed by a Shade', boss: 'was struck down', mist: 'stepped on a stone that was not there', spike: 'was caught by the spikes' };
+const BOSS_DEATH = { thorn: 'was caught by the roots', rime: 'was touched by the frost', clock: 'was struck by the hand', sundered: 'was caught by a mask', unlit: 'was swallowed by the dark' };
+const bossOf = (sim) => sim.ents.find((x) => x.type === 'boss');
 const WHO = { nova: 'Nova', ask: 'Ask', story: 'Narrator', vault: 'The Vault' };
 
 const app = {
   sock: null, ready: null, room: null, session: null, phase: 'menu',
-  campaign: [], acts: [], pings: [], emotes: {}, ref: null, test: false,
+  pings: [], emotes: {}, ref: null, test: false,
   dlg: null, abBtns: [], abList: [], backdrop: null, banner: '', connected: false,
   tv: params.has('tv'), // den här skärmen är TV:n
   pad: false, // den här mobilen är bara handkontroll, spelet syns på TV:n
@@ -84,96 +87,79 @@ function status(sel, text, err) {
   el.classList.toggle('err', !!err);
 }
 const myName = () => ($('#in-name').value.trim() || 'Player').slice(0, 16);
-const progress = () => store.get('progress', 0);
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-// ---------- Kampanjens banor ----------
+// ---------- Äventyret ----------
 const levelCache = {};
 async function fetchLevel(id) {
   if (!levelCache[id]) levelCache[id] = fetch(`shared/levels/${id}.json?v=${VERSION}`).then((r) => r.json());
   return levelCache[id];
 }
-async function loadCampaign() {
-  const c = await fetch(`shared/levels/campaign.json?v=${VERSION}`).then((r) => r.json());
-  app.acts = c.acts;
-  let i = 0;
-  for (const act of c.acts) {
-    for (const id of act.levels) {
-      const lv = await fetchLevel(id);
-      app.campaign.push({ index: i++, id, name: lv.name, act: act.name });
-    }
-  }
+async function loadStage(ref) {
+  const mark = markFor(ref.seed, ref.stage);
+  return makeStage(ref.seed, ref.stage, mark && await fetchLevel(mark));
 }
 
-// Kampanjen har fått nya salar mellan de gamla. Den som redan spelat behåller allt som var upplåst,
-// och de nya salarna märks NEW.
-function migrateProgress() {
-  const v = store.get('campaignV', 1);
-  if (v >= 3) return;
-  const had = store.get('progress', 0);
-  if (had > 0 && v < 2) {
-    const old = app.campaign.filter((l) => /^\d/.test(l.id));
-    const at = had < old.length ? old[had].index : app.campaign.length;
-    store.set('fresh', app.campaign.filter((l) => l.index < at && !/^\d/.test(l.id)).map((l) => l.id));
-    store.set('progress', at);
-  }
-  // Tolv salar byttes ut mot helt nya pussel: de man redan låst upp märks som nya
-  const replaced = /^(06|08|12|13|17|18|19|20|23|24|25|26)-/;
-  store.set('fresh', [...new Set([...store.get('fresh', []), ...app.campaign.filter((l) => l.index < progress() && replaced.test(l.id)).map((l) => l.id)])]);
-  store.set('campaignV', 3);
+// Spelarens resa: fröet bestämmer salarna, stage är nästa etapp. Den sparas i webbläsaren.
+const newRun = () => ({ seed: 1 + Math.floor(Math.random() * 1e9), stage: 0, time: 0, falls: 0, shards: 0 });
+function run() {
+  let r = store.get('run', null);
+  if (!r || !r.seed || r.stage > STAGES) { r = newRun(); store.set('run', r); }
+  return r;
 }
-function cleared(index) {
-  store.set('progress', Math.max(progress(), index + 1));
-  store.set('fresh', store.get('fresh', []).filter((id) => id !== app.campaign[index]?.id));
+function saveRun(r) {
+  store.set('run', r);
+  if (app.sock?.connected) app.sock.emit('run', { seed: r.seed, stage: r.stage });
 }
+// En klarad etapp för resan framåt. Att spela om en gammal sal ändrar ingenting.
+// Följer man med på en väns resa och kommer längre än på sin egen tar man över den.
+function cleared(ref, stats) {
+  const r = run();
+  if (ref?.type !== 'quest' || ref.stage < r.stage) return;
+  saveRun({ ...r, seed: ref.seed, stage: ref.stage + 1, time: r.time + stats.time, falls: r.falls + stats.deaths, shards: r.shards + stats.shards });
+  if (ref.stage === LAST) store.set('finished', store.get('finished', 0) + 1);
+}
+const flame = (c, lit) => `<i class="flame${lit ? ' lit' : ''}" style="--c:${c.color}" title="The ${c.flame} Flame"></i>`;
+const flames = (stage) => `<div class="flames">${CHAPTERS.map((c, i) => flame(c, stage > i * PER + HALLS)).join('')}</div>`;
+const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 
-// ---------- Det oändliga Valvet ----------
-const vaultOpen = () => progress() > (app.campaign.find((l) => l.id === 'the-warden')?.index ?? 0);
-const vaultBest = () => store.get('vaultBest', 0); // högsta klarade våningen
-function vaultCleared(floor) { if (floor > vaultBest()) { store.set('vaultBest', floor); return true; } return false; }
-const newRun = (floor) => ({ type: 'vault', floor, seed: Math.floor(Math.random() * 1e9), light: nextLight(5, 0) });
-const lightText = (n) => '✦'.repeat(Math.max(0, n)) + '✧'.repeat(Math.max(0, MAX_LIGHT - n));
-function vaultButtons(container, { selected, onVault, disabled }) {
-  const h = document.createElement('div');
-  h.className = 'act';
-  h.textContent = 'The Endless Vault';
-  container.appendChild(h);
-  const add = (floor, label, sub) => {
+// Kartan: fem kapitel med tio salar och en boss var, och Fyren längst upp
+function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled }) {
+  const done = r.stage > LAST, at = Math.min(r.stage, LAST), info = stageInfo(at), pick = selected ?? -1;
+  el.innerHTML = '';
+  const add = (tag, cls, html) => { const d = document.createElement(tag); d.className = cls; d.innerHTML = html || ''; el.appendChild(d); return d; };
+  const node = (stage, cls, text, title) => {
     const b = document.createElement('button');
-    b.className = 'vault' + (selected === floor ? ' sel' : '');
-    b.innerHTML = `<span class="n">${vaultOpen() ? '∞' : '🔒'}</span><span>${label}<small>${sub}</small></span>`;
-    b.disabled = !vaultOpen() || disabled;
-    b.onclick = () => onVault(floor);
-    container.appendChild(b);
+    b.className = `node ${cls}${stage < r.stage ? ' done' : ''}${stage === at && !done ? ' now' : ''}${stage === pick ? ' sel' : ''}`;
+    b.innerHTML = text; b.title = title; b.setAttribute('aria-label', title);
+    b.disabled = disabled || stage > r.stage;
+    b.onclick = () => onPick(stage);
+    return b;
   };
-  const best = vaultBest(), rest = restFloor(best + 1);
-  add(1, 'Go down from floor 1', !vaultOpen() ? 'Opens when you have beaten The Warden' : best ? `Best so far: floor ${best}` : 'New halls every time, a boss every fifth floor');
-  if (rest > 1) add(rest, `Continue from floor ${rest}`, 'Where you beat your last boss');
-}
-
-function levelButtons(container, { selected, onPick, disabled, onVault, vault }) {
-  container.innerHTML = '';
-  vaultButtons(container, { selected: vault, onVault, disabled });
-  const fresh = store.get('fresh', []);
-  let act = null;
-  const done = progress();
-  for (const l of app.campaign) {
-    if (l.act !== act) {
-      act = l.act;
-      const h = document.createElement('div');
-      h.className = 'act';
-      h.textContent = act;
-      container.appendChild(h);
-    }
-    const b = document.createElement('button');
-    const locked = l.index > done;
-    b.className = (l.index < done ? 'done ' : '') + (selected === l.index ? 'sel' : '');
-    b.innerHTML = `<span class="n">${locked ? '🔒' : l.index + 1}</span><span>${esc(l.name)}</span>${fresh.includes(l.id) ? '<i class="new">NEW</i>' : ''}`;
-    b.disabled = locked || disabled;
-    b.onclick = () => onPick(l.index);
-    container.appendChild(b);
+  add('div', 'q-top' + (done ? ' won' : ''), `${flames(r.stage)}<b>${done ? 'The beacon is burning' : info.end ? 'The Beacon' : CHAPTERS[info.chapter].name}</b><small>${done ? 'Start again, and the Vault has moved all its halls.' : info.label}</small>`);
+  if (onGo) {
+    const b = add('button', 'primary', done ? 'New journey' : r.stage ? goLabel || 'Continue' : 'Begin the journey');
+    b.onclick = () => (done ? onNew() : onGo(at));
+  }
+  CHAPTERS.forEach((c, i) => {
+    const from = i * PER, open = r.stage >= from, d = add('div', 'chapter' + (open ? '' : ' shut'));
+    d.style.setProperty('--c', c.color);
+    d.innerHTML = `<div class="ch-head">${flame(c, r.stage > from + HALLS)}<div><small>Chapter ${ROMAN[i]}</small><b>${open ? c.name : '? ? ?'}</b></div></div>${open ? `<p>${c.blurb}</p>` : ''}`;
+    const row = document.createElement('div');
+    row.className = 'path';
+    for (let n = 1; n <= HALLS; n++) row.appendChild(node(from + n - 1, '', String(n), open ? `Hall ${n}` : 'Locked'));
+    row.appendChild(node(from + HALLS, 'boss', '☠', open ? c.bossName : 'Locked'));
+    d.appendChild(row);
+  });
+  const end = add('div', 'chapter end' + (r.stage >= LAST ? '' : ' shut'));
+  end.style.setProperty('--c', '#ffe9a8');
+  end.appendChild(node(LAST, 'top', '☀', 'The Beacon'));
+  if (onNew && !done && r.stage > 0) {
+    const b = add('button', 'ghost', 'Start a new journey');
+    b.onclick = () => { if (b.dataset.sure) onNew(); else { b.dataset.sure = 1; b.textContent = 'Really start over, with all new halls?'; } };
   }
 }
+function restart(after) { saveRun(newRun()); after(); }
 
 // ---------- Nätverk ----------
 function ensureNet() {
@@ -183,7 +169,7 @@ function ensureNet() {
   app.ready = new Promise((resolve) => {
     sock.on('connect', async () => {
       app.connected = true;
-      const r = await call(sock, 'hello', { cid, name: myName(), progress: progress() });
+      const r = await call(sock, 'hello', { cid, name: myName(), run: { seed: run().seed, stage: run().stage } });
       if (r.ok) resolve();
       updateWait();
     });
@@ -208,11 +194,10 @@ function ensureNet() {
   // Hur många som väntar på snabbmatchning (jag själv räknas inte när jag står i kön)
   sock.on('queue:count', (n) => { app.queueCount = n | 0; showQueueCount(); });
   sock.on('snap', (s) => { if (app.session && !app.session.local) handleEvents(app.session.applySnap(s)); });
-  sock.on('play', () => { app.phase = 'play'; closeDialog(); });
+  sock.on('play', () => { app.phase = 'play'; closeDialog(); titleCard(); });
   sock.on('outro', (d) => {
     app.phase = 'outro';
-    if (d.ref?.type === 'campaign' && !app.tv) cleared(d.ref.index);
-    if (d.ref?.type === 'vault' && !app.tv && !d.stats.failed) d.stats.record = vaultCleared(d.ref.floor);
+    if (!app.tv) cleared(d.ref, d.stats);
     setTimeout(() => showStory(d.lines, 'outro', { stats: d.stats, hasNext: d.hasNext }), 700);
   });
   sock.on('ready', (r) => updateDialogWait(r));
@@ -224,7 +209,6 @@ function ensureNet() {
     else setBanner('');
   });
   sock.on('lobby', () => { endSession(); showLobby(); });
-  sock.on('end', (d) => { if (d.campaign) toast('You have cleared the whole campaign! More halls are on the way.'); });
   sock.on('ping', (d) => addPing(d));
   sock.on('emote', (d) => addEmote(d.p, d.k));
   sock.on('toast', (d) => toast(d.text));
@@ -254,11 +238,30 @@ function startNet(d) {
   renderer.cam.init = false;
   if (d.phase === 'intro') showStory(d.lines, 'intro', { ready: d.ready });
   else if (d.phase === 'outro') showStory(d.lines, 'outro', { stats: d.stats, hasNext: d.hasNext, ready: d.ready });
-  else closeDialog();
+  else { closeDialog(); titleCard(); }
+}
+
+// När en sal börjar visas dess namn, och ett helt kapitelkort i kapitlets första sal.
+// Den som just hittat en ny kraft får veta vad den gör.
+function titleCard() {
+  const ref = app.ref, el = $('#title-card'), s = app.session;
+  if (ref?.type !== 'quest' || !s) return;
+  const i = stageInfo(ref.stage), c = CHAPTERS[i.chapter], first = i.n === 1;
+  el.className = first || i.boss || i.end ? 'big' : '';
+  el.style.setProperty('--c', c?.color || '#ffe9a8');
+  el.innerHTML = i.end ? '<small>Epilogue</small><b>The Beacon</b>' : first ? `<small>Chapter ${ROMAN[i.chapter]}</small><b>${esc(c.name)}</b><i>${esc(c.blurb)}</i>` : i.boss ? `<small>Chapter ${ROMAN[i.chapter]} · The ${c.flame} Flame</small><b>${esc(c.bossName)}</b>` : `<small>Hall ${i.n} of ${HALLS}</small><b>${esc(s.sim.level.name)}</b>`;
+  el.hidden = true; void el.offsetWidth; el.hidden = false;
+  clearTimeout(app.cardT);
+  app.cardT = setTimeout(() => { el.hidden = true; }, 3600);
+  for (const [at, role, a] of POWERS) if ((at || Math.min(1, ref.stage)) === ref.stage && s.sim.level.abilities[role].includes(a) && (s.watch ? at > 0 : s.player.role === role)) {
+    if (at > 0) sfx('relic');
+    toast(`${at > 0 ? 'New power: ' : ''}${ABILITIES[a].name}. ${ABILITIES[a].desc}`, 'tip');
+  }
 }
 
 function endSession() {
   app.session = null;
+  $('#title-card').hidden = true;
   setMusicMood('menu');
   app.phase = 'menu';
   closeDialog();
@@ -282,27 +285,24 @@ async function startLocal(level, ref, test = false) {
   renderer.cam.init = false;
   const lines = app.session.sim.level.intro;
   if (lines.length && !test) showStory(lines, 'intro', {});
-  else { app.phase = 'play'; closeDialog(); }
+  else { app.phase = 'play'; closeDialog(); titleCard(); }
 }
 
 async function nextLocal() {
   const ref = app.ref;
-  if (ref?.type === 'vault' && app.session) {
-    const sim = app.session.sim;
-    startVault(sim.failed ? newRun(restFloor(ref.floor)) : { ...ref, floor: ref.floor + 1, light: nextLight(ref.floor, sim.light) });
-  } else if (ref?.type === 'campaign' && app.campaign[ref.index + 1]) {
-    const l = app.campaign[ref.index + 1];
-    startLocal(await fetchLevel(l.id), { type: 'campaign', index: l.index });
-  } else if (app.test) location.href = 'editor.html';
+  if (ref?.type === 'quest' && ref.stage < LAST) startQuest({ ...ref, stage: ref.stage + 1 });
+  else if (app.test) location.href = 'editor.html';
   else { endSession(); screen('menu'); }
 }
 
-const startVault = (ref) => startLocal(makeFloor(ref.seed, ref.floor, ref.light), ref);
+const startQuest = async (ref) => startLocal(await loadStage(ref), ref);
 
 // ---------- Banans gränssnitt ----------
 function setupLevelUI() {
+  $('#toasts').textContent = ''; // råd från förra salen gäller inte här
   const s = app.session;
-  setMusicMood(s.sim.level.dark ? 'dark' : 'play', [...(s.sim.level.name || '')].reduce((a, c) => a + c.charCodeAt(0), 0));
+  app.bossFalls = 0;
+  setMusicMood(s.sim.ents.some((e) => e.type === 'boss') ? 'boss' : s.sim.level.dark ? 'dark' : 'play', [...(s.sim.level.name || '')].reduce((a, c) => a + c.charCodeAt(0), 0));
   $('#hud-level').textContent = s.sim.level.name;
   if (s.watch) { app.pings = []; app.emotes = {}; app.abBtns = []; app.abList = []; $('#botbar').hidden = true; updateHud(true); return; }
   $('#btn-switch').hidden = !(s.local && app.test);
@@ -384,14 +384,10 @@ function updateHud(force) {
   $('#hud-sub').textContent = sub;
   shardChip(sim);
 }
-// I det oändliga Valvet visas ljusen som är kvar, annars hittade minnesfragment
 function shardChip(sim) {
-  const el = $('#hud-shards'), light = sim.level.light > 0;
-  el.hidden = !light && !sim.totalShards;
-  el.textContent = light ? (innerWidth < 480 ? `✦ ${sim.light}` : lightText(sim.light)) : `◆ ${sim.shards}/${sim.totalShards}`;
-  el.title = light ? 'Light: every fall costs one' : 'Memory shards';
-  el.classList.toggle('light', light);
-  el.classList.toggle('low', light && sim.light <= 2);
+  const el = $('#hud-shards');
+  el.hidden = !sim.totalShards;
+  el.textContent = `◆ ${sim.shards}/${sim.totalShards}`;
 }
 
 function setBanner(text) {
@@ -412,7 +408,9 @@ function handleEvents(evs) {
       case 'die':
         renderer.addFx('burst', e.x, e.y, e.p === 0 ? COLORS.nova : COLORS.ask);
         sfx('die');
-        toast(`${name(e.p)} ${DEATH[e.why] || 'fell'}.`, 'warn');
+        toast(`${name(e.p)} ${(e.why === 'boss' && BOSS_DEATH[bossOf(s.sim)?.kind]) || DEATH[e.why] || 'fell'}.`, 'warn');
+        // Den som kämpar länge med en boss får hela taktiken förklarad
+        if (e.why === 'boss' && ++app.bossFalls % 5 === 3 && s.sim.level.hint) toast(s.sim.level.hint, 'tip');
         if (e.p === me) navigator.vibrate?.(120);
         break;
       case 'respawn':
@@ -447,35 +445,32 @@ function handleEvents(evs) {
         sfx('complete');
         if (s.local) {
           app.phase = 'outro';
-          const vault = app.ref?.type === 'vault';
-          if (app.ref?.type === 'campaign') cleared(app.ref.index);
           const sim = s.sim;
           const stats = { time: Math.round(sim.time), deaths: sim.deaths, shards: sim.shards, total: sim.totalShards };
-          if (vault) Object.assign(stats, { floor: app.ref.floor, light: sim.light, record: vaultCleared(app.ref.floor), boss: isBossFloor(app.ref.floor) });
-          const hasNext = vault || !app.test && app.ref?.type === 'campaign' && !!app.campaign[app.ref.index + 1];
+          cleared(app.ref, stats);
+          const hasNext = app.ref?.type === 'quest' && app.ref.stage < LAST;
           setTimeout(() => showStory(app.test ? [] : sim.level.outro, 'outro', { stats, hasNext }), 700);
-        }
-        break;
-      case 'lost':
-        sfx('lost');
-        if (s.local) {
-          app.phase = 'outro';
-          const sim = s.sim;
-          setTimeout(() => showStory([], 'outro', { hasNext: true, stats: { time: Math.round(sim.time), deaths: sim.deaths, floor: app.ref?.floor || 1, light: 0, failed: true } }), 700);
         }
         break;
       case 'crystal': renderer.addFx('ring', e.x, e.y, '#fff3cf'); sfx('crystal'); break;
       case 'cut': renderer.addFx('burst', e.x, e.y, '#a98bff'); sfx('cut'); break;
       case 'bossWake': {
-        const b = s.sim.ents.find((x) => x.type === 'boss');
+        const b = bossOf(s.sim);
         sfx('bossWake');
         toast(b?.name || 'The Warden', 'boss');
+        if (BOSS_TIPS[b?.kind]) toast(BOSS_TIPS[b.kind], 'tip');
         break;
       }
       case 'sever':
         renderer.addFx('burst', e.x, e.y, '#ffd36b'); renderer.addFx('ring', e.x, e.y, '#ffd36b');
         sfx('sever'); navigator.vibrate?.([40, 40, 80]);
         break;
+      case 'lash': sfx('lash'); for (const [x, y] of e.z || []) renderer.addFx('dust', x + 0.5, y + 0.5); break;
+      case 'well': renderer.addFx('ring', e.x, e.y, '#8fe36b'); sfx('well'); break;
+      case 'shatter': renderer.addFx('burst', e.x, e.y, '#dff6ff'); renderer.addFx('burst', e.x, e.y, '#8fd8ff'); sfx('shatter'); break;
+      case 'clang': renderer.addFx('dust', e.x, e.y); sfx('clang'); toast('The crate goes straight through. Nova has to freeze it first.'); break;
+      case 'sear': renderer.addFx('dust', e.x, e.y); if (performance.now() - (app.searT || 0) > 180) { app.searT = performance.now(); sfx('sear'); } break;
+      case 'home': renderer.addFx('ring', e.x, e.y, '#ff6fa8'); sfx('home'); break;
       case 'bossDead':
         for (const [dx, dy] of [[0, 0], [-0.7, 0.3], [0.7, -0.3], [0, -0.8]]) renderer.addFx('burst', e.x + dx, e.y + dy, '#ffe9b0');
         renderer.addFx('ring', e.x, e.y, '#ffd36b');
@@ -506,7 +501,6 @@ const TIPS = {
   mist: 'Some stones in the mist are not there. Someone has to stand on the plate so that you can see them.',
   portal: 'Two rings with the same letter belong together.',
   spike: 'The spikes keep time. Their tips show just before they rise.',
-  light: 'Every fall costs one light ✦. Memory shards give one back, and a beaten boss fills them all.',
 };
 let tipT = 0;
 function showTips(s) {
@@ -520,12 +514,11 @@ function showTips(s) {
     thread: () => sim.time > 1.5 && !!sim.threadLine(),
     crystal: () => has((e) => e.type === 'crystal'),
     shade: () => has((e) => e.type === 'shade' && sim.present(e)),
-    boss: () => has((e) => e.type === 'boss' && e.mode !== 'sleep' && e.mode !== 'dead'),
-    shell: () => has((e) => e.type === 'boss' && e.shut && e.mode !== 'sleep' && e.mode !== 'dead'),
+    boss: () => has((e) => e.type === 'boss' && !BOSS_TIPS[e.kind] && e.mode !== 'sleep' && e.mode !== 'dead'),
+    shell: () => has((e) => e.type === 'boss' && !BOSS_TIPS[e.kind] && e.shut && e.mode !== 'sleep' && e.mode !== 'dead'),
     gold: () => has((e) => e.latch && (e.type === 'crystal' || e.type === 'door')),
     ice: () => has((e) => e.type === 'block' && sim.level.tiles.some((r) => r.includes('~'))),
     golem: () => has((e) => e.type === 'golem' && e.role === p.role),
-    light: () => !!sim.level.light,
   };
   for (const k of ['chime', 'dial', 'lamp', 'veil', 'crack', 'mist', 'portal', 'spike']) test[k] = () => has((e) => e.type === k);
   for (const k of Object.keys(test)) {
@@ -567,6 +560,7 @@ function renderDialog() {
   const atEnd = d.i >= d.lines.length - 1;
   const line = d.lines[d.i];
   const showStats = d.kind === 'outro' && atEnd && d.stats;
+  const q = d.kind === 'outro' && app.ref?.type === 'quest' ? stageInfo(app.ref.stage) : null;
   const box = $('#dlg .dlg-box');
   box.className = 'dlg-box ' + (line?.who || '');
   const tx = $('#dlg-text');
@@ -578,30 +572,28 @@ function renderDialog() {
     $('#dlg-text').className = line.who === 'vault' ? 'vault' : '';
   } else {
     $('#dlg-avatar').className = 'avatar vault';
-    const st = d.stats || {}, v = d.kind !== 'hint' && st.floor;
-    $('#dlg-who').textContent = d.kind === 'hint' ? 'Hint' : v ? (st.failed ? 'The light went out' : `Floor ${st.floor} cleared`) : 'Level complete';
+    const left = q ? HALLS - q.n : 0;
+    $('#dlg-who').textContent = d.kind === 'hint' ? 'Hint' : q ? `Hall ${q.n} of ${HALLS} cleared` : 'Level complete';
     $('#dlg-text').textContent = d.kind === 'hint' ? d.text
-      : !v ? 'Well done, you made it through the hall together!'
-      : st.failed ? (restFloor(st.floor) === st.floor ? `Floor ${st.floor} was too dark. The Vault rearranges its halls, and you try again.` : `You made it to floor ${st.floor}. You wake up on floor ${restFloor(st.floor)}, and the halls have changed.`)
-      : st.boss ? 'It let go. All your lights are burning again.'
-      : st.record ? 'Deeper than you have ever been.' : 'The stairs go on downwards.';
-    $('#dlg-text').className = '';
+      : !q ? 'Well done, you made it through the hall together!'
+      : left ? `${left} ${left > 1 ? 'halls' : 'hall'} left before ${CHAPTERS[q.chapter].bossName}.` : `Only one door left. Behind it waits ${CHAPTERS[q.chapter].bossName}.`;
+    $('#dlg-text').className = d.kind === 'hint' ? 'hint' : '';
   }
   $('#dlg-step').textContent = d.lines.length > 1 ? `${d.i + 1} / ${d.lines.length}` : '';
   $('#dlg-stats').hidden = !showStats;
   if (showStats) {
-    const st = d.stats;
-    $('#dlg-stats').innerHTML = `<div><b>${fmtTime(st.time)}</b><small>Time</small></div><div><b>${st.deaths}</b><small>Falls</small></div>` +
-      (st.floor ? `<div><b class="light">${lightText(st.boss ? MAX_LIGHT : st.light)}</b><small>Light</small></div>` : '') +
-      (st.total && !st.floor ? `<div><b>${st.shards}/${st.total}</b><small>Shards</small></div>` : '');
+    const st = d.stats, all = q?.end && !app.tv ? run() : null;
+    if (all && !d.sung) { d.sung = true; sfx('finale'); }
+    $('#dlg-stats').innerHTML = all ? `${flames(STAGES)}<div><b>${fmtTime(all.time)}</b><small>Whole journey</small></div><div><b>${all.falls}</b><small>Falls</small></div><div><b>${all.shards}</b><small>Shards</small></div>` :
+      (q?.boss || q?.end ? flames(app.ref.stage + 1) : '') + `<div><b>${fmtTime(st.time)}</b><small>Time</small></div><div><b>${st.deaths}</b><small>Falls</small></div>` +
+      (st.total ? `<div><b>${st.shards}/${st.total}</b><small>Shards</small></div>` : '');
   }
   const btn = $('#dlg-next');
   btn.disabled = false;
   if (!atEnd) btn.textContent = 'Continue';
   else if (d.kind === 'intro') btn.textContent = 'We are ready!';
   else if (d.kind === 'hint') btn.textContent = 'Close';
-  else if (d.stats?.floor) btn.textContent = d.stats.failed ? 'Try again' : 'Next floor';
-  else btn.textContent = d.hasNext ? 'Next hall' : app.test ? 'To the editor' : 'Done';
+  else btn.textContent = d.hasNext ? (q?.boss ? (q.chapter < CHAPTERS.length - 1 ? 'Next chapter' : 'Climb to the beacon') : q?.n === HALLS ? 'Face the boss' : 'Next hall') : app.test ? 'To the editor' : q?.end ? 'The end' : 'Done';
   status('#dlg-wait', '');
   if (atEnd && d.waiting) waitingText();
   if (app.tv) {
@@ -638,7 +630,7 @@ $('#dlg-next').onclick = () => {
   if (d.i < d.lines.length - 1) { d.i++; renderDialog(); return; }
   if (d.kind === 'hint') { closeDialog(); return; }
   if (app.session?.local) {
-    if (d.kind === 'intro') { app.phase = 'play'; closeDialog(); }
+    if (d.kind === 'intro') { app.phase = 'play'; closeDialog(); titleCard(); }
     else nextLocal();
     return;
   }
@@ -675,19 +667,16 @@ function updateLobby() {
     el.textContent = p ? (i === r.you ? `${p.name} (you)` : p.name) + (p.connected ? '' : ' · disconnected') : 'waiting …';
     el.className = p ? (i === r.you ? 'me' : p.connected ? '' : 'off') : '';
   });
-  const sel = r.ref.type === 'campaign' ? r.ref.index : -1;
-  levelButtons($('#lb-levels'), {
-    selected: sel,
-    vault: r.ref.type === 'vault' ? r.ref.floor : -1,
-    disabled: !r.host,
-    onVault: async (floor) => {
-      const res = await call(app.sock, 'room:select', { ref: { type: 'vault', floor } });
-      if (!res.ok) status('#lb-status', res.error || 'Could not select the level.', true);
-    },
-    onPick: async (index) => {
-      const res = await call(app.sock, 'room:select', { ref: { type: 'campaign', index } });
-      if (!res.ok) status('#lb-status', res.error || 'Could not select the level.', true);
-    },
+  const select = async (stage) => {
+    const res = await call(app.sock, 'room:select', { ref: { type: 'quest', seed: run().seed, stage } });
+    if (!res.ok) status('#lb-status', res.error || 'Could not select the hall.', true);
+  };
+  const q = r.ref.type === 'quest';
+  // Värden väljer på sin egen karta. Medspelaren ser var resan börjar.
+  questMap($('#lb-levels'), {
+    run: r.host || !q ? run() : { ...r.ref },
+    selected: q ? r.ref.stage : -1, disabled: !r.host, onPick: select,
+    onNew: r.host ? () => restart(() => select(0)) : null,
   });
   $('#lb-custom').disabled = $('#lb-custom-btn').disabled = !r.host;
   const both = r.players.every((p) => p && p.connected);
@@ -695,8 +684,8 @@ function updateLobby() {
   $('#lb-swap').disabled = !both && !r.players[1 - r.you] ? false : false;
   let st;
   if (!both) st = 'Send the room code or the link to your partner.';
-  else if (r.host) st = `Selected level: ${r.ref.type === 'custom' ? 'custom level ' + r.ref.code + ' – ' : ''}${r.refName || ''}`;
-  else st = `Waiting for ${r.players[1 - r.you]?.name || 'the host'} to start. Selected level: ${r.refName || ''}`;
+  else if (r.host) st = `You start in: ${r.ref.type === 'custom' ? 'custom level ' + r.ref.code + ' – ' : ''}${r.refName || ''}`;
+  else st = `Waiting for ${r.players[1 - r.you]?.name || 'the host'} to start. You begin in: ${r.refName || ''}`;
   status('#lb-status', st);
   updateTvBox();
 }
@@ -785,14 +774,13 @@ function showSoloRole() {
 }
 $('#solo-nova').onclick = () => { store.set('soloRole', 'nova'); showSoloRole(); };
 $('#solo-ask').onclick = () => { store.set('soloRole', 'ask'); showSoloRole(); };
-$('#m-solo').onclick = () => {
+function showSolo() {
   screen('solo');
   showSoloRole();
-  levelButtons($('#solo-levels'), {
-    onVault: (floor) => { unlockAudio(); startVault(newRun(floor)); },
-    onPick: async (index) => { unlockAudio(); startLocal(await fetchLevel(app.campaign[index].id), { type: 'campaign', index }); },
-  });
-};
+  const go = (stage) => { unlockAudio(); startQuest({ type: 'quest', seed: run().seed, stage }); };
+  questMap($('#solo-levels'), { run: run(), onPick: go, onGo: go, onNew: () => restart(showSolo) });
+}
+$('#m-solo').onclick = showSolo;
 $('#m-help').onclick = () => screen('help');
 $('#m-community').onclick = async () => {
   screen('community');
@@ -857,7 +845,7 @@ function openPause() {
   if (!app.session) return;
   $('#ps-sound').textContent = isMuted() ? 'Sound: off' : 'Sound: on';
   $('#ps-music').textContent = isMusicOn() ? 'Music: on' : 'Music: off';
-  $('#ps-info').textContent = app.session.local ? 'Practice mode' : `Room ${app.room?.code || ''} · the game keeps running while the menu is open`;
+  $('#ps-info').textContent = app.session.local ? 'Playing with a bot' : `Room ${app.room?.code || ''} · the game keeps running while the menu is open`;
   $('#ps-restart').textContent = app.session.local ? 'Restart level' : 'Vote to restart';
   $('#ps-view').hidden = app.session.local || !(app.room?.tv > 0);
   $('#ps-view').textContent = viewPref() === 'tv' ? 'Show the game on this phone' : 'Show the game on the TV only';
@@ -1132,7 +1120,11 @@ function frame(now) {
     if (evs.length) handleEvents(evs);
     if (s.bot) handleBot(s);
     const sim = s.sim, p = s.player;
-    renderer.layout(sim, [p.x, p.y], { dt, inset: hudInset() });
+    // Mot en vaken boss dras kameran mot den, men aldrig så långt att den egna figuren hamnar vid kanten
+    const boss = sim.ents.find((e) => e.type === 'boss' && e.mode !== 'sleep' && e.mode !== 'dead');
+    const pull = (from, to, view) => Math.max(-view, Math.min(view, (to - from) * 0.45)) + from;
+    const focus = boss ? [pull(p.x, boss.px, (renderer.vw / renderer.ts) * 0.22), pull(p.y, boss.py, (renderer.vh / renderer.ts) * 0.2)] : [p.x, p.y];
+    renderer.layout(sim, focus, { dt, inset: hudInset(), wide: !!boss });
     // Sikten för förmågorna visar vad som kommer att träffas
     const aims = [];
     app.targets = {};
@@ -1318,8 +1310,6 @@ function drawBackdrop(dt) {
 
 // ---------- Start ----------
 async function boot() {
-  try { await loadCampaign(); } catch (e) { console.error(e); toast('Could not load the levels.', 'warn'); }
-  migrateProgress();
   try {
     app.backdrop = new Sim(await fetchLevel('03-hall-of-mirrors'));
     app.backdrop.ents.filter((e) => e.type === 'mirror' && !e.rotating).forEach((e) => { e.orient = '\\'; });

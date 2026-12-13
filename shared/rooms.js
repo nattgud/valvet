@@ -1,17 +1,10 @@
-// Det oändliga Valvet: våningar som byggs av rum som alla följer samma regler som kampanjen.
-// Samma frö och våning ger alltid samma bana, så servern och båda spelarna bygger likadant.
-// Varje rum har en egen lösning (solution) som tools/test-vault.mjs spelar upp, så att vi vet
-// att varje våning går att klara. Slumpen väljer rum, lägen och svårighet men hittar aldrig på nya regler.
-import { MAX_LIGHT } from './sim.js';
-import { fold, foldSolution } from './shape.js';
+// Salarna i äventyret byggs av rum som ligger på rad i en remsa, som sedan viks till en slingrande väg.
+// Samma frö ger alltid samma sal, så servern och båda spelarna bygger likadant.
+// Varje rum har en egen lösning som tools/test-adventure.mjs spelar upp, så att vi vet att varje sal
+// går att klara. Slumpen väljer rum, lägen och svårighet men hittar aldrig på nya regler.
+import { fold } from './shape.js';
 import { PUZZLES, flood } from './puzzles.js';
-
-export const BOSS_EVERY = 5;
-export const isBossFloor = (f) => f % BOSS_EVERY === 0;
-// Efter en förlust börjar man om på våningen efter den senast besegrade bossen
-export const restFloor = (f) => Math.floor((f - 1) / BOSS_EVERY) * BOSS_EVERY + 1;
-// Ljuset som följer med till nästa våning. En besegrad boss fyller på allt.
-export const nextLight = (f, left) => (isBossFloor(f) ? MAX_LIGHT : Math.max(1, Math.min(MAX_LIGHT, left)));
+import { TRIALS, PASSAGES } from './trials.js';
 
 export function rngOf(seed) {
   let a = seed >>> 0;
@@ -36,7 +29,7 @@ const cdReady = (i, a) => ['until', (s) => (s.players[i].cd[a] || 0) < s.time, a
 // ---------- Rummen ----------
 // Varje rum är nio rutor högt. Man kommer in i (0, 4) och går ut genom dörren i sista kolumnen.
 // ch() ger en ny färgkanal. Dörrar och kristaller med guldram förblir öppna och tända.
-const ROOMS = {
+export const ROOMS = {
   // Hitta en enda linje som tänder alla kristaller samtidigt
   constellation({ rng, ch, lvl }) {
     const w = 11;
@@ -209,24 +202,6 @@ const ROOMS = {
   },
 };
 
-// [första våningen, namn]. Svårare sorter kommer in senare, men alla hinner visas innan någon kommer tillbaka.
-const POOL = [[1, 'constellation'], [1, 'gaps'], [1, 'cipher'], [1, 'mist'], [1, 'lamps'], [1, 'weights'], [1, 'melody'], [2, 'portals'], [2, 'lanes'], [2, 'breath'], [2, 'nest'],
-  [3, 'veils'], [3, 'spikes'], [3, 'magnets'], [3, 'ice'], [4, 'spinner'], [4, 'twins'], [4, 'severed'], [4, 'patrol']];
-const roomsOn = (f) => (isBossFloor(f) ? 0 : f < 3 ? 2 : f < 11 ? 3 : 4);
-// Rummen delas ut som en kortlek: varje sort kommer en gång per varv, och ordningen rubbas bara lite
-// mellan varven. Därför kommer ingen sort tillbaka förrän minst tretton andra rum har passerat.
-function roomsFor(seed, f) {
-  const rng = rngOf(Math.imul((seed >>> 0) + 3, 2246822519));
-  let skip = 0;
-  for (let i = 1; i < f; i++) skip += roomsOn(i);
-  const key = new Map(POOL.map(([min, n]) => [n, min * 1.6 + rng() * 2.2]));
-  const seq = POOL.map(([, n]) => n).sort((a, b) => key.get(a) - key.get(b));
-  while (seq.length < skip + 4) {
-    const last = seq.slice(-POOL.length);
-    for (let i = 0; i < last.length; i += 4) seq.push(...rng.shuffle(last.slice(i, i + 4)));
-  }
-  return seq.slice(skip, skip + roomsOn(f));
-}
 const FLIP_DIR = { u: 'd', d: 'u', l: 'l', r: 'r' }, FLIP_OR = { '/': '\\', '\\': '/' };
 
 // Flyttar rummets lösning till dess plats i remsan. fold() viker sedan remsan till den färdiga banan.
@@ -273,59 +248,6 @@ function carve(r, solve, style) {
   }
 }
 
-const NAMES = ['The Warden', 'The Hollow', 'The Pendulum', 'The Weaver', 'The Unlit'];
-
-// Bossarnas salar: N och K = start, P = viloplats, Z = dörr, B = boss, 1–4 = pelare eller kristaller, s = skuggor
-const ARENAS = [
-  [
-    '#####################', '#................#..#', '#.............s..#..#', '#.....1.....2....#..#', '#................#..#', '#.N..............#.E#', '#.P.......B......Z..#',
-    '#.K..............#.E#', '#................#..#', '#.....3.....4....#..#', '#..s..........s..#..#', '#................#..#', '#####################',
-  ], [
-    '#####################', '#######.....#########', '#####.........#######', '####.........s.######', '###....1...2....#####', '##...............#..#', '##.N.............#.E#', '##.P.....B.......Z..#',
-    '##.K.............#.E#', '##...............#..#', '###....3...4....#####', '####.s.......s.######', '#####.........#######', '#######.....#########', '#####################',
-  ], [
-    '###################', '#####...N.K...#####', '###......P......###', '##............s..##', '#.................#', '#.......___.......#', '#...1.._____..2...#', '#......__B__......#',
-    '#...3...___...4...#', '#.................#', '##..s.........s..##', '###.............###', '#####.........#####', '#########Z#########', '########...########', '########E.E########', '###################',
-  ], [
-    '#######################', '########.......########', '########...1...########', '#####............s#####', '###...__.......__...###', '#.....__.......__.....#', '#.N...................#', '#.P..3.....B.......2..#',
-    '#.K...................#', '#.....__.......__.....#', '###...__.......__...###', '#####s...........s#####', '########...4...########', '########.......########', '###########Z###########', '#########.....#########', '#########.E.E.#########', '#######################',
-  ], [
-    '#######################', '#####...........#######', '###.................###', '##...1.........2..s..##', '#.......#.....#.......#', '#.N...................#', '#.P...__...B...__.....#', '#.K...................#',
-    '#.......#.....#.......#', '##.s.3.........4..s..##', '###.................###', '#######.........#######', '###########Z###########', '#########.....#########', '#########.E.E.#########', '#######################',
-  ],
-];
-
-function bossFloor(f, rng, ch) {
-  const k = f / BOSS_EVERY, z = ch(), ents = [], at = {}, shades = [], exits = [];
-  const g = rng.pick(ARENAS).map((row) => [...row]);
-  g.forEach((row, y) => row.forEach((c, x) => {
-    if (c === 'E') exits.push([x, y]);
-    if ('#._E'.includes(c)) return;
-    row[x] = '.';
-    if (c === 's') shades.push([x, y]); else at[c] = [x, y];
-  }));
-  // Bossen i den ihåliga salen svävar över avgrunden
-  if (g[at.B[1]][at.B[0] - 1] === '_') g[at.B[1]][at.B[0]] = '_';
-  ents.push({ type: 'door', x: at.Z[0], y: at.Z[1], needs: [z], latch: true }, { type: 'checkpoint', x: at.P[0], y: at.P[1] });
-  const shields = k >= 2 ? Math.min(2, k - 1) : 0;
-  const phases = [];
-  for (let i = 0; i < 3; i++) phases.push({ speed: Math.min(2, 1.3 + i * 0.2 + k * 0.08), ...(i + k >= 2 ? { dash: Math.max(3.6, 6 - i - k * 0.3) } : {}) });
-  rng.shuffle([1, 2, 3, 4]).forEach((c, i) => {
-    const [x, y] = at[c];
-    if (i < shields) {
-      const o = ch();
-      ents.push({ type: 'crystal', x, y, out: o, charge: 0.5, linger: 8 });
-      phases[2 - i].shield = [o];
-    } else if (g.length < 15 || g[0].length === 21) g[y][x] = '#';
-  });
-  ents.push({ type: 'boss', x: at.B[0], y: at.B[1], out: z, name: NAMES[(k - 1) % NAMES.length], phases, hold: Math.min(2.4, 1.8 + k * 0.1), range: 12 });
-  for (let i = 0; i < Math.min(3, k); i++) ents.push({ type: 'shade', x: shades[i][0], y: shades[i][1], phase: 1 + (i % 2), speed: 1.6, respawn: 9 });
-  return {
-    g, ents, spawn: [at.N, at.K], bends: [],
-    solution: [['fight', [z]], ['wait', 0.3], ['go', { 0: exits[0], 1: exits[1] }]],
-  };
-}
-
 // picks: rummens namn, eller [namn, inställningar] för kampanjens salar (tools/halls.mjs)
 export function roomFloor(f, rng, ch, picks, H = 9) {
   const MID = (H - 1) / 2;
@@ -337,7 +259,7 @@ export function roomFloor(f, rng, ch, picks, H = 9) {
     if (g[0].length > 44 && H === 9) break; // banan får vara högst 64 rutor innan den viks
     const [name, opts] = Array.isArray(pick) ? pick : [pick, {}];
     const ox = g[0].length, flip = rng() < 0.5, fy = (y) => (flip ? H - 1 - y : y);
-    const r = (PUZZLES[name] || ROOMS[name])({ rng, ch, lvl: f, h: H, ...opts });
+    const r = (PUZZLES[name] || ROOMS[name] || TRIALS[name] || PASSAGES[name])({ rng, ch, lvl: f, h: H, ...opts });
     const w = r.g[0].length;
     const solve = typeof r.solve === 'function' ? r.solve(r.ents) : r.solve;
     if (!r.raw) carve(r, solve, opts.cut || rng.pick(name === 'nest' ? ['plain', 'notched', 'octagon'] : Object.keys(CUTS))); // skuggorna kräver svängrum
@@ -350,7 +272,8 @@ export function roomFloor(f, rng, ch, picks, H = 9) {
       ents.push(o);
     }
     g[MID][ox + w - 1] = '.';
-    ents.push({ type: 'door', x: ox + w - 1, y: MID, ...r.door }, { type: 'checkpoint', x: ox, y: MID });
+    if (r.door) ents.push({ type: 'door', x: ox + w - 1, y: MID, ...r.door });
+    ents.push({ type: 'checkpoint', x: ox, y: MID });
     solution.push(['go', { 0: [ox, MID], 1: [ox - 1, MID] }], ...place(solve, ox, flip, H), ['wait', 0.3], ['go', { 0: [ox + w - 2, MID] }], ['go', { 0: [ox + w, MID], 1: [ox + w - 2, MID] }]);
     doors.push(ox + w);
   }
@@ -361,7 +284,7 @@ export function roomFloor(f, rng, ch, picks, H = 9) {
 }
 
 // Viker våningen så att rummen ligger efter en slingrande väg i stället för på rad
-function windingPath(r, rng) {
+export function windingPath(r, rng) {
   if (!r.doors) return fold(r.g, [], { flipX: rng() < 0.5, flipY: rng() < 0.5 });
   for (let tries = 0; tries < 60; tries++) {
     const bends = r.doors.filter(() => rng() < 0.75).map((at) => ({ at, turn: rng() < 0.5 ? 'cw' : 'ccw', profile: r.g.map((_, y) => (y === (r.g.length - 1) / 2 ? '.' : '#')) }));
@@ -369,43 +292,4 @@ function windingPath(r, rng) {
     if (bends.length && sh) return sh;
   }
   return fold(r.g);
-}
-
-// Ny miljö för varje våning: alla hinner visas innan någon kommer tillbaka
-const LOOKS = ['beacon', 'garden', 'archive', 'frost', 'clockwork', 'bound', 'vault', 'engine'];
-const themeFor = (seed, f) => rngOf(Math.imul((seed >>> 0) + 7, 40503)).shuffle(LOOKS)[(f - 1) % LOOKS.length];
-
-export function makeFloor(seed, floor, light = MAX_LIGHT) {
-  const rng = rngOf(Math.imul((seed >>> 0) + 1, 2654435761) ^ Math.imul(floor, 40503));
-  let n = 0;
-  const ch = () => 'abcdefghijklmnopqrstuvwxy'[n++ % 25];
-  ch.back = (k) => { n -= k; };
-  const boss = isBossFloor(floor);
-  const r = boss ? bossFloor(floor, rng, ch) : roomFloor(floor, rng, ch, roomsFor(seed, floor));
-  const sh = windingPath(r, rng);
-  r.solution = foldSolution(r.solution, sh, r.spawn);
-  const path = new Set(r.g[0].map((_, x) => String(sh.pt(x, MID))));
-  r.g = sh.g;
-  r.ents = r.ents.map(sh.ent);
-  r.spawn = r.spawn.map((p) => sh.pt(...p));
-  const taken = new Set([...r.ents.map((e) => e.x + ',' + e.y), ...r.spawn.map(String)]);
-  // Ett minnesfragment per våning: det ger tillbaka ett ljus
-  const free = [];
-  r.g.forEach((row, y) => row.forEach((c, x) => { if (c === '.' && !path.has(x + ',' + y) && !taken.has(x + ',' + y)) free.push([x, y]); }));
-  const reach = flood(r.g, ...r.spawn[0], new Set(r.ents.filter((e) => ['block', 'crate', 'lever', 'terminal', 'emitter', 'mirror', 'receiver', 'crystal', 'dial', 'lamp', 'golem', 'bell'].includes(e.type)).map((e) => e.x + ',' + e.y)));
-  const spot = rng.pick(free.filter((p) => reach.has(String(p))));
-  if (spot) r.ents.push({ type: 'shard', x: spot[0], y: spot[1] });
-  return {
-    id: `vault-${seed}-${floor}`,
-    name: boss ? `Floor ${floor} · ${r.ents.find((e) => e.type === 'boss').name}` : `Floor ${floor}`,
-    tiles: r.g.map((row) => row.join('')),
-    entities: [{ type: 'spawn', role: 'nova', x: r.spawn[0][0], y: r.spawn[0][1] }, { type: 'spawn', role: 'ask', x: r.spawn[1][0], y: r.spawn[1][1] }, ...r.ents],
-    abilities: { nova: ['lantern', 'freeze', 'link'], ask: ['push', 'bridge', 'magnet'] },
-    dark: !boss && floor >= 6 && rng() < 0.4 && !r.picks.some((n) => PUZZLES[n]), // de nya rummen måste gå att se
-    light,
-    theme: themeFor(seed, floor),
-    hint: boss ? 'Stand on opposite sides and keep the Thread through its heart. If it wears a shell, light the crystal with the same colour first.' : 'Every door shows coloured dots. Find what sends the same colours. Gold frames stay lit or open.',
-    rooms: r.picks,
-    solution: r.solution,
-  };
 }

@@ -1,5 +1,6 @@
 // Valvet – gemensam spelsimulering. Samma kod körs på servern (som bestämmer)
 // och i webbläsaren (för förutsägelse, övningsläge och baneditorn).
+import { BOSSES, bossHits } from './bosses.js';
 
 export const TICK = 1 / 20;
 export const PLAYER_R = 0.3;
@@ -7,16 +8,15 @@ export const SPEED = 4.2;
 export const LANTERN_R = 3.5;
 const SAFE = 2.5; // sekunder av skydd mot skuggor och bossar efter en återuppståndelse
 export const THREAD_MAX = 12; // Tråden mellan spelarna brister om avståndet blir större än så
-export const MAX_LIGHT = 6;   // ljus i det oändliga Valvet: varje fall kostar ett
 export const ROLES = ['nova', 'ask'];
 export const ROLE_NAMES = { nova: 'Nova', ask: 'Ask' };
 
 export const ABILITIES = {
   lantern: { role: 'nova', name: 'Lantern', desc: 'Lights up shadow floor so it holds your weight. Press again to put it out.', toggle: true },
-  freeze: { role: 'nova', name: 'Freeze', desc: 'Freezes a sentry, spinning mirror or timed door for 5 seconds.', cooldown: 6, duration: 5, range: 7 },
+  freeze: { role: 'nova', name: 'Freeze', desc: 'Freezes a sentry, spinning mirror, timed door or boss for a few seconds.', cooldown: 6, duration: 5, range: 7 },
   link: { role: 'nova', name: 'Link', desc: 'Wakes a terminal up to 6 tiles away, even through walls and glass.', cooldown: 1, range: 6 },
   push: { role: 'ask', name: 'Force', desc: 'Walk into a stone block or metal crate to push it.', passive: true },
-  bridge: { role: 'ask', name: 'Bridge', desc: 'Builds an energy bridge across the pit in front of you for 6 seconds.', cooldown: 9, duration: 6, length: 4 },
+  bridge: { role: 'ask', name: 'Bridge', desc: 'Builds an energy bridge across the pit in front of you for 6 seconds.', cooldown: 7, duration: 6, length: 4 },
   magnet: { role: 'ask', name: 'Magnet', desc: 'Pulls a metal crate in the direction you face towards you.', cooldown: 2, range: 7 },
 };
 export const ROLE_ABILITIES = { nova: ['lantern', 'freeze', 'link'], ask: ['push', 'bridge', 'magnet'] };
@@ -42,7 +42,7 @@ export const ENTITY_DEFAULTS = {
   sentry: { to: null, speed: 2 },
   crystal: { out: 'a', charge: 0, latch: false, linger: 0 },
   shade: { out: '', speed: 1.7, respawn: 8, phase: 0 },
-  boss: { out: 'z', name: 'The Warden', phases: [{ speed: 1.3 }, { speed: 1.7 }, { speed: 2.1, dash: 5 }], hold: 1.5, range: 9 },
+  boss: { out: 'z', kind: 'warden', name: 'The Warden', phases: [{ speed: 1.3 }, { speed: 1.7 }, { speed: 2.1, dash: 5 }], hold: 1.5, range: 9 },
   checkpoint: {},
   shard: {},
   dial: { out: 'a', n: 1, sym: 0, goal: 1 },
@@ -73,11 +73,11 @@ const LAMP_GAP = 3; // lampor med så många rutor emellan hör ihop
 
 // Fält som ändras under spelet och skickas i varje ögonblicksbild
 export const DYN = {
-  plate: ['pressed'], door: ['open', 'frozenUntil', 'openUntil'], lever: ['on'], terminal: ['on'],
+  plate: ['pressed', 'sealed'], door: ['open', 'frozenUntil', 'openUntil'], lever: ['on'], terminal: ['on'],
   block: ['x', 'y', 'removed'], crate: ['x', 'y', 'removed'], emitter: ['active'],
   mirror: ['orient', 'frozenUntil'], receiver: ['active', 'hitT'], sentry: ['px', 'py', 'frozenUntil'],
   crystal: ['active', 'hitT', 'until'], shade: ['px', 'py', 'awake', 'backAt', 'frozenUntil'],
-  boss: ['px', 'py', 'layer', 'bind', 'mode', 'modeT', 'tx', 'ty', 'shut', 'frozenUntil'],
+  boss: ['px', 'py', 'layer', 'bind', 'mode', 'modeT', 'tx', 'ty', 'shut', 'frozenUntil', 'ang', 'zones', 'yank'],
   checkpoint: ['lit'], shard: ['taken'],
   dial: ['sym'], glyph: ['seen'], chime: ['lit'], lamp: ['on'], veil: ['now'], portal: ['open'], golem: ['x', 'y'],
   crack: ['gone', 'done', 'on'], mist: ['on', 'clear'], spike: ['safe'],
@@ -131,7 +131,6 @@ export function normalizeLevel(raw) {
     outro: Array.isArray(raw.outro) ? raw.outro : [],
     hint: raw.hint || '',
     par: raw.par || 0,
-    light: raw.light || 0,
   };
 }
 
@@ -200,10 +199,10 @@ export class Sim {
     });
     this.bridges = [];
     this.signals = {};
+    this.thread = null;
     this.beams = [];
     this.events = [];
     this.complete = false;
-    this.failed = false;
     this.boss = this.ents.find((e) => e.type === 'boss') || null;
     this.shards = 0;
     this.totalShards = this.ents.filter((e) => e.type === 'shard').length;
@@ -239,7 +238,7 @@ export class Sim {
       case 'shade': e.px = e.x + 0.5; e.py = e.y + 0.5; e.awake = false; e.backAt = e.phase > 0 ? NEVER : 0; e.frozenUntil = 0; break;
       case 'boss':
         e.px = e.x + 0.5; e.py = e.y + 0.5; e.layer = 0; e.bind = 0; e.mode = 'sleep'; e.modeT = 0;
-        e.tx = e.px; e.ty = e.py; e.shut = false; e.frozenUntil = 0; e.dashT = 0;
+        e.tx = e.px; e.ty = e.py; e.shut = e.kind === 'clock'; e.frozenUntil = 0; e.ang = e.ang || 0; e.zones = []; e.yank = 0;
         break;
       case 'checkpoint': e.lit = false; break;
       case 'shard': e.taken = false; break;
@@ -428,20 +427,13 @@ export class Sim {
     }
   }
 
-  updateBoss(e, dt, line) {
-    if (e.mode === 'dead') return;
-    const ph = e.phases[e.layer] || {};
-    const hx = e.x + 0.5, hy = e.y + 0.5;
-    e.shut = !!(ph.shield && ph.shield.length && !ph.shield.every((n) => this.signals[n]));
-    if (this.frozen(e)) return;
+  // Den grundregeln alla jagande bossar delar: jaga, sikta, kasta sig fram, hämta andan och vackla
+  prowl(e, dt, ph, prey) {
+    const hx = e.x + 0.5, hy = e.y + 0.5, speed = ph.speed || 1.5;
     e.modeT += dt;
-    const p = this.nearest(e.px, e.py, 99);
+    const p = prey || this.nearest(e.px, e.py, 99);
     const near = p && Math.hypot(p.x - hx, p.y - hy) < e.range;
-    const held = line && !e.shut && e.mode !== 'stun' && e.mode !== 'sleep' && distToLine(line, e.px, e.py) < 0.65;
-    const speed = (ph.speed || 1.5) * (held ? 0.5 : 1);
-    if (e.mode === 'sleep') {
-      if (near && this.clearLine(e.px, e.py, p.x, p.y)) { e.mode = 'chase'; e.modeT = 0; this.ev({ t: 'bossWake', x: e.px, y: e.py }); }
-    } else if (e.mode === 'stun') {
+    if (e.mode === 'stun') {
       this.hunt(e, hx, hy, 4, dt);
       if (e.modeT > 2.2) { e.mode = 'chase'; e.modeT = 0; }
     } else if (e.mode === 'chase') {
@@ -465,6 +457,21 @@ export class Sim {
       if ([[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([ox, oy]) => this.tile(Math.floor(e.px + ox), Math.floor(e.py + oy)) === '#')) this.hunt(e, hx, hy, 1.8, dt);
       if (e.modeT > 2) { e.mode = 'chase'; e.modeT = 0; }
     }
+  }
+
+  updateBoss(e, dt, line) {
+    if (e.mode === 'dead') return;
+    if (BOSSES[e.kind]) return BOSSES[e.kind].update(this, e, dt);
+    const ph = e.phases[e.layer] || {};
+    e.shut = !!(ph.shield && ph.shield.length && !ph.shield.every((n) => this.signals[n]));
+    if (this.frozen(e)) return;
+    if (e.mode === 'sleep') {
+      const p = this.nearest(e.px, e.py, 99);
+      if (p && Math.hypot(p.x - e.x - 0.5, p.y - e.y - 0.5) < e.range && this.clearLine(e.px, e.py, p.x, p.y)) { e.mode = 'chase'; e.modeT = 0; this.ev({ t: 'bossWake', x: e.px, y: e.py }); }
+      return;
+    }
+    const held = line && !e.shut && e.mode !== 'stun' && distToLine(line, e.px, e.py) < 0.65;
+    this.prowl(e, dt, { ...ph, speed: (ph.speed || 1.5) * (held ? 0.5 : 1) });
     if (held) e.bind += dt / e.hold; else e.bind = Math.max(0, e.bind - dt * 0.04);
     if (e.bind >= 1) {
       e.bind = 0; e.layer++; e.modeT = 0;
@@ -472,8 +479,6 @@ export class Sim {
       this.ev({ t: e.mode === 'dead' ? 'bossDead' : 'sever', x: e.px, y: e.py, left: e.phases.length - e.layer });
     }
   }
-
-  get light() { return this.level.light ? Math.min(MAX_LIGHT, this.level.light + this.shards) - this.deaths : 0; }
 
   // ---------- Rörelse ----------
   movePlayer(p, mx, my, dt) {
@@ -552,6 +557,7 @@ export class Sim {
 
   // ---------- Block ----------
   moveBlock(b, dx, dy) {
+    if (b.fixed) return false;
     const nx = b.x + dx, ny = b.y + dy;
     const t = this.tile(nx, ny);
     if (t === '#' || t === 'G' || t === ':') return false;
@@ -617,7 +623,7 @@ export class Sim {
     let best = null, bs = Infinity;
     for (const e of this.ents) {
       if (e.removed) continue;
-      if (!(e.type === 'sentry' || ((e.type === 'shade' || e.type === 'boss') && this.present(e)) || (e.type === 'mirror' && e.rotating > 0) || (e.type === 'door' && e.timer > 0))) continue;
+      if (!(e.type === 'sentry' || ((e.type === 'shade' || e.type === 'boss') && this.present(e) && !(BOSSES[e.kind] && !BOSSES[e.kind].freeze)) || (e.type === 'mirror' && e.rotating > 0) || (e.type === 'door' && e.timer > 0))) continue;
       const [ex, ey] = this.entPos(e);
       const dx = ex - p.x, dy = ey - p.y, d = Math.hypot(dx, dy);
       if (d > ABILITIES.freeze.range || !this.los(p.x, p.y, ex, ey)) continue;
@@ -639,6 +645,8 @@ export class Sim {
   }
 
   magnetTarget(p) {
+    const half = this.halfTarget(p);
+    if (half) return half;
     let x = Math.floor(p.x), y = Math.floor(p.y);
     for (let i = 0; i < ABILITIES.magnet.range; i++) {
       x += p.dir[0]; y += p.dir[1];
@@ -648,6 +656,17 @@ export class Sim {
       if (s) return s.type === 'crate' ? s : null;
     }
     return null;
+  }
+
+  // Masken på en av de sönderslitna halvorna är av järn: magneten når den i blickriktningen
+  halfTarget(p) {
+    let best = null, bd = ABILITIES.magnet.range;
+    for (const e of this.ents) {
+      if (e.type !== 'boss' || e.kind !== 'sundered' || e.mode !== 'chase' || this.frozen(e)) continue;
+      const dx = e.px - p.x, dy = e.py - p.y, along = dx * p.dir[0] + dy * p.dir[1], off = Math.abs(dx * p.dir[1]) + Math.abs(dy * p.dir[0]);
+      if (along > 2 && along < bd && off < 1.2 && this.clearLine(p.x, p.y, e.px, e.py)) { bd = along; best = e; }
+    }
+    return best;
   }
 
   bridgeTiles(p) {
@@ -683,7 +702,7 @@ export class Sim {
   // ---------- Handlingar ----------
   action(i, a) {
     const p = this.players[i];
-    if (!p || !p.alive || this.complete || this.failed) return;
+    if (!p || !p.alive || this.complete) return;
     if (a === 'interact') return this.interact(p);
     if (!ABILITIES[a] || !this.has(p, a) || ABILITIES[a].passive) return;
     const info = ABILITIES[a];
@@ -697,7 +716,7 @@ export class Sim {
     if (a === 'freeze') {
       const e = this.freezeTarget(p);
       if (e) {
-        e.frozenUntil = this.time + info.duration;
+        e.frozenUntil = this.time + (BOSSES[e.kind]?.freeze || info.duration);
         const [x, y] = this.entPos(e);
         this.ev({ t: 'freeze', x, y });
         ok = true;
@@ -718,7 +737,11 @@ export class Sim {
       }
     } else if (a === 'magnet') {
       const e = this.magnetTarget(p);
-      if (e) {
+      if (e && e.type === 'boss') {
+        e.yank = this.time + 0.7;
+        this.ev({ t: 'magnet', x: e.px, y: e.py });
+        ok = true;
+      } else if (e) {
         e.pull = { dx: -p.dir[0], dy: -p.dir[1], t: 0.1 };
         this.ev({ t: 'magnet', x: e.x + 0.5, y: e.y + 0.5 });
         ok = true;
@@ -860,8 +883,9 @@ export class Sim {
 
   // ---------- Ett steg i simuleringen ----------
   update(dt) {
-    if (this.complete || this.failed) return;
+    if (this.complete) return;
     this.time += dt;
+    this.dt = dt;
     const T = this.time;
 
     for (const p of this.players) {
@@ -896,7 +920,7 @@ export class Sim {
     if (this.bridges.length !== before) this.ev({ t: 'bridgeEnd' });
 
     // Tråden tänder kristaller, klipper skuggor och binder bossar
-    const line = this.threadLine();
+    const line = this.thread = this.threadLine();
     for (const e of this.ents) {
       if (e.type === 'crystal') {
         const on = line && distToLine(line, e.x + 0.5, e.y + 0.5) < 0.4;
@@ -1004,9 +1028,7 @@ export class Sim {
         if (e.type === 'sentry' && !this.frozen(e) && Math.hypot(e.px - p.x, e.py - p.y) < 0.62) { this.kill(p, 'sentry'); break; }
       }
       if (!(p.safe > T)) for (const e of this.ents) {
-        if ((e.type !== 'shade' && e.type !== 'boss') || !this.present(e) || this.frozen(e)) continue;
-        if (e.type === 'shade' ? !e.awake : e.mode === 'stun' || e.mode === 'sleep') continue;
-        if (Math.hypot(e.px - p.x, e.py - p.y) < (e.type === 'boss' ? 1 : 0.58)) { this.kill(p, e.type); break; }
+        if (e.type === 'boss' ? bossHits(this, e, p) : e.type === 'shade' && e.awake && this.present(e) && !this.frozen(e) && Math.hypot(e.px - p.x, e.py - p.y) < 0.58) { this.kill(p, e.type); break; }
       }
       if (!p.alive) continue;
       const fe = this.floorEnt(Math.floor(p.x), Math.floor(p.y));
@@ -1035,8 +1057,6 @@ export class Sim {
       }
     }
 
-    if (this.level.light && this.light <= 0) { this.failed = true; this.ev({ t: 'lost' }); return; }
-
     // Båda på utgången = banan klar
     if (this.players.every((p) => p.alive && this.tile(Math.floor(p.x), Math.floor(p.y)) === 'E')) {
       this.complete = true;
@@ -1058,7 +1078,6 @@ export class Sim {
       sh: this.shards,
       dn: this.deaths,
       c: this.complete,
-      f: this.failed || undefined,
       ev: events,
     };
   }
@@ -1078,7 +1097,6 @@ export class Sim {
     this.shards = s.sh;
     this.deaths = s.dn;
     this.complete = s.c;
-    this.failed = !!s.f;
     const newEpoch = s.ep !== this.epoch;
     this.epoch = s.ep;
     s.p.forEach((sp, i) => {

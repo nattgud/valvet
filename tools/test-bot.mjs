@@ -44,7 +44,7 @@ const SCRIPTS = {
       ['until', (s) => ent(s, 'door', 18, 8).open], ['both', 11, 10, 12, 10], ['face', 'l'], ['act', 'bridge'], ['ping', 8, 10], ['bot', 'at', 8, 10], ['bot', 'link'],
       ['ping', 9, 11], ['bot', 'at', 9, 11], ['ping', 9, 10], ['bot', 'at', 9, 10],
       ['until', (s) => (s.players[1].cd.bridge || 0) < s.time], ['face', 'l'], ['act', 'bridge'], ['ping', 12, 10], ['bot', 'at', 12, 10], ['until', (s) => ent(s, 'door', 14, 12).open],
-      ['both', 15, 13, 14, 13], ['ping', 9, 13], ['bot', 'at', 9, 13], ['until', (s) => ent(s, 'mirror', 8, 13).orient === '\\' && ent(s, 'mirror', 8, 13).rotT < 0.3], ['bot', 'freeze'],
+      ['both', 15, 13, 14, 13], ['ping', 9, 13], ['bot', 'at', 9, 13], ['until', (s) => Math.abs(s.ents.filter((e) => e.type === 'sentry').pop().px - 15) > 3 && ent(s, 'mirror', 8, 13).orient === '\\' && ent(s, 'mirror', 8, 13).rotT < 0.3], ['bot', 'freeze'],
       ['until', (s) => ent(s, 'door', 20, 14).open], ['both', 18, 13, 19, 13], ['both', 23, 14, 22, 14]]],
   ],
 };

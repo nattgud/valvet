@@ -119,7 +119,14 @@ const SFX = {
   bossAim: () => { tone(220, 520, 0.8, 'sawtooth', 0.06); },
   sever: () => { noise(0.5, 0.18, 700); [392, 587, 784].forEach((f, i) => tone(f, f, 0.45, 'triangle', 0.1, i * 0.08)); tone(160, 50, 0.8, 'sawtooth', 0.08); },
   bossDead: () => { noise(1.2, 0.2, 400); tone(200, 35, 1.6, 'sawtooth', 0.1); [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.8, 'triangle', 0.09, 0.4 + i * 0.13)); },
-  lost: () => { [440, 349, 262, 196].forEach((f, i) => tone(f, f * 0.97, 0.5, 'triangle', 0.1, i * 0.22)); },
+  lash: () => { noise(0.35, 0.22, 900); tone(180, 60, 0.3, 'sawtooth', 0.1); },
+  well: () => { noise(0.6, 0.2, 260); tone(130, 60, 0.5, 'sine', 0.16); tone(392, 392, 0.6, 'triangle', 0.08, 0.15); },
+  shatter: () => { noise(0.5, 0.2, 5000); [2093, 1760, 1397, 1175].forEach((f, i) => tone(f, f * 0.8, 0.3, 'triangle', 0.07, i * 0.04)); },
+  clang: () => { tone(620, 600, 0.4, 'square', 0.04); tone(930, 915, 0.5, 'triangle', 0.07); },
+  sear: () => noise(0.12, 0.07, 3500),
+  home: () => tone(300, 500, 0.25, 'sine', 0.05),
+  relic: () => { [523, 784, 1046, 1568].forEach((f, i) => tone(f, f, 0.5, 'sine', 0.09, i * 0.12)); },
+  finale: () => { [392, 523, 659, 784, 1046, 1318, 1568].forEach((f, i) => tone(f, f, 1.4, 'triangle', 0.08, i * 0.18)); },
   dial: () => { tone(320, 260, 0.06, 'square', 0.05); tone(640, 640, 0.12, 'sine', 0.06, 0.04); },
   lamp: () => { tone(520, 780, 0.16, 'triangle', 0.09); tone(1040, 1040, 0.2, 'sine', 0.04, 0.05); },
   solved: () => { [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, f, 0.4, 'sine', 0.08, i * 0.08)); },
@@ -150,6 +157,7 @@ const MOODS = {
   menu: { vol: 0.5, cut: 1400, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 66]], pluck: 0.55, tempo: 9 },
   play: { vol: 0.32, cut: 1100, chords: [[50, 57, 60, 65], [46, 53, 57, 62], [48, 55, 58, 64], [45, 52, 57, 60]], pluck: 0.4, tempo: 10 },
   dark: { vol: 0.34, cut: 700, chords: [[45, 52, 55, 60], [44, 51, 55, 58], [41, 48, 53, 56], [43, 50, 53, 58]], pluck: 0.25, tempo: 12 },
+  boss: { vol: 0.46, cut: 900, chords: [[38, 45, 50, 53], [41, 48, 53, 56], [36, 43, 48, 51], [39, 46, 51, 55]], pluck: 0.75, tempo: 5 },
   win: { vol: 0.45, cut: 1800, chords: [[48, 55, 60, 64], [53, 57, 60, 65], [55, 59, 62, 67], [48, 55, 64, 72]], pluck: 0.8, tempo: 6 },
 };
 let mood = 'menu', moodSeed = 0, timer = null, nextChord = 0, chordIx = 0, nextPluck = 0;

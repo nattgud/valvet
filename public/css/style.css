@@ -488,13 +488,44 @@ button.icon { width: var(--icon); height: var(--icon); flex: 0 0 auto; }
   .menu .row.two > * { font-size: 13px; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 }
 
-/* Det oändliga Valvet, nya salar, tips och bossnamn */
-.levels button small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
-.levels button.vault { border-color: rgba(95, 240, 220, 0.45); }
-.levels button.vault .n { color: #5ff0dc; font-size: 18px; }
-.levels .new { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 800; color: #1a1430; background: var(--accent); border-radius: 6px; padding: 2px 6px; }
-.chip.light, #dlg-stats b.light { color: #ffe08a; letter-spacing: 1px; white-space: nowrap; }
-#dlg-stats b.light { font-size: 16px; }
-.chip.low { color: #ff8a8a; border-color: rgba(255, 93, 108, 0.7); }
+/* Äventyrets karta: fem kapitel, fem lågor och Fyren */
+.quest { display: grid; gap: 10px; }
+.q-top { text-align: center; display: grid; gap: 2px; }
+.q-top b { font-family: "Cinzel", serif; font-size: 18px; }
+.q-top small { color: var(--muted); }
+.q-top.won b { color: #ffe9b0; text-shadow: 0 0 18px rgba(255, 211, 107, 0.8); }
+.flames { display: flex; justify-content: center; gap: 14px; padding: 6px 0 4px; }
+.flame { width: 16px; height: 22px; flex: 0 0 auto; display: inline-block; border-radius: 50% 50% 50% 50% / 68% 68% 32% 32%; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.22); }
+.flame.lit { background: radial-gradient(circle at 50% 78%, #fff 0 14%, var(--c) 55%); border-color: transparent; box-shadow: 0 0 14px var(--c); animation: flick 1.7s ease-in-out infinite alternate; }
+@keyframes flick { from { transform: scale(1, 0.96); } to { transform: scale(0.95, 1.08); } }
+.chapter { border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 14px; padding: 10px 12px; background: rgba(8, 10, 24, 0.55); text-align: left; }
+.chapter.shut { opacity: 0.5; border-left-color: var(--line); }
+.ch-head { display: flex; align-items: center; gap: 12px; }
+.ch-head small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+.ch-head b { font-family: "Cinzel", serif; color: var(--c); }
+.chapter.shut .ch-head b { color: var(--muted); }
+.chapter p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.path { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; margin-top: 8px; align-items: center; }
+.quest .node { margin: 0; padding: 0; width: 100%; min-width: 0; min-height: 0; height: 34px; border-radius: 9px; font-size: 13px; font-weight: 700; display: grid; place-items: center; background: rgba(40, 46, 84, 0.7); border: 1px solid var(--line); }
+.quest .node.done { background: rgba(255, 255, 255, 0.12); border-color: var(--c); color: var(--c); }
+.quest .node.now { background: var(--c); color: #14101f; border-color: #fff; box-shadow: 0 0 14px var(--c); opacity: 1; }
+.quest .node.sel { outline: 2px solid #fff; outline-offset: 1px; }
+.quest .node.boss { height: 40px; border-radius: 50% / 46%; font-size: 17px; }
+.chapter.end { border-left-width: 1px; display: grid; justify-items: center; padding: 8px; }
+.quest .node.top { width: 54px; height: 44px; font-size: 22px; }
+@media (max-width: 430px) { .path { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; } .quest .node { height: 40px; } }
+
+/* Namnet på salen eller kapitlet när den börjar */
+#title-card { position: fixed; left: 0; right: 0; top: 24%; z-index: 14; pointer-events: none; text-align: center; padding: 14px 16px; display: grid; gap: 4px; animation: card 3.6s ease both; text-shadow: 0 2px 12px #000, 0 0 4px #000; }
+#title-card[hidden] { display: none; }
+#title-card small { letter-spacing: 3px; text-transform: uppercase; font-size: 12px; color: #e9ebff; }
+#title-card b { font-family: "Cinzel", serif; font-size: clamp(20px, 5vmin, 30px); color: var(--c); }
+#title-card i { font-size: 15px; }
+#title-card.big { background: linear-gradient(180deg, transparent, rgba(5, 6, 14, 0.78) 22%, rgba(5, 6, 14, 0.78) 78%, transparent); padding: 34px 16px; }
+#title-card.big b { font-size: clamp(28px, 9vmin, 58px); }
+@keyframes card { 0% { opacity: 0; transform: translateY(10px); } 14%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+#dlg-text.hint { white-space: pre-line; font-size: 15px; max-height: 46vh; overflow: auto; }
+#dlg-stats { flex-wrap: wrap; }
+#dlg-stats .flames { flex: 1 0 100%; padding: 4px 0 8px; background: none; border: 0; }
 .toast.tip { animation-duration: 7.5s; border-color: rgba(255, 211, 107, 0.6); max-width: 440px; }
 .toast.boss { font-family: "Cinzel", serif; font-size: 24px; font-weight: 800; color: #ffe9b0; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; text-shadow: 0 2px 14px #000, 0 0 24px rgba(140, 90, 255, 0.9); }
