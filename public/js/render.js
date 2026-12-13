@@ -23,12 +23,15 @@ export const COLORS = {
   pit: '#03040a', nova: '#ffb547', novaDark: '#b8661f', ask: '#3fd6c6', askDark: '#17807a',
   beam: '#ff3b4e', ice: '#9fe8ff', gold: '#ffd36b', ghost: '#a594ff', bridge: '#7ef0ff',
 };
-const CHANNEL = ['#ff6b6b', '#ffd166', '#06d6a0', '#4cc9f0', '#c77dff', '#ff9f1c', '#f72585', '#a8e05f'];
-export function channelColor(ch) {
+// Mekanismernas färger. Aldrig bärnsten eller turkost: de betyder Nova och Ask. Varje färg har också en form,
+// så att de går att skilja åt även för den som ser färger dåligt. Ordningen: h, a, b, c, d, e, f, g.
+const CHANNEL = [['#7384ff', 'square'], ['#5aa2ff', 'circle'], ['#ff6fcf', 'square'], ['#b4f03c', 'triangle'], ['#ffffff', 'diamond'], ['#a970ff', 'diamond'], ['#ff4d55', 'triangle'], ['#ffb3c7', 'circle']];
+const channel = (ch) => {
   let h = 0;
   for (const c of String(ch)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return CHANNEL[h % CHANNEL.length];
-}
+};
+export const channelColor = (ch) => channel(ch)[0];
 const hash = (x, y) => {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -47,7 +50,7 @@ const hexRgb = (h) => `${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 
 // Var sin färg: det som bara gäller Nova är bärnstensgult, det som bara gäller Ask är turkost
 const roleColor = (role) => (role === 'nova' ? COLORS.nova : role === 'ask' ? COLORS.ask : '#c9cdf0');
 // Portalernas par har var sin färg och bokstav
-const PAIR = { A: '#5ab0ff', B: '#ff7ad1', C: '#8df06a', D: '#ffa24a', E: '#c38bff', F: '#ffe066', G: '#ff6b6b', H: '#4be3d0', J: '#b8e35a', K: '#ff9ac0', L: '#8fa8ff', M: '#f0f2ff' };
+const PAIR = { A: '#5ab0ff', B: '#ff7ad1', C: '#8df06a', D: '#ff4f6d', E: '#c38bff', F: '#ffe066', G: '#ff6b6b', H: '#6f7dff', J: '#b8e35a', K: '#ff9ac0', L: '#8fa8ff', M: '#f0f2ff' };
 const pairColor = (p) => PAIR[p] || channelColor(p);
 // De fyra tecknen på visare, väggar och sjungande stenar: sol, måne, stjärna och öga
 function symbol(g, n, x, y, r, col) {
@@ -989,11 +992,15 @@ export class Renderer {
   }
 
   pips(ctx, sx, sy, chans) {
-    const ts = this.ts, r = Math.max(2, ts * 0.07);
+    const ts = this.ts, r = Math.max(2.5, ts * 0.085);
     chans.forEach((ch, i) => {
-      ctx.fillStyle = channelColor(ch);
+      const [color, shape] = channel(ch), x = sx - (chans.length - 1) * r * 1.3 + i * r * 2.6;
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(sx - (chans.length - 1) * r * 1.3 + i * r * 2.6, sy, r, 0, Math.PI * 2);
+      if (shape === 'circle') ctx.arc(x, sy, r, 0, Math.PI * 2);
+      else if (shape === 'square') ctx.rect(x - r * 0.9, sy - r * 0.9, r * 1.8, r * 1.8);
+      else if (shape === 'triangle') { ctx.moveTo(x, sy - r * 1.15); ctx.lineTo(x + r * 1.15, sy + r * 0.9); ctx.lineTo(x - r * 1.15, sy + r * 0.9); ctx.closePath(); }
+      else { ctx.moveTo(x, sy - r * 1.25); ctx.lineTo(x + r * 1.25, sy); ctx.lineTo(x, sy + r * 1.25); ctx.lineTo(x - r * 1.25, sy); ctx.closePath(); }
       ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.6)';
       ctx.lineWidth = 1;
