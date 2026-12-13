@@ -3,6 +3,7 @@ import { Renderer } from './render.js';
 import { connect, call } from './session.js';
 import { Sim, normalizeLevel, validateLevel, TILE_CHARS, TILE_NAMES, ENTITY_DEFAULTS, ENTITY_NAMES, ROLE_ABILITIES, ABILITIES } from '../shared/sim.js';
 import { VERSION } from './config.js';
+import { watchUpdates } from './update.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -39,7 +40,8 @@ function blankLevel(w = 16, h = 11) {
 // Plockar ut det som editorn sparar, så att interna fält inte följer med
 function tidy(raw) {
   const L = normalizeLevel(raw);
-  const keep = ['type', 'x', 'y', 'role', 'out', 'needs', 'mode', 'invert', 'timer', 'on', 'dir', 'orient', 'rotating', 'fixed', 'charge', 'latch', 'to', 'speed'];
+  const keep = ['type', 'x', 'y', 'role', 'out', 'needs', 'mode', 'invert', 'timer', 'on', 'dir', 'orient', 'rotating', 'fixed', 'charge', 'latch', 'to', 'speed',
+    'heavy', 'name', 'grp', 'pair', 'linger', 'respawn', 'phase', 'phases', 'hold', 'range', 'period', 'up', 'fake', 'twin', 'n', 'sym', 'goal', 'off'];
   return {
     name: L.name, width: L.width, height: L.height, tiles: L.tiles,
     entities: L.entities.map((e) => Object.fromEntries(keep.filter((k) => e[k] !== undefined).map((k) => [k, clone(e[k])]))),
@@ -676,6 +678,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+watchUpdates(); // banan sparas hela tiden, så en omladdning tappar ingenting
 buildPalette();
 setTool('t:#');
 loadTemplates();

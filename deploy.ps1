@@ -58,11 +58,22 @@ if ($doClient) {
 DEST='$dest'
 case "`$DEST" in */public_html/$($cfg.path)) ;; *) echo "Wrong target: `$DEST"; exit 1;; esac
 mkdir -p "`$DEST"
-find "`$DEST" -mindepth 1 -delete
-tar -xzf /tmp/valvet-client.tar.gz -C "`$DEST" --no-same-owner --no-overwrite-dir
-chown -R ${owner}:${owner} "`$DEST"
-find "`$DEST" -type d -exec chmod 755 {} +
-find "`$DEST" -type f -exec chmod 644 {} +
+NEW=`$(mktemp -d)
+tar -xzf /tmp/valvet-client.tar.gz -C "`$NEW" --no-same-owner
+chown -R ${owner}:${owner} "`$NEW"
+find "`$NEW" -type d -exec chmod 755 {} +
+find "`$NEW" -type f -exec chmod 644 {} +
+# nginx keeps open files in memory for a minute. A new page could then get an old script under the new
+# version number, and that copy is stored for good. So: scripts first, then an nginx reload (which empties
+# the memory), and last the pages and version.json that tell everyone about the new version.
+find "`$DEST" -mindepth 1 ! -path "`$DEST/*.html" ! -path "`$DEST/version.json" -delete
+mkdir "`$NEW/.late"
+mv "`$NEW"/*.html "`$NEW/version.json" "`$NEW/.late/"
+(cd "`$NEW" && tar -cf - --exclude=./.late .) | tar -xpf - -C "`$DEST"
+nginx -t && systemctl reload nginx
+sleep 3
+for f in index.html editor.html version.json; do mv -f "`$NEW/.late/`$f" "`$DEST/`$f"; done
+rm -rf "`$NEW"
 rm -f /tmp/valvet-client.tar.gz
 echo "Client extracted to `$DEST"
 "@
@@ -108,6 +119,13 @@ location ^~ ${prefix}/ {
     proxy_send_timeout 3600s;
     client_max_body_size 256k;
 }
+# The pages and the version file must never be stored, or installed apps keep running an old version.
+# All other files have the version in their address and can be stored for good.
+location = /$($cfg.path)/ { root $($cfg.webroot); index index.html; expires -1; open_file_cache off; }
+location = /$($cfg.path)/index.html { root $($cfg.webroot); expires -1; open_file_cache off; }
+location = /$($cfg.path)/editor.html { root $($cfg.webroot); expires -1; open_file_cache off; }
+location = /$($cfg.path)/version.json { root $($cfg.webroot); expires -1; open_file_cache off; }
+location = /$($cfg.path)/manifest.webmanifest { root $($cfg.webroot); expires -1; open_file_cache off; }
 NGINX
 nginx -t && systemctl reload nginx
 for i in `$(seq 1 40); do

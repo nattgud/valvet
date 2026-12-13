@@ -7,6 +7,7 @@ import { Sim, ABILITIES, ROLE_NAMES } from '../shared/sim.js';
 import { makeStage, markFor, stageInfo, powersAt, CHAPTERS, POWERS, HALLS, PER, LAST, STAGES } from '../shared/adventure.js';
 import { BOSS_TIPS } from '../shared/story.js';
 import { VERSION } from './config.js';
+import { watchUpdates, checkUpdate, applyUpdate, updateReady, canReload, reloadNow } from './update.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -66,6 +67,7 @@ function screen(name) {
   for (const s of SCREENS) $('#scr-' + s).hidden = s !== name;
   $('#hud').hidden = !!name;
   if (!name) resetPageZoom();
+  else setTimeout(applyUpdate, 0); // en väntande ny version laddas så fort man är tillbaka i menyn
 }
 const overlayOpen = () => !$('#scr-pause').hidden || !$('#dlg').hidden || !$('#scr-wait').hidden;
 
@@ -171,6 +173,9 @@ function ensureNet() {
       app.connected = true;
       const r = await call(sock, 'hello', { cid, name: myName(), run: { seed: run().seed, stage: run().stage } });
       if (r.ok) resolve();
+      if (r.boot && app.boot && r.boot !== app.boot) roomGone();
+      app.boot = r.boot;
+      checkUpdate();
       updateWait();
     });
   });
@@ -213,6 +218,20 @@ function ensureNet() {
   sock.on('emote', (d) => addEmote(d.p, d.k));
   sock.on('toast', (d) => toast(d.text));
   return app.ready;
+}
+
+// Servern har startat om (oftast för en ny version) och då finns rummet inte kvar
+function roomGone() {
+  if (app.queued) { app.queued = false; showQueueCount(); if (!app.session) screen('menu'); }
+  if (!app.room || app.session?.local) return;
+  app.room = null;
+  endSession();
+  if (app.tv) return screen('tv');
+  history.replaceState(null, '', location.pathname);
+  const text = 'The game was just updated, so the room closed. Your journey is saved. Create a new room to go on.';
+  try { sessionStorage.setItem('valvet.note', text); } catch {}
+  screen('menu');
+  status('#m-status', text);
 }
 
 const partnerName = () => {
@@ -290,9 +309,21 @@ async function startLocal(level, ref, test = false) {
 
 async function nextLocal() {
   const ref = app.ref;
-  if (ref?.type === 'quest' && ref.stage < LAST) startQuest({ ...ref, stage: ref.stage + 1 });
+  if (ref?.type === 'quest' && ref.stage < LAST) {
+    const next = { ...ref, stage: ref.stage + 1 };
+    if (canReload()) updateAndResume(next); else startQuest(next);
+  }
   else if (app.test) location.href = 'editor.html';
   else { endSession(); screen('menu'); }
+}
+
+// Laddar den nya versionen och fortsätter i samma sal efteråt
+function updateAndResume(ref) {
+  try { sessionStorage.setItem('valvet.resume', JSON.stringify(ref)); } catch {}
+  reloadNow();
+}
+function takeSession(k) {
+  try { const v = sessionStorage.getItem('valvet.' + k); sessionStorage.removeItem('valvet.' + k); return v; } catch { return null; }
 }
 
 const startQuest = async (ref) => startLocal(await loadStage(ref), ref);
@@ -851,8 +882,10 @@ function openPause() {
   $('#ps-restart').textContent = app.session.local ? 'Restart level' : 'Vote to restart';
   $('#ps-view').hidden = app.session.local || !(app.room?.tv > 0);
   $('#ps-view').textContent = viewPref() === 'tv' ? 'Show the game on this phone' : 'Show the game on the TV only';
+  $('#ps-update').hidden = !(updateReady() && app.session.local && app.ref?.type === 'quest');
   $('#scr-pause').hidden = false;
 }
+$('#ps-update').onclick = () => updateAndResume(app.ref);
 $('#ps-resume').onclick = () => { $('#scr-pause').hidden = true; };
 $('#ps-hint').onclick = () => {
   $('#scr-pause').hidden = true;
@@ -1310,8 +1343,23 @@ function drawBackdrop(dt) {
   renderer.draw(sim, { me: -1, dt });
 }
 
+// ---------- Ny version ----------
+let hiddenAt = 0, told = false;
+document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); });
+const updateOpts = {
+  idle: () => !app.session && !app.queued && (app.tv ? !app.room?.players.some(Boolean) : !app.room),
+  onPending() {
+    if (!app.session?.local || app.ref?.type !== 'quest') return;
+    // Borta länge: börja om salen i den nya versionen. Annars byts versionen när salen är klar.
+    if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3 && app.phase !== 'outro' && canReload()) return updateAndResume(app.ref);
+    if (!told) toast('A new version is ready. It loads when you finish this hall.', 'tip');
+    told = true;
+  },
+};
+
 // ---------- Start ----------
 async function boot() {
+  watchUpdates(updateOpts);
   try {
     app.backdrop = new Sim(await fetchLevel('03-hall-of-mirrors'));
     app.backdrop.ents.filter((e) => e.type === 'mirror' && !e.rotating).forEach((e) => { e.orient = '\\'; });
@@ -1324,6 +1372,11 @@ async function boot() {
     if (lv) return startLocal(lv, { type: 'test' }, true);
   }
   screen('menu');
+  let again = null;
+  try { again = JSON.parse(takeSession('resume')); } catch {}
+  if (again?.type === 'quest') startQuest(again);
+  const note = takeSession('note');
+  if (note) status('#m-status', note);
   ensureNet().catch(() => {}); // anslut direkt så att kö-räknaren på Quick match syns
   const code = params.get('room') || params.get('rum');
   const bana = params.get('level') || params.get('bana');

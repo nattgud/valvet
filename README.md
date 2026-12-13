@@ -45,6 +45,7 @@ shared/bot.js        The bot partner
 shared/levels/       The handmade halls (the landmarks of the journey) and campaign.json
 server/              Express + Socket.IO: rooms, matchmaking, saved levels
 public/              The client: game, editor, styles and icons
+public/js/update.js  Reloads open and installed games when version.json shows a newer build
 tools/               Level and bot tests (solutions.mjs), build and icons
 ```
 

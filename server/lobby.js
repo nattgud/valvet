@@ -217,6 +217,9 @@ class Room {
   }
 }
 
+// Nytt för varje start av servern, så att klienten förstår att gamla rum är borta
+const BOOT = Date.now().toString(36);
+
 export class Lobby {
   constructor(io, { levels, store }) {
     this.io = io;
@@ -303,7 +306,7 @@ export class Lobby {
         const idx = r.slots.findIndex((s) => s && s.cid === socket.data.cid && !s.connected);
         if (idx >= 0) { r.attach(socket, idx); rejoined = r.code; break; }
       }
-      reply({ ok: true, rejoined });
+      reply({ ok: true, rejoined, boot: BOOT });
     });
     on('run', (d) => this.setRun(socket, d));
 

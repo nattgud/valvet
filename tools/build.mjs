@@ -41,6 +41,9 @@ for (const f of walk(client)) {
   }
 }
 
+// Spelet läser den här filen för att se om det finns en nyare version än den som körs
+fs.writeFileSync(path.join(client, 'version.json'), JSON.stringify({ version: TS }));
+
 // Servern
 fs.mkdirSync(server, { recursive: true });
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
