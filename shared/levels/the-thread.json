@@ -1,0 +1,74 @@
+{
+  "id": "the-thread",
+  "name": "The Thread",
+  "chapter": 1,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "hint": "Stand so that the straight line between you passes through the crystals. In the second room one single line has to touch both.",
+  "tiles": [
+    "#################",
+    "#.....#......####",
+    "#N....#..b...#.E#",
+    "#..a..1......2..#",
+    "#K....#....c.#.E#",
+    "#.....#......####",
+    "#################"
+  ],
+  "legend": {
+    "1": {
+      "type": "door",
+      "needs": [
+        "a"
+      ]
+    },
+    "2": {
+      "type": "door",
+      "needs": [
+        "b",
+        "c"
+      ],
+      "latch": true
+    },
+    "a": {
+      "type": "crystal",
+      "out": "a",
+      "latch": true
+    },
+    "b": {
+      "type": "crystal",
+      "out": "b",
+      "charge": 0.3
+    },
+    "c": {
+      "type": "crystal",
+      "out": "c",
+      "charge": 0.3
+    }
+  },
+  "intro": [
+    {
+      "who": "nova",
+      "text": "Ask, look. There is a light between us. It follows when I move."
+    },
+    {
+      "who": "ask",
+      "text": "A thread. It bends around nothing. Straight from you to me."
+    },
+    {
+      "who": "vault",
+      "text": "WHAT IS BOUND TOGETHER GIVES LIGHT."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "It went out when the wall came between us."
+    },
+    {
+      "who": "nova",
+      "text": "Then we make sure that nothing comes between us."
+    }
+  ]
+}

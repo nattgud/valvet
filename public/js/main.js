@@ -3,7 +3,8 @@ import { Renderer, COLORS } from './render.js';
 import { Input } from './input.js';
 import { sfx, unlockAudio, isMuted, setMuted, isMusicOn, setMusicOn, setMusicMood, setMusicDucked } from './audio.js';
 import { NetSession, LocalSession, WatchSession, connect, call } from './session.js';
-import { Sim, ABILITIES, ROLE_NAMES } from '../shared/sim.js';
+import { Sim, ABILITIES, ROLE_NAMES, MAX_LIGHT } from '../shared/sim.js';
+import { makeFloor, nextLight, restFloor, isBossFloor } from '../shared/vault.js';
 import { VERSION } from './config.js';
 
 const $ = (s) => document.querySelector(s);
@@ -36,7 +37,7 @@ const FAIL = {
   bridge: 'No pit in front of you. Stand at the edge and face it.',
   magnet: 'No metal crate in the direction you face.',
 };
-const DEATH = { laser: 'got burned by a laser beam', sentry: 'got caught by a sentry', fall: 'fell into the darkness' };
+const DEATH = { laser: 'got burned by a laser beam', sentry: 'got caught by a sentry', fall: 'fell into the darkness', shade: 'was swallowed by a Shade', boss: 'was struck down' };
 const WHO = { nova: 'Nova', ask: 'Ask', story: 'Narrator', vault: 'The Vault' };
 
 const app = {
@@ -74,7 +75,7 @@ function toast(text, cls = '') {
   el.className = 'toast ' + cls;
   el.textContent = text;
   $('#toasts').appendChild(el);
-  setTimeout(() => el.remove(), 3300);
+  setTimeout(() => el.remove(), cls === 'tip' ? 7600 : 3300);
   while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
 }
 function status(sel, text, err) {
@@ -104,8 +105,52 @@ async function loadCampaign() {
   }
 }
 
-function levelButtons(container, { selected, onPick, disabled }) {
+// Kampanjen har fått nya salar mellan de gamla. Den som redan spelat behåller allt som var upplåst,
+// och de nya salarna märks NEW.
+function migrateProgress() {
+  if (store.get('campaignV', 1) >= 2) return;
+  const had = store.get('progress', 0);
+  if (had > 0) {
+    const old = app.campaign.filter((l) => /^\d/.test(l.id));
+    const at = had < old.length ? old[had].index : app.campaign.length;
+    store.set('fresh', app.campaign.filter((l) => l.index < at && !/^\d/.test(l.id)).map((l) => l.id));
+    store.set('progress', at);
+  }
+  store.set('campaignV', 2);
+}
+function cleared(index) {
+  store.set('progress', Math.max(progress(), index + 1));
+  store.set('fresh', store.get('fresh', []).filter((id) => id !== app.campaign[index]?.id));
+}
+
+// ---------- Det oändliga Valvet ----------
+const vaultOpen = () => progress() > (app.campaign.find((l) => l.id === 'the-warden')?.index ?? 0);
+const vaultBest = () => store.get('vaultBest', 0); // högsta klarade våningen
+function vaultCleared(floor) { if (floor > vaultBest()) { store.set('vaultBest', floor); return true; } return false; }
+const newRun = (floor) => ({ type: 'vault', floor, seed: Math.floor(Math.random() * 1e9), light: nextLight(5, 0) });
+const lightText = (n) => '✦'.repeat(Math.max(0, n)) + '✧'.repeat(Math.max(0, MAX_LIGHT - n));
+function vaultButtons(container, { selected, onVault, disabled }) {
+  const h = document.createElement('div');
+  h.className = 'act';
+  h.textContent = 'The Endless Vault';
+  container.appendChild(h);
+  const add = (floor, label, sub) => {
+    const b = document.createElement('button');
+    b.className = 'vault' + (selected === floor ? ' sel' : '');
+    b.innerHTML = `<span class="n">${vaultOpen() ? '∞' : '🔒'}</span><span>${label}<small>${sub}</small></span>`;
+    b.disabled = !vaultOpen() || disabled;
+    b.onclick = () => onVault(floor);
+    container.appendChild(b);
+  };
+  const best = vaultBest(), rest = restFloor(best + 1);
+  add(1, 'Go down from floor 1', !vaultOpen() ? 'Opens when you have beaten The Warden' : best ? `Best so far: floor ${best}` : 'New halls every time, a boss every fifth floor');
+  if (rest > 1) add(rest, `Continue from floor ${rest}`, 'Where you beat your last boss');
+}
+
+function levelButtons(container, { selected, onPick, disabled, onVault, vault }) {
   container.innerHTML = '';
+  vaultButtons(container, { selected: vault, onVault, disabled });
+  const fresh = store.get('fresh', []);
   let act = null;
   const done = progress();
   for (const l of app.campaign) {
@@ -119,7 +164,7 @@ function levelButtons(container, { selected, onPick, disabled }) {
     const b = document.createElement('button');
     const locked = l.index > done;
     b.className = (l.index < done ? 'done ' : '') + (selected === l.index ? 'sel' : '');
-    b.innerHTML = `<span class="n">${locked ? '🔒' : l.index + 1}</span><span>${esc(l.name)}</span>`;
+    b.innerHTML = `<span class="n">${locked ? '🔒' : l.index + 1}</span><span>${esc(l.name)}</span>${fresh.includes(l.id) ? '<i class="new">NEW</i>' : ''}`;
     b.disabled = locked || disabled;
     b.onclick = () => onPick(l.index);
     container.appendChild(b);
@@ -162,7 +207,8 @@ function ensureNet() {
   sock.on('play', () => { app.phase = 'play'; closeDialog(); });
   sock.on('outro', (d) => {
     app.phase = 'outro';
-    if (d.ref?.type === 'campaign' && !app.tv) store.set('progress', Math.max(progress(), d.ref.index + 1));
+    if (d.ref?.type === 'campaign' && !app.tv) cleared(d.ref.index);
+    if (d.ref?.type === 'vault' && !app.tv && !d.stats.failed) d.stats.record = vaultCleared(d.ref.floor);
     setTimeout(() => showStory(d.lines, 'outro', { stats: d.stats, hasNext: d.hasNext }), 700);
   });
   sock.on('ready', (r) => updateDialogWait(r));
@@ -237,12 +283,17 @@ async function startLocal(level, ref, test = false) {
 
 async function nextLocal() {
   const ref = app.ref;
-  if (ref?.type === 'campaign' && app.campaign[ref.index + 1]) {
+  if (ref?.type === 'vault' && app.session) {
+    const sim = app.session.sim;
+    startVault(sim.failed ? newRun(restFloor(ref.floor)) : { ...ref, floor: ref.floor + 1, light: nextLight(ref.floor, sim.light) });
+  } else if (ref?.type === 'campaign' && app.campaign[ref.index + 1]) {
     const l = app.campaign[ref.index + 1];
     startLocal(await fetchLevel(l.id), { type: 'campaign', index: l.index });
   } else if (app.test) location.href = 'editor.html';
   else { endSession(); screen('menu'); }
 }
+
+const startVault = (ref) => startLocal(makeFloor(ref.seed, ref.floor, ref.light), ref);
 
 // ---------- Banans gränssnitt ----------
 function setupLevelUI() {
@@ -308,8 +359,7 @@ function updateHud(force) {
     if (!force && (hudT += 1) % 10) return;
     const pl = app.room?.players || [];
     $('#hud-sub').textContent = `Nova: ${pl[0]?.name || '–'} · Ask: ${pl[1]?.name || '–'} · Room ${app.room?.code || ''}`;
-    $('#hud-shards').hidden = !sim.totalShards;
-    $('#hud-shards').textContent = `◆ ${sim.shards}/${sim.totalShards}`;
+    shardChip(sim);
     return;
   }
   for (const ab of app.abBtns) {
@@ -328,8 +378,16 @@ function updateHud(force) {
   else if (s.local) sub = `You control ${role} · swap with ⇄`;
   else sub = `You are ${role} · ${partnerName()} is ${ROLE_NAMES[s.sim.players[1 - s.me].role]}`;
   $('#hud-sub').textContent = sub;
-  $('#hud-shards').hidden = !sim.totalShards;
-  $('#hud-shards').textContent = `◆ ${sim.shards}/${sim.totalShards}`;
+  shardChip(sim);
+}
+// I det oändliga Valvet visas ljusen som är kvar, annars hittade minnesfragment
+function shardChip(sim) {
+  const el = $('#hud-shards'), light = sim.level.light > 0;
+  el.hidden = !light && !sim.totalShards;
+  el.textContent = light ? (innerWidth < 480 ? `✦ ${sim.light}` : lightText(sim.light)) : `◆ ${sim.shards}/${sim.totalShards}`;
+  el.title = light ? 'Light: every fall costs one' : 'Memory shards';
+  el.classList.toggle('light', light);
+  el.classList.toggle('low', light && sim.light <= 2);
 }
 
 function setBanner(text) {
@@ -372,16 +430,80 @@ function handleEvents(evs) {
         sfx('complete');
         if (s.local) {
           app.phase = 'outro';
-          if (app.ref?.type === 'campaign') store.set('progress', Math.max(progress(), app.ref.index + 1));
+          const vault = app.ref?.type === 'vault';
+          if (app.ref?.type === 'campaign') cleared(app.ref.index);
           const sim = s.sim;
           const stats = { time: Math.round(sim.time), deaths: sim.deaths, shards: sim.shards, total: sim.totalShards };
-          const hasNext = !app.test && app.ref?.type === 'campaign' && !!app.campaign[app.ref.index + 1];
+          if (vault) Object.assign(stats, { floor: app.ref.floor, light: sim.light, record: vaultCleared(app.ref.floor), boss: isBossFloor(app.ref.floor) });
+          const hasNext = vault || !app.test && app.ref?.type === 'campaign' && !!app.campaign[app.ref.index + 1];
           setTimeout(() => showStory(app.test ? [] : sim.level.outro, 'outro', { stats, hasNext }), 700);
         }
         break;
+      case 'lost':
+        sfx('lost');
+        if (s.local) {
+          app.phase = 'outro';
+          const sim = s.sim;
+          setTimeout(() => showStory([], 'outro', { hasNext: true, stats: { time: Math.round(sim.time), deaths: sim.deaths, floor: app.ref?.floor || 1, light: 0, failed: true } }), 700);
+        }
+        break;
+      case 'crystal': renderer.addFx('ring', e.x, e.y, '#fff3cf'); sfx('crystal'); break;
+      case 'cut': renderer.addFx('burst', e.x, e.y, '#a98bff'); sfx('cut'); break;
+      case 'bossWake': {
+        const b = s.sim.ents.find((x) => x.type === 'boss');
+        sfx('bossWake');
+        toast(b?.name || 'The Warden', 'boss');
+        break;
+      }
+      case 'sever':
+        renderer.addFx('burst', e.x, e.y, '#ffd36b'); renderer.addFx('ring', e.x, e.y, '#ffd36b');
+        sfx('sever'); navigator.vibrate?.([40, 40, 80]);
+        break;
+      case 'bossDead':
+        for (const [dx, dy] of [[0, 0], [-0.7, 0.3], [0.7, -0.3], [0, -0.8]]) renderer.addFx('burst', e.x + dx, e.y + dy, '#ffe9b0');
+        renderer.addFx('ring', e.x, e.y, '#ffd36b');
+        sfx('bossDead'); navigator.vibrate?.(250);
+        toast('The way is open.', 'boss');
+        break;
       default:
-        if (['lantern', 'lever', 'mirror', 'plateOn', 'plateOff', 'doorOpen', 'doorClose', 'bridgeEnd'].includes(e.t)) sfx(e.t);
+        if (['crystalOff', 'wake', 'bossAim', 'lantern', 'lever', 'mirror', 'plateOn', 'plateOff', 'doorOpen', 'doorClose', 'bridgeEnd'].includes(e.t)) sfx(e.t);
     }
+  }
+}
+
+// Första gången man möter något nytt förklaras det med en mening, en enda gång
+const TIPS = {
+  thread: 'The light between you is the Thread. It is always a straight line, and walls, closed doors and lasers break it.',
+  crystal: 'Crystals light up when the Thread touches them.',
+  gold: 'A gold frame means it stays that way. Without gold it goes back after a while.',
+  shade: 'A Shade hunts the nearest of you. The Thread cuts right through it.',
+  boss: 'Stand on opposite sides and keep the Thread through it until the ring is full.',
+  shell: 'The Thread slides off the shell. Light the crystal with the same colour to break it.',
+  light: 'Every fall costs one light ✦. Memory shards give one back, and a beaten boss fills them all.',
+};
+let tipT = 0;
+function showTips(s) {
+  const now = performance.now();
+  if (now < tipT || app.test) return;
+  tipT = now + 500;
+  const seen = store.get('tips', []), p = s.player, sim = s.sim;
+  const near = (e) => { const [x, y] = sim.entPos(e); return Math.hypot(x - p.x, y - p.y) < 6; };
+  const has = (fn) => sim.ents.some((e) => fn(e) && near(e));
+  const test = {
+    thread: () => sim.time > 1.5 && !!sim.threadLine(),
+    crystal: () => has((e) => e.type === 'crystal'),
+    shade: () => has((e) => e.type === 'shade' && sim.present(e)),
+    boss: () => has((e) => e.type === 'boss' && e.mode !== 'sleep' && e.mode !== 'dead'),
+    shell: () => has((e) => e.type === 'boss' && e.shut && e.mode !== 'sleep' && e.mode !== 'dead'),
+    gold: () => has((e) => e.latch && (e.type === 'crystal' || e.type === 'door')),
+    light: () => !!sim.level.light,
+  };
+  for (const k of Object.keys(test)) {
+    if (seen.includes(k) || !test[k]()) continue;
+    store.set('tips', [...seen, k]);
+    toast(TIPS[k], 'tip');
+    tipT = now + 7500;
+    return;
   }
 }
 
@@ -426,8 +548,13 @@ function renderDialog() {
     $('#dlg-text').className = line.who === 'vault' ? 'vault' : '';
   } else {
     $('#dlg-avatar').className = 'avatar vault';
-    $('#dlg-who').textContent = d.kind === 'hint' ? 'Hint' : 'Level complete';
-    $('#dlg-text').textContent = d.kind === 'hint' ? d.text : 'Well done, you made it through the hall together!';
+    const st = d.stats || {}, v = d.kind !== 'hint' && st.floor;
+    $('#dlg-who').textContent = d.kind === 'hint' ? 'Hint' : v ? (st.failed ? 'The light went out' : `Floor ${st.floor} cleared`) : 'Level complete';
+    $('#dlg-text').textContent = d.kind === 'hint' ? d.text
+      : !v ? 'Well done, you made it through the hall together!'
+      : st.failed ? (restFloor(st.floor) === st.floor ? `Floor ${st.floor} was too dark. The Vault rearranges its halls, and you try again.` : `You made it to floor ${st.floor}. You wake up on floor ${restFloor(st.floor)}, and the halls have changed.`)
+      : st.boss ? 'It let go. All your lights are burning again.'
+      : st.record ? 'Deeper than you have ever been.' : 'The stairs go on downwards.';
     $('#dlg-text').className = '';
   }
   $('#dlg-step').textContent = d.lines.length > 1 ? `${d.i + 1} / ${d.lines.length}` : '';
@@ -435,13 +562,15 @@ function renderDialog() {
   if (showStats) {
     const st = d.stats;
     $('#dlg-stats').innerHTML = `<div><b>${fmtTime(st.time)}</b><small>Time</small></div><div><b>${st.deaths}</b><small>Falls</small></div>` +
-      (st.total ? `<div><b>${st.shards}/${st.total}</b><small>Shards</small></div>` : '');
+      (st.floor ? `<div><b class="light">${lightText(st.boss ? MAX_LIGHT : st.light)}</b><small>Light</small></div>` : '') +
+      (st.total && !st.floor ? `<div><b>${st.shards}/${st.total}</b><small>Shards</small></div>` : '');
   }
   const btn = $('#dlg-next');
   btn.disabled = false;
   if (!atEnd) btn.textContent = 'Continue';
   else if (d.kind === 'intro') btn.textContent = 'We are ready!';
   else if (d.kind === 'hint') btn.textContent = 'Close';
+  else if (d.stats?.floor) btn.textContent = d.stats.failed ? 'Try again' : 'Next floor';
   else btn.textContent = d.hasNext ? 'Next hall' : app.test ? 'To the editor' : 'Done';
   status('#dlg-wait', '');
   if (atEnd && d.waiting) waitingText();
@@ -519,7 +648,12 @@ function updateLobby() {
   const sel = r.ref.type === 'campaign' ? r.ref.index : -1;
   levelButtons($('#lb-levels'), {
     selected: sel,
+    vault: r.ref.type === 'vault' ? r.ref.floor : -1,
     disabled: !r.host,
+    onVault: async (floor) => {
+      const res = await call(app.sock, 'room:select', { ref: { type: 'vault', floor } });
+      if (!res.ok) status('#lb-status', res.error || 'Could not select the level.', true);
+    },
     onPick: async (index) => {
       const res = await call(app.sock, 'room:select', { ref: { type: 'campaign', index } });
       if (!res.ok) status('#lb-status', res.error || 'Could not select the level.', true);
@@ -625,6 +759,7 @@ $('#m-solo').onclick = () => {
   screen('solo');
   showSoloRole();
   levelButtons($('#solo-levels'), {
+    onVault: (floor) => { unlockAudio(); startVault(newRun(floor)); },
     onPick: async (index) => { unlockAudio(); startLocal(await fetchLevel(app.campaign[index].id), { type: 'campaign', index }); },
   });
 };
@@ -987,6 +1122,7 @@ function frame(now) {
     if (app.pad) drawPad(p);
     else renderer.draw(sim, { me: s.me, dt, pings: app.pings, emotes: app.emotes, aims, bridgePreview });
     updateHud();
+    if (playing) showTips(s);
   } else drawBackdrop(dt);
 }
 
@@ -1152,6 +1288,7 @@ function drawBackdrop(dt) {
 // ---------- Start ----------
 async function boot() {
   try { await loadCampaign(); } catch (e) { console.error(e); toast('Could not load the levels.', 'warn'); }
+  migrateProgress();
   try {
     app.backdrop = new Sim(await fetchLevel('03-hall-of-mirrors'));
     app.backdrop.ents.filter((e) => e.type === 'mirror' && !e.rotating).forEach((e) => { e.orient = '\\'; });

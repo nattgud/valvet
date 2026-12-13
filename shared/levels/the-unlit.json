@@ -1,0 +1,155 @@
+{
+  "id": "the-unlit",
+  "name": "The Unlit",
+  "chapter": 5,
+  "abilities": {
+    "nova": [
+      "lantern",
+      "freeze",
+      "link"
+    ],
+    "ask": [
+      "push",
+      "bridge",
+      "magnet"
+    ]
+  },
+  "dark": true,
+  "hint": "Everything you know counts here: opposite sides, crystals against the shell, the Thread against the Shades, and step aside when it stares.",
+  "tiles": [
+    "#####################",
+    "#................#..#",
+    "#........#.......#..#",
+    "#....a.......c...#..#",
+    "#................#..#",
+    "#.N..............#.E#",
+    "#.P..............Z..#",
+    "#.K..............#.E#",
+    "#................#..#",
+    "#....#.......b...#..#",
+    "#........#.......#..#",
+    "#................#..#",
+    "#####################"
+  ],
+  "legend": {
+    "Z": {
+      "type": "door",
+      "needs": [
+        "z"
+      ],
+      "latch": true
+    },
+    "P": {
+      "type": "checkpoint"
+    },
+    "a": {
+      "type": "crystal",
+      "out": "a",
+      "charge": 0.4,
+      "linger": 8
+    },
+    "b": {
+      "type": "crystal",
+      "out": "b",
+      "charge": 0.4,
+      "linger": 8
+    },
+    "c": {
+      "type": "crystal",
+      "out": "c",
+      "charge": 0.4,
+      "linger": 7
+    }
+  },
+  "entities": [
+    {
+      "type": "boss",
+      "x": 10,
+      "y": 6,
+      "out": "z",
+      "name": "The Unlit",
+      "hold": 2.2,
+      "range": 12,
+      "phases": [
+        {
+          "speed": 1.5
+        },
+        {
+          "speed": 1.7,
+          "shield": [
+            "a"
+          ]
+        },
+        {
+          "speed": 1.8,
+          "dash": 5
+        },
+        {
+          "speed": 1.9,
+          "shield": [
+            "b"
+          ]
+        },
+        {
+          "speed": 2.2,
+          "shield": [
+            "c"
+          ],
+          "dash": 4
+        }
+      ]
+    },
+    {
+      "type": "shade",
+      "speed": 1.6,
+      "respawn": 9,
+      "x": 15,
+      "y": 2,
+      "phase": 1
+    },
+    {
+      "type": "shade",
+      "speed": 1.6,
+      "respawn": 9,
+      "x": 15,
+      "y": 10,
+      "phase": 3
+    }
+  ],
+  "intro": [
+    {
+      "who": "vault",
+      "text": "I AM THE LAST LOCK. I WAS BUILT TO KEEP THE DARK IN."
+    },
+    {
+      "who": "nova",
+      "text": "And nobody ever came to relieve it."
+    },
+    {
+      "who": "ask",
+      "text": "Then that is what we are here for."
+    },
+    {
+      "who": "vault",
+      "text": "SHOW ME WHAT YOU ARE."
+    }
+  ],
+  "outro": [
+    {
+      "who": "vault",
+      "text": "TWO. YOU ARE TWO."
+    },
+    {
+      "who": "story",
+      "text": "The Vault goes silent. Then, floor by floor, all the way up to the mountain, it begins to shine."
+    },
+    {
+      "who": "nova",
+      "text": "It goes on downwards too. Can you see? There is no bottom."
+    },
+    {
+      "who": "ask",
+      "text": "One more floor, then."
+    }
+  ]
+}

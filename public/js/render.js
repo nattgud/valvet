@@ -693,6 +693,9 @@ export class Renderer {
     for (const e of tall) this.drawEnt(ctx, sim, e, o, dt);
     if (o.editor) for (const s of o.spawns || []) this.drawPlayer(ctx, { role: s.role, x: s.x + 0.5, y: s.y + 0.5, dir: [0, 1], alive: true, lantern: false }, 0, false);
 
+    // Tråden mellan spelarna
+    if (!o.editor && !sim.level.dark) this.drawThread(ctx, sim, o, dt);
+
     // Laser
     for (const b of sim.beams) this.drawBeam(ctx, b.pts);
 
@@ -707,7 +710,7 @@ export class Renderer {
 
     for (const a of o.aims || []) this.drawAim(ctx, a.x, a.y, a.color);
 
-    if (sim.level.dark && !o.editor) this.drawDark(ctx, sim, o);
+    if (sim.level.dark && !o.editor) { this.drawDark(ctx, sim, o); this.drawThread(ctx, sim, o, dt); }
     this.drawFx(ctx, dt);
     if (!o.editor) {
       if (!this.lite) this.drawGlow(ctx, sim, o);
@@ -863,6 +866,8 @@ export class Renderer {
           ctx.fillStyle = 'rgba(0,0,0,0.25)';
           ctx.fillRect(sx + ts * 0.1, sy + ts * 0.1, ts * 0.8, ts * 0.8);
         }
+        // Guldram: dörren förblir öppen när den väl har öppnats
+        if (e.latch) { ctx.strokeStyle = COLORS.gold; ctx.lineWidth = Math.max(1.5, ts * 0.06); ctx.strokeRect(sx + ts * 0.04, sy + ts * 0.04, ts * 0.92, ts * 0.92); }
         if (e.timer > 0 && e.open && e.openUntil > sim.time) this.timerArc(ctx, cx, cy, ts * 0.42, (e.openUntil - sim.time) / e.timer, '#c9b4ff');
         this.pips(ctx, cx, sy + ts * 0.5, e.needs || []);
         if (e.mode === 'any' && (e.needs || []).length > 1 && ts > 22) {
@@ -1033,10 +1038,13 @@ export class Renderer {
           ctx.shadowBlur = 0;
         });
         if (e.charge > 0 && !e.active && charge > 0) this.timerArc(ctx, cx, cy, ts * 0.45, charge, '#ff9fb0');
-        if (e.latch && e.active) { ctx.strokeStyle = COLORS.gold; ctx.lineWidth = 2; ctx.strokeRect(sx + ts * 0.1, sy + ts * 0.1, ts * 0.8, ts * 0.8); }
+        if (e.latch) { ctx.strokeStyle = COLORS.gold; ctx.lineWidth = 2; ctx.strokeRect(sx + ts * 0.1, sy + ts * 0.1, ts * 0.8, ts * 0.8); }
         this.pips(ctx, cx, sy + ts * 0.92, [e.out]);
         break;
       }
+      case 'crystal': this.drawCrystal(ctx, sim, e, o, cx, cy); return;
+      case 'shade': this.drawShade(ctx, sim, e, o, dt, frozen); return;
+      case 'boss': this.drawBoss(ctx, sim, e, o, dt, frozen); return;
       case 'sentry': {
         const p = o.editor ? { x: e.x + 0.5, y: e.y + 0.5 } : this.smooth('e' + e.id, e.px, e.py, dt, 20);
         const [qx, qy] = this.toScreen(p.x, p.y);
@@ -1084,6 +1092,159 @@ export class Renderer {
       ctx.fillRect(sx, sy, ts, ts);
       this.timerArc(ctx, cx, cy, ts * 0.48, (e.frozenUntil - sim.time) / ABILITIES.freeze.duration, COLORS.ice);
     }
+  }
+
+  // Tråden: spelets kännetecken. Hel = varmt ljus från Nova till Ask. Bruten = två slocknande stumpar.
+  drawThread(ctx, sim, o, dt) {
+    const [a, b] = sim.players.map((p, i) => (i === o.me ? p : this.disp.get('p' + i) || p));
+    if (!sim.players[0].alive || !sim.players[1].alive) { this.threadA = 0; return; }
+    const ts = this.ts, whole = !!sim.threadLine();
+    this.threadA = (this.threadA || 0) + ((whole ? 1 : 0) - (this.threadA || 0)) * Math.min(1, dt * 14);
+    const A = this.threadA;
+    const [x0, y0] = this.toScreen(a.x, a.y - 0.05), [x1, y1] = this.toScreen(b.x, b.y - 0.05);
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+    if (len < ts * 0.5) return;
+    const ux = dx / len, uy = dy / len;
+    ctx.save();
+    ctx.lineCap = 'round';
+    if (A > 0.03) {
+      // Strängen darrar lätt men ligger alltid på den raka linjen som räknas
+      const n = Math.max(2, Math.min(16, Math.round(len / (ts * 0.6))));
+      ctx.beginPath();
+      for (let i = 0; i <= n; i++) {
+        const k = i / n, w = Math.sin(k * Math.PI) * Math.sin(this.t * 9 + k * 14) * ts * 0.035;
+        const px = x0 + dx * k - uy * w, py = y0 + dy * k + ux * w;
+        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, '#ffc069'); g.addColorStop(0.5, '#fff6dc'); g.addColorStop(1, '#5ff0dc');
+      ctx.strokeStyle = g;
+      ctx.globalAlpha = 0.16 * A; ctx.lineWidth = ts * 0.3; ctx.stroke();
+      ctx.globalAlpha = 0.4 * A; ctx.lineWidth = ts * 0.12; ctx.stroke();
+      ctx.globalAlpha = A; ctx.lineWidth = Math.max(1.5, ts * 0.045); ctx.stroke();
+      // Ljus som vandrar mellan er, åt båda hållen
+      for (let j = 0; j < 4; j++) {
+        const k = (this.t * 0.45 + j / 4) % 1, q = j % 2 ? k : 1 - k;
+        ctx.fillStyle = '#fffbe8'; ctx.globalAlpha = A * Math.sin(k * Math.PI);
+        ctx.beginPath(); ctx.arc(x0 + dx * q, y0 + dy * q, ts * 0.055, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (A < 0.97) {
+      ctx.setLineDash([ts * 0.07, ts * 0.11]);
+      ctx.lineWidth = Math.max(1.5, ts * 0.045);
+      ctx.globalAlpha = 0.55 * (1 - A);
+      const l = Math.min(ts * 1.1, len * 0.35);
+      ctx.strokeStyle = '#ffc069'; ctx.beginPath(); ctx.moveTo(x0 + ux * ts * 0.3, y0 + uy * ts * 0.3); ctx.lineTo(x0 + ux * l, y0 + uy * l); ctx.stroke();
+      ctx.strokeStyle = '#5ff0dc'; ctx.beginPath(); ctx.moveTo(x1 - ux * ts * 0.3, y1 - uy * ts * 0.3); ctx.lineTo(x1 - ux * l, y1 - uy * l); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Skuggans och bossens kropp: en mörk flamma med ögon
+  wraith(g, s, r, eye, frozen) {
+    const gr = g.createRadialGradient(0, -r * 0.1, r * 0.1, 0, 0, r * 1.15);
+    gr.addColorStop(0, frozen ? '#4d7f9e' : '#2a1746'); gr.addColorStop(0.7, frozen ? '#2c5875' : '#120a26'); gr.addColorStop(1, 'rgba(10,5,25,0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(0, 0, r * 1.15, 0, Math.PI * 2); g.fill();
+    g.fillStyle = frozen ? '#39708f' : '#170c2e';
+    g.strokeStyle = frozen ? COLORS.ice : '#8a5cff'; g.lineWidth = Math.max(1, r * 0.07);
+    g.beginPath();
+    g.moveTo(-r * 0.72, r * 0.75);
+    g.bezierCurveTo(-r * 0.95, -r * 0.4, -r * 0.45, -r * 0.95, 0, -r * 0.95);
+    g.bezierCurveTo(r * 0.45, -r * 0.95, r * 0.95, -r * 0.4, r * 0.72, r * 0.75);
+    for (let i = 1; i <= 6; i++) g.lineTo(r * (0.72 - i * 0.24), r * (i % 2 ? 0.48 : 0.8));
+    g.closePath(); g.fill(); g.stroke();
+    if (eye) {
+      g.fillStyle = eye; g.shadowColor = eye; g.shadowBlur = r * 0.35;
+      for (const k of [-1, 1]) { g.beginPath(); g.ellipse(k * r * 0.28, -r * 0.2, r * 0.13, r * 0.2, k * 0.25, 0, Math.PI * 2); g.fill(); }
+      g.shadowBlur = 0;
+    }
+  }
+
+  drawShade(ctx, sim, e, o, dt, frozen) {
+    if (!o.editor && !sim.present(e)) { this.disp.delete('e' + e.id); return; }
+    const ts = this.ts;
+    const p = o.editor ? { x: e.x + 0.5, y: e.y + 0.5 } : this.smooth('e' + e.id, e.px, e.py, dt, 20);
+    const [x, y] = this.toScreen(p.x, p.y);
+    const st = frozen ? 'f' : e.awake || o.editor ? 'a' : 's';
+    const key = `shade:${st}`;
+    const c = this.sprite(key, 1.2, 1.2, (g, s) => this.wraith(g, s, s * 0.46, st === 's' ? '#6b5a99' : '#f2e6ff', frozen));
+    const bob = frozen ? 0 : Math.sin(this.t * (e.awake ? 5 : 2) + e.id) * ts * 0.05;
+    this.put(ctx, this.shadowSprite(0.35), 'shadow:0.35', x, y + ts * 0.36, ts * 0.6, ts * 0.18);
+    this.put(ctx, c, key, x, y + bob, ts * 1.2, ts * 1.2, 0, 1, st === 's' ? 0.75 : 1 + Math.sin(this.t * 6 + e.id) * 0.04);
+    if (e.out) this.pips(ctx, x, y + ts * 0.42, [e.out]);
+    if (frozen) this.timerArc(ctx, x, y, ts * 0.46, (e.frozenUntil - sim.time) / ABILITIES.freeze.duration, COLORS.ice);
+  }
+
+  drawBoss(ctx, sim, e, o, dt, frozen) {
+    if (e.mode === 'dead' && !o.editor) return;
+    const ts = this.ts;
+    const p = o.editor ? { x: e.x + 0.5, y: e.y + 0.5 } : this.smooth('e' + e.id, e.px, e.py, dt, 20);
+    const [x, y] = this.toScreen(p.x, p.y);
+    const asleep = e.mode === 'sleep' && !o.editor, stun = e.mode === 'stun', aim = e.mode === 'aim';
+    if (aim || e.mode === 'dash') {
+      // Varning: banan den tänker kasta sig längs
+      const [tx, ty] = this.toScreen(e.tx, e.ty);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = `rgba(255,70,90,${0.16 + 0.12 * Math.sin(this.t * 24)})`; ctx.lineWidth = ts * 1.7;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke(); ctx.lineCap = 'butt';
+    }
+    const st = frozen ? 'f' : asleep ? 's' : aim || e.mode === 'dash' ? 'r' : stun || e.mode === 'rest' ? 'z' : 'a';
+    const key = `boss:${st}`;
+    const c = this.sprite(key, 2.8, 2.8, (g, s) => {
+      const r = s * 0.92;
+      // Krona av taggar: skiljer bossen från vanliga skuggor
+      g.fillStyle = frozen ? '#8fd0ea' : '#d9b45a';
+      for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(i * r * 0.26 - r * 0.11, -r * 0.82 + Math.abs(i) * r * 0.1); g.lineTo(i * r * 0.32, -r * 1.3 + Math.abs(i) * r * 0.14); g.lineTo(i * r * 0.26 + r * 0.11, -r * 0.82 + Math.abs(i) * r * 0.1); g.fill(); }
+      this.wraith(g, s, r, st === 's' ? '' : st === 'r' ? '#ff4a5e' : st === 'z' ? '#7d7799' : '#ffe9b0', frozen);
+    });
+    this.put(ctx, this.shadowSprite(0.45), 'shadow:0.45', x, y + ts * 0.85, ts * 1.7, ts * 0.45);
+    const shake = aim ? Math.sin(this.t * 60) * ts * 0.05 : 0;
+    this.put(ctx, c, key, x + shake, y + (frozen ? 0 : Math.sin(this.t * 2.2) * ts * 0.08), ts * 2.8, ts * 2.8, 0, 1, 1 + Math.sin(this.t * 3) * 0.03, 0, 0, stun ? 0.55 : 1);
+    if (o.editor) return;
+    // Skalet bär samma färg som kristallen som bryter det
+    const need = e.phases[e.layer]?.shield;
+    if (need?.length && !stun && !asleep) {
+      const col = channelColor(need[0]);
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, ts * (e.shut ? 0.1 : 0.04));
+      ctx.globalAlpha = e.shut ? 0.95 : 0.35;
+      const turn = this.t * 0.7;
+      for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(x, y, ts * 1.12, turn + i * Math.PI / 3, turn + i * Math.PI / 3 + (e.shut ? 0.95 : 0.4)); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      this.pips(ctx, x, y + ts * 1.3, need);
+    }
+    if (e.bind > 0.01) this.timerArc(ctx, x, y, ts * 0.95, e.bind, '#fff3cf');
+    // Ett ljus per lager som är kvar
+    if (!asleep) for (let i = 0; i < e.phases.length; i++) {
+      ctx.fillStyle = i < e.phases.length - e.layer ? '#ffd36b' : 'rgba(255,255,255,0.15)';
+      const px = x + (i - (e.phases.length - 1) / 2) * ts * 0.28, py = y - ts * 1.5;
+      ctx.beginPath(); ctx.moveTo(px, py - ts * 0.12); ctx.lineTo(px + ts * 0.09, py); ctx.lineTo(px, py + ts * 0.12); ctx.lineTo(px - ts * 0.09, py); ctx.closePath(); ctx.fill();
+    }
+    if (frozen) this.timerArc(ctx, x, y, ts * 1.05, (e.frozenUntil - sim.time) / ABILITIES.freeze.duration, COLORS.ice);
+  }
+
+  drawCrystal(ctx, sim, e, o, cx, cy) {
+    const ts = this.ts, lit = e.active || o.editor, key = `crystal:${lit ? 1 : 0}:${e.latch ? 1 : 0}:${e.out}`;
+    const c = this.sprite(key, 1.6, 1.6, (g, s) => {
+      const u = s, col = channelColor(e.out);
+      // Sockel, med guldkant när ljuset stannar kvar
+      g.fillStyle = '#232844'; g.strokeStyle = e.latch ? COLORS.gold : '#4d557f'; g.lineWidth = Math.max(1, u * (e.latch ? 0.06 : 0.035));
+      g.beginPath(); g.ellipse(0, u * 0.3, u * 0.34, u * 0.15, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      if (lit) { g.shadowColor = col; g.shadowBlur = u * 0.45; }
+      const h = u * 0.46, w = u * 0.22;
+      const facet = (pts, fill) => { g.fillStyle = fill; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); };
+      g.globalAlpha = lit ? 1 : 0.5;
+      facet([[0, -h], [w, -h * 0.25], [0, h * 0.62], [-w, -h * 0.25]], col);
+      g.shadowBlur = 0;
+      facet([[0, -h], [w, -h * 0.25], [0, -h * 0.1]], lit ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.2)');
+      facet([[0, -h * 0.1], [w, -h * 0.25], [0, h * 0.62]], 'rgba(0,0,20,0.28)');
+      g.globalAlpha = 1; g.strokeStyle = lit ? '#fff' : 'rgba(255,255,255,0.45)'; g.lineWidth = Math.max(1, u * 0.025);
+      g.beginPath(); g.moveTo(0, -h); g.lineTo(w, -h * 0.25); g.lineTo(0, h * 0.62); g.lineTo(-w, -h * 0.25); g.closePath(); g.stroke();
+    });
+    this.put(ctx, c, key, cx, cy - ts * 0.04, ts * 1.6, ts * 1.6);
+    if (o.editor) return;
+    if (e.active && !e.latch && e.linger > 0 && e.until > sim.time) this.timerArc(ctx, cx, cy, ts * 0.47, (e.until - sim.time) / e.linger, channelColor(e.out));
+    else if (!e.active && e.charge > 0 && e.hitT > 0) this.timerArc(ctx, cx, cy, ts * 0.47, e.hitT / e.charge, '#fff3cf');
   }
 
   drawBeam(ctx, pts) {
@@ -1268,6 +1429,8 @@ export class Renderer {
         case 'checkpoint': if (e.lit) glow(e.x + 0.5, e.y + 0.4, 1.8, '255,170,70', 0.2 * k); break;
         case 'plate': if (e.pressed) glow(e.x + 0.5, e.y + 0.5, 0.8, hexRgb(channelColor(e.out)), 0.14 * k); break;
         case 'lever': if (e.on) glow(e.x + 0.5, e.y + 0.4, 0.6, hexRgb(channelColor(e.out)), 0.12 * k); break;
+        case 'crystal': if (e.active) glow(e.x + 0.5, e.y + 0.4, 1.5, hexRgb(channelColor(e.out)), 0.3 * k); break;
+        case 'boss': if (sim.present(e)) glow(e.px, e.py, 2.2, e.mode === 'aim' || e.mode === 'dash' ? '255,60,80' : '140,90,255', 0.2 * k); break;
         case 'sentry': glow(e.px, e.py, 1.0, sim.frozen(e) ? '150,230,255' : '255,50,80', 0.16 * k); break;
       }
     }
@@ -1453,7 +1616,9 @@ export class Renderer {
       if (e.removed) continue;
       if (e.type === 'shard' && !e.taken) light(e.x + 0.5, e.y + 0.5, 0.9, 0.7);
       else if (e.type === 'terminal' || e.type === 'receiver' || e.type === 'emitter') light(e.x + 0.5, e.y + 0.5, 0.9, 0.55);
-      else if (e.type === 'sentry') light(e.px, e.py, 0.8, 0.6);
+      else if (e.type === 'sentry' || (e.type === 'shade' && e.awake && sim.present(e))) light(e.px, e.py, 0.8, 0.6);
+      else if (e.type === 'crystal') light(e.x + 0.5, e.y + 0.5, e.active ? 1.9 : 0.8, e.active ? 0.9 : 0.6);
+      else if (e.type === 'boss' && sim.present(e)) light(e.px, e.py, 2, 0.85);
       else if (e.type === 'checkpoint' && e.lit) light(e.x + 0.5, e.y + 0.5, 1.6, 0.8);
     }
     for (const b of sim.bridges) for (const [x, y] of b.tiles) light(x + 0.5, y + 0.5, 0.9, 0.5);
@@ -1462,6 +1627,12 @@ export class Renderer {
       g.beginPath();
       b.pts.forEach(([x, y], i) => { const [sx, sy] = this.toScreen(x, y); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy); });
       g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = ts * 0.7; g.stroke();
+    }
+    if (sim.threadLine()) {
+      const [a, b] = sim.players.map((p, i) => (i === o.me ? p : this.disp.get('p' + i) || p));
+      g.beginPath(); g.moveTo(...this.toScreen(a.x, a.y)); g.lineTo(...this.toScreen(b.x, b.y));
+      g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = ts * 1.5; g.stroke();
+      g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = ts * 0.7; g.stroke();
     }
     for (const pg of o.pings || []) light(pg.x, pg.y, 0.9, 0.7);
     g.globalCompositeOperation = 'source-over';

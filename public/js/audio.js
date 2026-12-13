@@ -111,6 +111,15 @@ const SFX = {
   complete: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.35, 'triangle', 0.1, i * 0.12)); },
   fail: () => tone(200, 150, 0.12, 'square', 0.05),
   ping: () => { tone(1200, 1200, 0.08, 'sine', 0.1); tone(1600, 1600, 0.1, 'sine', 0.08, 0.09); },
+  crystal: () => { [660, 990, 1320].forEach((f, i) => tone(f, f, 0.5, 'sine', 0.07, i * 0.05)); },
+  crystalOff: () => tone(700, 350, 0.25, 'sine', 0.05),
+  wake: () => { tone(90, 70, 0.6, 'sawtooth', 0.06); tone(140, 100, 0.5, 'sine', 0.08, 0.05); },
+  cut: () => { tone(1500, 300, 0.22, 'triangle', 0.1); noise(0.25, 0.1, 1800); },
+  bossWake: () => { tone(70, 45, 1.3, 'sawtooth', 0.12); tone(105, 68, 1.2, 'square', 0.04, 0.1); noise(0.9, 0.12, 220); },
+  bossAim: () => { tone(220, 520, 0.8, 'sawtooth', 0.06); },
+  sever: () => { noise(0.5, 0.18, 700); [392, 587, 784].forEach((f, i) => tone(f, f, 0.45, 'triangle', 0.1, i * 0.08)); tone(160, 50, 0.8, 'sawtooth', 0.08); },
+  bossDead: () => { noise(1.2, 0.2, 400); tone(200, 35, 1.6, 'sawtooth', 0.1); [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.8, 'triangle', 0.09, 0.4 + i * 0.13)); },
+  lost: () => { [440, 349, 262, 196].forEach((f, i) => tone(f, f * 0.97, 0.5, 'triangle', 0.1, i * 0.22)); },
   ui: () => tone(660, 880, 0.06, 'triangle', 0.06),
 };
 

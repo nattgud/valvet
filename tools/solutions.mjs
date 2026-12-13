@@ -2,6 +2,9 @@
 // Used by test-levels.mjs (both players scripted) and test-bot.mjs (one human, one bot).
 export const ent = (sim, type, x, y) => sim.ents.find((e) => e.type === type && (x === undefined || (e.x === x && e.y === y)));
 
+// Bossar: håll Tråden genom dem tills de släpper, gå sedan ut
+const bossFight = (a, b) => [['fight', ['z']], ['wait', 0.3], ['go', { 0: a, 1: b }]];
+
 export const SOLUTIONS = {
   '01-awakening': [
     ['go', { 0: [3, 3] }],
@@ -421,4 +424,43 @@ export const SOLUTIONS = {
     ['until', (s) => ent(s, 'door', 34, 8).open, 'both engines are lit'],
     ['go', { 0: [34, 9], 1: [35, 9] }],
   ],
+  'the-thread': [
+    ['go', { 0: [3, 1], 1: [3, 5] }], ['wait', 0.2],
+    ['go', { 0: [8, 1], 1: [12, 5] }], ['wait', 0.5],
+    ['go', { 0: [15, 2], 1: [15, 4] }],
+  ],
+  'first-shades': [
+    ['fight', ['a']], ['go', { 0: [7, 3], 1: [5, 3] }], ['go', { 1: [7, 4] }],
+    ['fight', ['b', 'c']], ['go', { 0: [16, 2], 1: [16, 4] }],
+  ],
+  'red-line': [
+    ['go', { 1: [2, 3] }], ['push', 1, 'r', 2], ['go', { 0: [8, 6], 1: [2, 6] }], ['wait', 0.6],
+    ['go', { 0: [13, 3], 1: [13, 4] }],
+  ],
+  'the-warden': bossFight([19, 5], [19, 7]),
+  'passing-light': [
+    ['go', { 0: [7, 3], 1: [3, 3] }], ['wait', 0.1], ['go', { 0: [12, 3], 1: [10, 3] }], ['go', { 0: [15, 3] }], ['go', { 1: [12, 3] }], ['wait', 0.1],
+    ['go', { 0: [19, 2], 1: [19, 4] }],
+  ],
+  'the-hollow': bossFight([19, 5], [19, 7]),
+  'held-breath': [
+    ['go', { 0: [3, 6], 1: [5, 5] }],
+    ['until', (s) => { const m = ent(s, 'mirror'); return m.orient === '/' && m.rotT < 0.1; }, 'the beam points up'],
+    ['go', { 1: [8, 5] }], ['go', { 1: [11, 6] }],
+    ['until', (s) => { const m = ent(s, 'mirror'); return m.orient === '/' && m.rotT < 0.3; }, 'the beam points up'],
+    ['act', 0, 'freeze'], ['wait', 3.3], ['go', { 0: [6, 5], 1: [13, 6] }],
+    ['until', (s) => { const m = ent(s, 'mirror'); return m.orient === '/' && m.rotT < 0.1; }, 'the beam points up'],
+    ['go', { 0: [8, 5] }], ['go', { 0: [14, 5], 1: [14, 6] }],
+  ],
+  'the-pendulum': bossFight([19, 5], [19, 7]),
+  'through-glass': [
+    ['go', { 0: [3, 2], 1: [3, 4] }], ['wait', 0.5], ['go', { 0: [7, 1], 1: [7, 5] }],
+    ['fight', ['s', 't']], ['go', { 0: [10, 2], 1: [10, 4] }], ['wait', 0.5], ['go', { 0: [18, 2], 1: [18, 4] }],
+  ],
+  'the-weaver': bossFight([19, 1], [19, 11]),
+  'star-chart': [
+    ['go', { 0: [7, 2], 1: [1, 5] }], ['wait', 0.7], ['go', { 0: [8, 3], 1: [7, 3] }],
+    ['fight', ['s']], ['go', { 0: [16, 4], 1: [10, 1] }], ['wait', 0.7], ['go', { 0: [19, 2], 1: [19, 4] }],
+  ],
+  'the-unlit': bossFight([19, 5], [19, 7]),
 };

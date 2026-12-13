@@ -1,0 +1,81 @@
+{
+  "id": "first-shades",
+  "name": "The First Shades",
+  "chapter": 1,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "hint": "A Shade walks straight for the nearest of you. Let your partner stand behind it, so that the Thread runs through it.",
+  "tiles": [
+    "###################",
+    "#.....#.......#...#",
+    "#N....#..#....#.E.#",
+    "#...s.1P...t..2...#",
+    "#K....#..#..u.#.E.#",
+    "#.....#.......#...#",
+    "###################"
+  ],
+  "legend": {
+    "1": {
+      "type": "door",
+      "needs": [
+        "a"
+      ],
+      "latch": true
+    },
+    "2": {
+      "type": "door",
+      "needs": [
+        "b",
+        "c"
+      ],
+      "latch": true
+    },
+    "s": {
+      "type": "shade",
+      "out": "a",
+      "respawn": 0,
+      "speed": 1.1
+    },
+    "t": {
+      "type": "shade",
+      "out": "b",
+      "respawn": 0,
+      "speed": 1.4
+    },
+    "u": {
+      "type": "shade",
+      "out": "c",
+      "respawn": 0,
+      "speed": 1.4
+    },
+    "P": {
+      "type": "checkpoint"
+    }
+  },
+  "intro": [
+    {
+      "who": "ask",
+      "text": "Something is standing in the dark. It has eyes."
+    },
+    {
+      "who": "nova",
+      "text": "It is looking at the Thread. I think it is afraid of it."
+    },
+    {
+      "who": "ask",
+      "text": "Good. Then one of us is bait, and the other one is the needle."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "You were the bait every single time."
+    },
+    {
+      "who": "ask",
+      "text": "I am bigger. It is easier to see me."
+    }
+  ]
+}

@@ -81,7 +81,7 @@ function doUndo(from, to) {
 
 // ---------- Verktyg ----------
 const state = { tool: 't:#', sel: null, channel: 'a', zoom: 1, cx: null, cy: null, hover: null, pickTo: false };
-const ENT_TOOLS = ['spawn:nova', 'spawn:ask', 'plate', 'door', 'lever', 'terminal', 'block', 'crate', 'emitter', 'mirror', 'receiver', 'sentry', 'checkpoint', 'shard'];
+const ENT_TOOLS = ['spawn:nova', 'spawn:ask', 'plate', 'door', 'lever', 'terminal', 'block', 'crate', 'emitter', 'mirror', 'receiver', 'sentry', 'crystal', 'shade', 'boss', 'checkpoint', 'shard'];
 const MISC = [['select', 'Select', '👆'], ['erase', 'Erase', '⌫'], ['pan', 'Move view', '✋']];
 
 function iconLevel(tool) {
@@ -108,6 +108,7 @@ function drawIcon(cv, tool) {
   const L = iconLevel(tool);
   const s = new Sim(L);
   s.update(0.001);
+  for (const e of s.ents) { if (e.type === 'door') e.open = false; if (e.type === 'shard') e.taken = false; }
   r.layout(s, [1.5, 1.5], { fixedTs: r.vw, snap: true, cam: [1.5 * r.vw, 1.5 * r.vw] });
   r.draw(s, { me: -1, dt: 0, editor: true, spawns: L.entities.filter((e) => e.type === 'spawn') });
   return r;
@@ -239,11 +240,24 @@ function renderProps() {
     case 'lever': txt('out', 'Sends on channel', 'a'); chk('on', 'On from the start'); break;
     case 'terminal': txt('out', 'Sends on channel', 'a'); chk('on', 'On from the start'); f.push('<p class="tip">Can only be switched on with Nova\'s Link ability.</p>'); break;
     case 'receiver': txt('out', 'Sends on channel', 'a'); num('charge', 'Seconds of laser needed'); chk('latch', 'Stays on once charged'); break;
+    case 'crystal':
+      txt('out', 'Sends on channel', 'a'); num('charge', 'Seconds of Thread needed'); num('linger', 'Stays lit for (seconds)'); chk('latch', 'Stays lit for good (gold base)');
+      f.push('<p class="tip">Lit by the Thread, the straight line between the players.</p>');
+      break;
+    case 'shade':
+      txt('out', 'Sends on channel while it is gone', 'a'); num('speed', 'Speed (tiles per second)', 0.1); num('respawn', 'Comes back after (seconds, 0 = never)');
+      f.push('<p class="tip">Wakes when it sees a player and hunts the nearest one. The Thread cuts it.</p>');
+      break;
+    case 'boss':
+      txt('out', 'Sends on channel when defeated', 'z'); txt('name', 'Name'); num('hold', 'Seconds of Thread per layer');
+      f.push('<p class="tip">Has three layers and gets faster with each one. Hold the Thread through it.</p>');
+      break;
     case 'door':
       txt('needs', 'Opened by channels', 'a, b');
       sel('mode', 'Condition', [['all', 'All channels'], ['any', 'Any channel']]);
       num('timer', 'Stays open (seconds, 0 = while the condition holds)');
       chk('invert', 'Inverted (closed by the signal)');
+      chk('latch', 'Stays open once opened (gold frame)');
       break;
     case 'emitter':
       sel('dir', 'Direction', [['r', 'Right →'], ['l', 'Left ←'], ['u', 'Up ↑'], ['d', 'Down ↓']]);
@@ -270,7 +284,7 @@ function renderProps() {
       if (inp.type === 'checkbox') v = inp.checked;
       else if (inp.dataset.num) v = Math.max(0, Math.min(60, Number(inp.value) || 0));
       else if (k === 'needs') v = inp.value.split(/[\s,]+/).map((s) => s.trim().slice(0, 12)).filter(Boolean);
-      else v = inp.value.trim().slice(0, 12);
+      else v = inp.value.trim().slice(0, k === 'name' ? 24 : 12);
       if (k === 'out' && !v) v = 'a';
       e[k] = v;
       if (k === 'out') state.channel = v;

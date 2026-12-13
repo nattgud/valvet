@@ -1,0 +1,66 @@
+{
+  "id": "passing-light",
+  "name": "Passing Light",
+  "chapter": 2,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "hint": "A crystal without a gold frame goes out again after a few seconds. The ring shows how long. Light it, then run, both of you.",
+  "tiles": [
+    "######################",
+    "#........#.......#...#",
+    "#N..#....#...#...#.E.#",
+    "#...c....1P..d...2...#",
+    "#K..#....#...#...#.E.#",
+    "#........#.......#...#",
+    "######################"
+  ],
+  "legend": {
+    "1": {
+      "type": "door",
+      "needs": [
+        "a"
+      ]
+    },
+    "2": {
+      "type": "door",
+      "needs": [
+        "b"
+      ]
+    },
+    "c": {
+      "type": "crystal",
+      "out": "a",
+      "linger": 4
+    },
+    "d": {
+      "type": "crystal",
+      "out": "b",
+      "linger": 3.5
+    },
+    "P": {
+      "type": "checkpoint"
+    }
+  },
+  "intro": [
+    {
+      "who": "nova",
+      "text": "This one has no gold around it. It is already fading."
+    },
+    {
+      "who": "ask",
+      "text": "Gold stays. The rest we have to run for."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "You could have said \"run\" a little earlier."
+    },
+    {
+      "who": "nova",
+      "text": "I said it. You were already running."
+    }
+  ]
+}

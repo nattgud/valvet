@@ -25,6 +25,7 @@ function Invoke-Native([string]$exe, [string[]]$argv) {
 if (-not (Test-Path node_modules)) { Invoke-Native 'npm' @('install', '--no-audit', '--no-fund') }
 Invoke-Native 'node' @('tools/test-levels.mjs')
 Invoke-Native 'node' @('tools/test-bot.mjs')
+Invoke-Native 'node' @('tools/test-vault.mjs', '8')
 $env:VALVET_SOCKET_PATH = "$($cfg.socketPrefix)/socket.io"
 Invoke-Native 'node' @('tools/build.mjs')
 $version = (Get-Content dist/VERSION -Raw).Trim()

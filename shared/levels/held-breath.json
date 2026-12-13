@@ -1,0 +1,72 @@
+{
+  "id": "held-breath",
+  "name": "Held Breath",
+  "chapter": 3,
+  "abilities": {
+    "nova": [
+      "freeze"
+    ],
+    "ask": []
+  },
+  "hint": "Nova freezes the mirror while the beam points up. Then the Thread has five seconds in peace, and the crystals need three.",
+  "tiles": [
+    "################",
+    "#######.########",
+    "#######.########",
+    "#e.....m....####",
+    "#N..........#..#",
+    "#...........1.E#",
+    "#K...a...b..#.E#",
+    "#...........#..#",
+    "################"
+  ],
+  "legend": {
+    "1": {
+      "type": "door",
+      "needs": [
+        "a",
+        "b"
+      ],
+      "latch": true
+    },
+    "e": {
+      "type": "emitter",
+      "dir": "r"
+    },
+    "m": {
+      "type": "mirror",
+      "orient": "/",
+      "rotating": 0.9
+    },
+    "a": {
+      "type": "crystal",
+      "out": "a",
+      "charge": 3
+    },
+    "b": {
+      "type": "crystal",
+      "out": "b",
+      "charge": 3
+    }
+  },
+  "intro": [
+    {
+      "who": "ask",
+      "text": "The beam swings like a pendulum. Every time it comes down, the Thread breaks."
+    },
+    {
+      "who": "nova",
+      "text": "Then I hold the pendulum. You hold your breath."
+    }
+  ],
+  "outro": [
+    {
+      "who": "ask",
+      "text": "Can I breathe now?"
+    },
+    {
+      "who": "nova",
+      "text": "You could have breathed the whole time."
+    }
+  ]
+}

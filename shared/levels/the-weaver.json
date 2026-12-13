@@ -1,0 +1,133 @@
+{
+  "id": "the-weaver",
+  "name": "The Weaver",
+  "chapter": 4,
+  "abilities": {
+    "nova": [
+      "lantern",
+      "freeze",
+      "link"
+    ],
+    "ask": [
+      "push",
+      "bridge",
+      "magnet"
+    ]
+  },
+  "hint": "You never meet in this hall, and the Weaver walks straight through the glass. Stand above and below it. The crystals in the glass break its shell.",
+  "tiles": [
+    "#####################",
+    "#.................ZE#",
+    "#.................###",
+    "#PN.................#",
+    "#...................#",
+    "#...................#",
+    "#GGGGaGGGGGGGGGbGGGG#",
+    "#...................#",
+    "#...................#",
+    "#PK.................#",
+    "#.................###",
+    "#.................ZE#",
+    "#####################"
+  ],
+  "legend": {
+    "Z": {
+      "type": "door",
+      "needs": [
+        "z"
+      ],
+      "latch": true
+    },
+    "P": {
+      "type": "checkpoint"
+    },
+    "a": {
+      "type": "crystal",
+      "out": "a",
+      "charge": 0.4,
+      "linger": 8
+    },
+    "b": {
+      "type": "crystal",
+      "out": "b",
+      "charge": 0.4,
+      "linger": 8
+    }
+  },
+  "entities": [
+    {
+      "type": "boss",
+      "x": 10,
+      "y": 6,
+      "out": "z",
+      "name": "The Weaver",
+      "hold": 2,
+      "range": 14,
+      "phases": [
+        {
+          "speed": 1.4
+        },
+        {
+          "speed": 1.6,
+          "shield": [
+            "a"
+          ]
+        },
+        {
+          "speed": 1.8,
+          "shield": [
+            "b"
+          ]
+        },
+        {
+          "speed": 2,
+          "dash": 4.5
+        }
+      ]
+    },
+    {
+      "type": "shade",
+      "speed": 1.6,
+      "respawn": 9,
+      "x": 15,
+      "y": 2,
+      "phase": 1
+    },
+    {
+      "type": "shade",
+      "speed": 1.6,
+      "respawn": 9,
+      "x": 15,
+      "y": 10,
+      "phase": 2
+    }
+  ],
+  "intro": [
+    {
+      "who": "story",
+      "text": "Every thread that was ever cut in the Vault hangs here. Something has been tying them together."
+    },
+    {
+      "who": "vault",
+      "text": "THE WEAVER DOES NOT LIKE LOOSE ENDS."
+    },
+    {
+      "who": "nova",
+      "text": "Ask? Do not let go."
+    },
+    {
+      "who": "ask",
+      "text": "I was not going to."
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "All those threads. They were pairs, like us."
+    },
+    {
+      "who": "ask",
+      "text": "Now they are light again. Look."
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "id": "the-warden",
+  "name": "The Warden",
+  "chapter": 1,
+  "abilities": {
+    "nova": [
+      "lantern",
+      "freeze",
+      "link"
+    ],
+    "ask": [
+      "push",
+      "bridge",
+      "magnet"
+    ]
+  },
+  "hint": "Stand on opposite sides of the Warden and keep the Thread through its eye until the ring closes. Three times. When it stops and stares, step aside.",
+  "tiles": [
+    "#####################",
+    "#................#..#",
+    "#................#..#",
+    "#.....#......#...#..#",
+    "#................#..#",
+    "#.N..............#.E#",
+    "#.P..............Z..#",
+    "#.K..............#.E#",
+    "#................#..#",
+    "#.....#......#...#..#",
+    "#................#..#",
+    "#................#..#",
+    "#####################"
+  ],
+  "legend": {
+    "Z": {
+      "type": "door",
+      "needs": [
+        "z"
+      ],
+      "latch": true
+    },
+    "P": {
+      "type": "checkpoint"
+    }
+  },
+  "entities": [
+    {
+      "type": "boss",
+      "x": 10,
+      "y": 6,
+      "out": "z",
+      "name": "The Warden",
+      "hold": 1.9,
+      "range": 12,
+      "phases": [
+        {
+          "speed": 1.2
+        },
+        {
+          "speed": 1.5
+        },
+        {
+          "speed": 1.8,
+          "dash": 5
+        }
+      ]
+    }
+  ],
+  "intro": [
+    {
+      "who": "vault",
+      "text": "YOU WOKE THE HEART. NOW THE WARDEN WAKES."
+    },
+    {
+      "who": "ask",
+      "text": "It is only one. We are two."
+    },
+    {
+      "who": "nova",
+      "text": "Then it has to choose which of us to look at. Hold the Thread through it!"
+    }
+  ],
+  "outro": [
+    {
+      "who": "nova",
+      "text": "It did not break. It let go."
+    },
+    {
+      "who": "story",
+      "text": "Far above them, the first lamp of the beacon lights up."
+    },
+    {
+      "who": "vault",
+      "text": "THE FIRST LOCK IS OPEN. THE ENDLESS VAULT KNOWS YOUR NAMES."
+    }
+  ]
+}

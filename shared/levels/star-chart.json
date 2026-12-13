@@ -1,0 +1,80 @@
+{
+  "id": "star-chart",
+  "name": "Star Chart",
+  "chapter": 5,
+  "abilities": {
+    "nova": [],
+    "ask": []
+  },
+  "dark": true,
+  "hint": "Two crystals always point out one line. Follow it outwards in both directions and stand at its ends.",
+  "tiles": [
+    "#####################",
+    "#........#.......####",
+    "#N.......#..c....#.E#",
+    "#....b...1....d..2..#",
+    "#..a.....#.......#.E#",
+    "#K.......#....s..####",
+    "#####################"
+  ],
+  "legend": {
+    "1": {
+      "type": "door",
+      "needs": [
+        "a",
+        "b"
+      ],
+      "latch": true
+    },
+    "2": {
+      "type": "door",
+      "needs": [
+        "c",
+        "d"
+      ],
+      "latch": true
+    },
+    "a": {
+      "type": "crystal",
+      "out": "a",
+      "charge": 0.5
+    },
+    "b": {
+      "type": "crystal",
+      "out": "b",
+      "charge": 0.5
+    },
+    "c": {
+      "type": "crystal",
+      "out": "c",
+      "charge": 0.5
+    },
+    "d": {
+      "type": "crystal",
+      "out": "d",
+      "charge": 0.5
+    },
+    "s": {
+      "type": "shade",
+      "out": "s",
+      "respawn": 10,
+      "speed": 1.5
+    }
+  },
+  "intro": [
+    {
+      "who": "nova",
+      "text": "The ceiling is full of stars. No, wait. They are crystals."
+    },
+    {
+      "who": "ask",
+      "text": "The builders drew lines between them. So can we."
+    }
+  ],
+  "outro": [
+    {
+      "who": "story",
+      "text": "Where the Thread has been, the old star signs stay behind on the stone: two figures, hand in hand."
+    }
+  ]
+}

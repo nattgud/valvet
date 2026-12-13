@@ -16,7 +16,7 @@ Open http://localhost:3000 in two tabs (or on two devices on the same network) a
 | Command | What it does |
 |---------|--------------|
 | `npm start` | Starts the server (game, rooms and editor) on port 3000 |
-| `npm test` | Plays every campaign level with scripted solutions, then again with one scripted player and the bot partner (both roles) |
+| `npm test` | Plays every campaign level with scripted solutions, then again with one scripted player and the bot partner (both roles), and then random floors of the Endless Vault |
 | `npm run build` | Builds `dist/client` and `dist/server` |
 | `npm run icons` | Redraws the PNG icons |
 | `.\deploy.ps1` | Tests, builds and publishes to the VPS (see `deploy.json`) |
@@ -34,6 +34,7 @@ When a TV is connected, each player chooses *Play on the TV* (the phone becomes 
 
 ```
 shared/sim.js        The game simulation (runs on the server, in the client and in the editor)
+shared/vault.js      Builds the floors of the Endless Vault from a seed, each with its own solution
 shared/bot.js        The bot partner used in practice mode
 shared/levels/       The campaign levels and campaign.json
 server/              Express + Socket.IO: rooms, matchmaking, saved levels

@@ -2,7 +2,7 @@
 // Den följer efter spelaren, går dit spelaren pingar och använder sina förmågor på begäran.
 // Den tar också några egna beslut: undviker strålar och väktare, tänder lyktan vid skuggolv,
 // fryser väktare som kommer för nära och går till en utgång när spelaren står på en.
-import { DIRS, SPEED, ABILITIES } from './sim.js';
+import { DIRS, SPEED, ABILITIES, distToLine } from './sim.js';
 
 const DIR_LIST = Object.values(DIRS);
 const key = (x, y) => x + ',' + y;
@@ -128,12 +128,71 @@ export class Bot {
     for (const b of sim.beams) for (const [x, y] of b.cells) bad.add(key(x, y));
     for (const e of sim.ents) {
       if (e.type !== 'sentry' || e.removed || sim.frozen(e)) continue;
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      // Snabba väktare: räkna även med var de är om en liten stund
+      const len = Math.hypot(e.bx - e.ax, e.by - e.ay);
+      let es = e.s, sd = e.sd;
+      for (let t = 0; t <= (e.speed > 2.3 ? 0.3 : 0); t += 0.15) {
+        const ex = e.ax + (e.bx - e.ax) * es + 0.5, ey = e.ay + (e.by - e.ay) * es + 0.5;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const x = Math.floor(ex) + dx, y = Math.floor(ey) + dy;
+          if (Math.hypot(x + 0.5 - ex, y + 0.5 - ey) < 1.0) bad.add(key(x, y));
+        }
+        if (len > 0) { es += (sd * e.speed * 0.15) / len; if (es >= 1) { es = 1; sd = -1; } else if (es <= 0) { es = 0; sd = 1; } }
+      }
+    }
+    for (const e of sim.ents) {
+      if ((e.type !== 'shade' && e.type !== 'boss') || !sim.present(e) || sim.frozen(e)) continue;
+      if (e.type === 'shade' ? !e.awake : e.mode === 'stun' || e.mode === 'sleep') continue;
+      const R = e.type === 'boss' ? 2.1 : 1.35, n = Math.ceil(R);
+      for (let dy = -n; dy <= n; dy++) for (let dx = -n; dx <= n; dx++) {
         const x = Math.floor(e.px) + dx, y = Math.floor(e.py) + dy;
-        if (Math.hypot(x + 0.5 - e.px, y + 0.5 - e.py) < 1.0) bad.add(key(x, y));
+        if (Math.hypot(x + 0.5 - e.px, y + 0.5 - e.py) < R) bad.add(key(x, y));
+      }
+      if (e.mode === 'aim' || e.mode === 'dash') {
+        // Kliv ur banan när bossen siktar
+        for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) if (distToLine([e.px, e.py, e.tx, e.ty], x + 0.5, y + 0.5) < 1.5) bad.add(key(x, y));
       }
     }
     return bad;
+  }
+
+  // Det Tråden borde träffa just nu: en vaken skugga, bossens skal (via en kristall) eller bossen
+  quarry() {
+    const sim = this.sim, p = this.p, h = this.human;
+    const b = sim.boss;
+    let best = null, bd = 8;
+    for (const e of sim.ents) {
+      if (e.type !== 'shade' || !sim.present(e) || !e.awake || sim.frozen(e)) continue;
+      const d = Math.min(Math.hypot(e.px - p.x, e.py - p.y), Math.hypot(e.px - h.x, e.py - h.y));
+      if (d < bd) { bd = d; best = [e.px, e.py]; }
+    }
+    if (best && (bd < 5 || !b)) return best;
+    if (b && b.mode !== 'dead' && b.mode !== 'sleep') {
+      if (b.shut) {
+        const need = b.phases[b.layer].shield;
+        const c = sim.ents.find((e) => e.type === 'crystal' && !e.active && need.includes(e.out));
+        if (c) return [c.x + 0.5, c.y + 0.5];
+      }
+      return [b.px, b.py];
+    }
+    return best;
+  }
+
+  // Gå dit där Tråden till medspelaren korsar målet
+  engage([qx, qy], bad) {
+    const sim = this.sim, p = this.p;
+    let h = this.human;
+    // Står båda på samma ställe går de åt var sitt håll
+    if (Math.hypot(h.x - p.x, h.y - p.y) < 0.8) h = { x: h.x + (this.i ? -1.5 : 1.5), y: h.y };
+    const hit = (x, y) => Math.hypot(x - qx, y - qy) > 1.2 && Math.hypot(x - h.x, y - h.y) < 11 && distToLine([x, y, h.x, h.y], qx, qy) < 0.4 && sim.clearLine(x, y, h.x, h.y);
+    if (hit(p.x, p.y) && !bad.has(key(Math.floor(p.x), Math.floor(p.y)))) return [0, 0];
+    let path = this.search((x, y) => hit(x + 0.5, y + 0.5), bad, 400);
+    if (!path) {
+      const d = Math.hypot(qx - h.x, qy - h.y) || 1;
+      const wx = qx + ((qx - h.x) / d) * 3, wy = qy + ((qy - h.y) / d) * 3;
+      path = this.search((x, y) => Math.hypot(x + 0.5 - wx, y + 0.5 - wy) < 1.6, bad, 400);
+    }
+    return path && path.length > 1 ? this.steer(path[1]) : [0, 0];
   }
 
   passable(x, y, bad) {
@@ -200,6 +259,8 @@ export class Bot {
 
     switch (this.mode) {
       case 'follow': {
+        const q = h.alive && this.quarry();
+        if (q) return this.engage(q, bad);
         const d = Math.hypot(h.x - p.x, h.y - p.y);
         if (!h.alive || d < 1.4) return [0, 0];
         const hx = Math.floor(h.x), hy = Math.floor(h.y);

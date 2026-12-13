@@ -1,6 +1,6 @@
 # Valvet – roadmap
 
-This plan describes how Valvet grows from today's 28 halls into a full-size co-op game with 60–80 levels, a connected story and a living community. The most important goal is that the game stays **interesting and challenging all the way through**. No level should feel like a repeat, and the difficulty should rise at an even pace without big jumps.
+This plan describes how Valvet grows from today's 40 halls into a full-size co-op game with 60–80 levels, a connected story and a living community. The most important goal is that the game stays **interesting and challenging all the way through**. No level should feel like a repeat, and the difficulty should rise at an even pace without big jumps.
 
 ---
 
@@ -12,6 +12,16 @@ This plan describes how Valvet grows from today's 28 halls into a full-size co-o
 4. **Learn by playing, not by reading.** New mechanics are first shown in a safe setting where you cannot fail. Then comes an easy test, and last a hard one.
 5. **Failure is cheap.** Checkpoints, quick respawns and short halls. The challenge lies in the thinking and the teamwork, not in redoing the same thing.
 6. **Optional depth.** The main path should be beatable for ordinary players. Memory shards, time goals and challenge halls are there for those who want more.
+
+---
+
+## 1b. The rules that hold everywhere (built)
+
+- **The Thread** is the straight line of light between the players, at most 12 tiles long. Walls, closed doors, blocks and lasers break it, glass does not. It is the signature of the game and is visible in every hall.
+- **Crystals** light up when the Thread touches them. **Shades** hunt the nearest player and are cut by the Thread. **Bosses** are bound by holding the Thread through them; a coloured shell breaks when the crystal with the same colour is lit.
+- **Gold frame** = stays lit or open for good. No gold = goes back after a while.
+- Every act ends with a boss: The Warden, The Hollow, The Pendulum, The Weaver, The Unlit.
+- **The Endless Vault** (opens after The Warden) builds new floors from handmade rooms that follow the same rules, with a boss on every fifth floor. The players share six lights. Never add a rule there that the campaign has not taught.
 
 ---
 
@@ -37,7 +47,7 @@ This plan describes how Valvet grows from today's 28 halls into a full-size co-o
 | VIII | The Builders' Sleep | Everything combined, hard halls | 10 |
 | IX  | The Core | Finale, the last exam | 6 |
 
-About **76 main levels** in total (28 built today), plus challenge halls and player-made levels.
+About **76 main levels** in total (40 built today), plus challenge halls and player-made levels.
 
 ---
 
