@@ -104,6 +104,7 @@ export function normalizeLevel(raw) {
       .filter((e) => ENTITY_DEFAULTS[e.type] && Number.isInteger(e.x) && Number.isInteger(e.y))
       .map((e) => ({ ...clone(ENTITY_DEFAULTS[e.type]), ...e })),
     dark: !!raw.dark,
+    theme: /^[a-z]{1,12}$/.test(raw.theme) ? raw.theme : '',
     abilities: {
       nova: (ab.nova || []).filter((a) => ROLE_ABILITIES.nova.includes(a)),
       ask: (ab.ask || []).filter((a) => ROLE_ABILITIES.ask.includes(a)),

@@ -2,6 +2,7 @@
   "id": "02-corridor-of-darkness",
   "name": "Corridor of Darkness",
   "chapter": 1,
+  "theme": "vault",
   "dark": true,
   "abilities": {
     "nova": [

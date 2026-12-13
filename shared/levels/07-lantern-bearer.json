@@ -2,6 +2,7 @@
   "id": "07-lantern-bearer",
   "name": "Lantern Bearer",
   "chapter": 2,
+  "theme": "garden",
   "dark": true,
   "abilities": {
     "nova": [

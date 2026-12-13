@@ -2,46 +2,30 @@
   "id": "20-cross-bridges",
   "name": "Cross Bridges",
   "chapter": 4,
-  "abilities": {
-    "nova": [
-      "freeze"
-    ],
-    "ask": [
-      "bridge"
-    ]
-  },
-  "hint": "The pits run all the way down to Ask's corridor. Ask stands at the bottom of a pit and bridges it upwards so Nova can cross. Nova freezes the sentries in Ask's way through the glass.",
+  "theme": "garden",
+  "abilities": { "nova": [ "freeze" ], "ask": [ "bridge" ] },
+  "hint": "The pits run all the way over to Ask's corridor. Ask stands at the end of a pit and bridges it through the glass so Nova can cross. Nova freezes the sentries in Ask's way through the glass.",
   "tiles": [
-    "########################",
-    "#####################s##",
-    "#N...._....._....._...E#",
-    "#GGGGG_GGGGG_GGGGG_GGG##",
-    "#GGGGG_GGGGG_GGGGG_GGG##",
-    "#K......S.....Z.......E#",
-    "###s####################",
-    "########################"
+    "####################",
+    "##..........._.....#",
+    "##.GGGGGGGGGG_GGGGG#",
+    "##.GGGGGGGGGG_GGGGG#",
+    "##.GG..............#",
+    "##.GG.##########.###",
+    "##.GG.##############",
+    "##___.##############",
+    "##.GG.##############",
+    "##.GG.##############",
+    "##.GG.##############",
+    "##.GG.##############",
+    "##.GG.##############",
+    "##___.##############",
+    "##.GG.##############",
+    "##.GG.##############",
+    "#..GG.##############",
+    "##E##E##############",
+    "####################"
   ],
-  "legend": {
-    "S": {
-      "type": "sentry",
-      "to": [
-        10,
-        5
-      ],
-      "speed": 2
-    },
-    "Z": {
-      "type": "sentry",
-      "to": [
-        16,
-        5
-      ],
-      "speed": 2
-    },
-    "s": {
-      "type": "shard"
-    }
-  },
   "intro": [
     {
       "who": "nova",
@@ -49,7 +33,7 @@
     },
     {
       "who": "ask",
-      "text": "The chasms reach down to me. If I build up, you can walk across."
+      "text": "The chasms reach all the way to me. If I build from here, you can walk across."
     },
     {
       "who": "nova",
@@ -65,5 +49,13 @@
       "who": "nova",
       "text": "The Clockwork taught us that."
     }
+  ],
+  "entities": [
+    { "type": "shard", "x": 1, "y": 16 },
+    { "type": "spawn", "role": "nova", "x": 18, "y": 1 },
+    { "type": "spawn", "role": "ask", "x": 18, "y": 4 },
+    { "type": "sentry", "to": [ 9, 4 ], "speed": 2, "x": 11, "y": 4 },
+    { "type": "sentry", "to": [ 5, 11 ], "speed": 2, "x": 5, "y": 9 },
+    { "type": "shard", "x": 16, "y": 5 }
   ]
 }

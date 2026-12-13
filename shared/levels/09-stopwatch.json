@@ -2,47 +2,25 @@
   "id": "09-stopwatch",
   "name": "Stopwatch",
   "chapter": 2,
-  "abilities": {
-    "nova": [
-      "freeze"
-    ],
-    "ask": []
-  },
+  "theme": "archive",
+  "abilities": { "nova": [ "freeze" ], "ask": [] },
   "hint": "The far door only stays open while the plate is held. Nova can freeze an open timed door, so it stays open even after Ask steps off the plate. Then wait for a gap in the patrol.",
   "tiles": [
     "##########################",
-    "#.....#############..S...#",
-    "#.N.K.#############......#",
+    "###.#################S.###",
+    "##N.K###############....##",
     "#.....#############......#",
     "#....p............T....EE#",
     "#.....#############......#",
-    "#.....#############......#",
-    "#s....#############.....s#",
+    "#....###############.....#",
+    "#s..#################...s#",
     "##########################"
   ],
   "legend": {
-    "p": {
-      "type": "plate",
-      "out": "p"
-    },
-    "T": {
-      "type": "door",
-      "needs": [
-        "p"
-      ],
-      "timer": 1
-    },
-    "S": {
-      "type": "sentry",
-      "to": [
-        21,
-        7
-      ],
-      "speed": 2.5
-    },
-    "s": {
-      "type": "shard"
-    }
+    "p": { "type": "plate", "out": "p" },
+    "T": { "type": "door", "needs": [ "p" ], "timer": 1 },
+    "S": { "type": "sentry", "to": [ 21, 7 ], "speed": 2.5 },
+    "s": { "type": "shard" }
   },
   "intro": [
     {

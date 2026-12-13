@@ -1,5 +1,6 @@
 // Ritar Valvet på en canvas. All grafik görs med kod, inga bildfiler behövs.
 import { LANTERN_R, PLAYER_R, ABILITIES } from '../shared/sim.js';
+import { themeOf } from './themes.js';
 
 // Äldre webbläsare (t.ex. på Chromecast) saknar roundRect. Utan den kraschar ritningen.
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
@@ -56,6 +57,7 @@ export class Renderer {
     this.zoomAll = false;
     this.cam = { x: 0, y: 0, init: false };
     this.ts = 40;
+    this.theme = themeOf(null);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -207,8 +209,8 @@ export class Renderer {
   // Tilestorlek och kamera. I helbildsläge (eller i editorn) syns hela banan.
   layout(sim, focus, opts = {}) {
     // inset = det som täcks av knappar på små skärmar. Banan får rullas förbi kanten så att spelaren aldrig göms där.
-    const { l = 0, r = 0, t = 0, b = 0 } = opts.inset || {};
-    const fit = Math.min((this.vw - l - r) / sim.w, (this.vh - t - b) / sim.h);
+    const { l = 0, r = 0, t = 0, b = 0, soft } = opts.inset || {};
+    const fit = soft ? Math.min(this.vw / sim.w, this.vh / sim.h) : Math.min((this.vw - l - r) / sim.w, (this.vh - t - b) / sim.h);
     const near = Math.min(64, Math.min(this.vw, this.vh) / 8.5);
     const ts = opts.fixedTs || (this.zoomAll || opts.editor ? fit : Math.max(fit, near));
     this.ts = Math.max(6, ts);
@@ -384,7 +386,8 @@ export class Renderer {
     c.width = Math.ceil(sim.w * ts);
     c.height = Math.ceil(sim.h * ts);
     const g = c.getContext('2d');
-    g.fillStyle = COLORS.bg;
+    const T = this.theme = themeOf(sim.level);
+    g.fillStyle = T.bg;
     g.fillRect(0, 0, c.width, c.height);
     for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) this.drawTile(g, sim, x, y, ts);
     // Facklor på murar som vetter mot golv (inte på mörka banor, där ljuset är en del av pusslet)
@@ -434,7 +437,7 @@ export class Renderer {
     this.paintStatic(a.c, sim, px);
     b.c.width = a.c.width; b.c.height = a.c.height;
     b.c.getContext('2d').drawImage(a.c, 0, 0);
-    for (const l of this.layers) { l.c.style.width = sim.w * ts + 'px'; l.c.style.height = sim.h * ts + 'px'; }
+    for (const l of this.layers) { l.wrap.style.background = this.theme.bg; l.c.style.width = sim.w * ts + 'px'; l.c.style.height = sim.h * ts + 'px'; }
   }
 
   // Sätt bara stilar som ändrats (att skriva samma stil varje bildruta kostar ändå)
@@ -459,11 +462,11 @@ export class Renderer {
       const [sx, sy] = this.toScreen(t.x + 0.5, t.y + 0.7);
       if (sx < -ts || sy < -ts || sx > this.vw + ts || sy > this.vh + ts) continue;
       const f = 0.85 + Math.sin(this.t * 13 + t.ph) * 0.08 + Math.sin(this.t * 21 + t.ph * 2) * 0.06;
-      ctx.fillStyle = '#ff8a2a';
+      ctx.fillStyle = this.theme.torch[0];
       ctx.beginPath(); ctx.ellipse(sx, sy - ts * 0.08 * f, ts * 0.08, ts * 0.16 * f, Math.sin(this.t * 5 + t.ph) * 0.15, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffe6a0';
+      ctx.fillStyle = this.theme.torch[1];
       ctx.beginPath(); ctx.ellipse(sx, sy - ts * 0.03, ts * 0.04, ts * 0.08 * f, 0, 0, Math.PI * 2); ctx.fill();
-      if (Math.random() < (this.lastDt || 0.016) * 3) this.part(t.x + 0.5 + (Math.random() - 0.5) * 0.1, t.y + 0.5, (Math.random() - 0.5) * 0.3, -0.8, 0.7, '#ffb050', 0.025, -0.3, true);
+      if (Math.random() < (this.lastDt || 0.016) * 3) this.part(t.x + 0.5 + (Math.random() - 0.5) * 0.1, t.y + 0.5, (Math.random() - 0.5) * 0.3, -0.8, 0.7, this.theme.torch[0], 0.025, -0.3, true);
     }
   }
 
@@ -473,7 +476,7 @@ export class Renderer {
     const v = hash(x, y), v2 = hash(x * 7 + 13, y * 3 + 91), v3 = hash(x + 311, y + 17);
     const wall = (a, b) => sim.tile(a, b) === '#';
     const hole = (a, b) => { const c = sim.tile(a, b); return c === '_' || c === ':' || c === 'G'; };
-    const S = ts + 0.5;
+    const S = ts + 0.5, T = this.theme;
     const lin = (x0, y0, x1, y1, stops) => {
       const gr = g.createLinearGradient(x0, y0, x1, y1);
       stops.forEach(([o, c]) => gr.addColorStop(o, c));
@@ -481,11 +484,18 @@ export class Renderer {
     };
 
     if (t === '#') {
+      // Berg långt från alla golv ritas som mörkt djup, så att hallens egen form syns
+      let solid = true;
+      for (let dy = -1; dy <= 1 && solid; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const a = x + dx, b = y + dy;
+        if (a >= 0 && b >= 0 && a < sim.w && b < sim.h && !wall(a, b)) { solid = false; break; }
+      }
+      if (solid) return this.drawRock(g, x, y, ts, v, v2);
       const faceH = wall(x, y + 1) ? 0 : ts * 0.42;
       const capH = ts - faceH;
       // Murkrön (ovansidan) – svalt sten med mjuk toning
-      const hue = 236 + v * 8, lt = 30 + v * 5;
-      g.fillStyle = lin(px, py, px, py + capH, [[0, `hsl(${hue},22%,${lt + 6}%)`], [1, `hsl(${hue},20%,${lt}%)`]]);
+      const hue = T.wall[0] - 2 + v * 8, sat = T.wall[1], lt = T.wall[2] - 1 + v * 5;
+      g.fillStyle = lin(px, py, px, py + capH, [[0, `hsl(${hue},${sat}%,${lt + 6}%)`], [1, `hsl(${hue},${sat - 2}%,${lt}%)`]]);
       g.fillRect(px, py, S, capH + 0.5);
       // Stenplattor på krönet
       g.strokeStyle = 'rgba(10,12,30,0.35)';
@@ -499,43 +509,31 @@ export class Renderer {
       g.fillRect(px + ts * 0.1, py + ts * 0.08, ts * 0.5 * (0.6 + v), Math.max(1, ts * 0.04));
       // Kanter mot öppna ytor
       const edge = Math.max(1, ts * 0.06);
-      if (!wall(x, y - 1)) { g.fillStyle = 'rgba(190,200,255,0.32)'; g.fillRect(px, py, S, edge); }
-      if (!wall(x - 1, y)) { g.fillStyle = 'rgba(0,0,10,0.45)'; g.fillRect(px, py, edge, capH); g.fillStyle = 'rgba(190,200,255,0.12)'; g.fillRect(px + edge, py, edge * 0.6, capH); }
+      if (!wall(x, y - 1)) { g.fillStyle = `rgba(${T.edge},0.32)`; g.fillRect(px, py, S, edge); }
+      if (!wall(x - 1, y)) { g.fillStyle = 'rgba(0,0,10,0.45)'; g.fillRect(px, py, edge, capH); g.fillStyle = `rgba(${T.edge},0.12)`; g.fillRect(px + edge, py, edge * 0.6, capH); }
       if (!wall(x + 1, y)) { g.fillStyle = 'rgba(0,0,10,0.5)'; g.fillRect(px + ts - edge, py, edge + 0.5, capH); }
       if (faceH) {
         // Murens framsida med tegel
         const fy = py + capH;
-        g.fillStyle = lin(px, fy, px, fy + faceH, [[0, `hsl(${hue},24%,${lt - 12}%)`], [1, `hsl(${hue},26%,${lt - 19}%)`]]);
+        g.fillStyle = lin(px, fy, px, fy + faceH, [[0, `hsl(${hue},${sat + 2}%,${Math.max(8, lt - 12)}%)`], [1, `hsl(${hue},${sat + 4}%,${Math.max(5, lt - 19)}%)`]]);
         g.fillRect(px, fy, S, faceH + 0.5);
         g.fillStyle = 'rgba(0,0,0,0.55)';
         g.fillRect(px, fy, S, Math.max(1, ts * 0.05));
-        const rows = 2, rh = faceH / rows;
-        g.strokeStyle = 'rgba(0,0,12,0.42)';
-        g.lineWidth = Math.max(1, ts * 0.025);
-        g.beginPath();
-        for (let r = 0; r < rows; r++) {
-          const yy = fy + r * rh;
-          if (r) { g.moveTo(px, yy); g.lineTo(px + S, yy); }
-          const off = ((r + x) % 2) * 0.5;
-          for (let k = off; k < 1; k += 0.5) if (k > 0.01) { g.moveTo(px + ts * k, yy); g.lineTo(px + ts * k, yy + rh); }
-        }
-        g.stroke();
-        g.fillStyle = 'rgba(255,255,255,0.05)';
-        for (let r = 0; r < rows; r++) g.fillRect(px, fy + r * rh + Math.max(1, ts * 0.03), S, Math.max(1, ts * 0.02));
-        if (v > 0.82) {
-          // Mossa eller en liten rännil
-          g.fillStyle = 'rgba(90,150,110,0.35)';
-          g.beginPath(); g.ellipse(px + ts * (0.2 + v2 * 0.6), fy + faceH * 0.15, ts * 0.12, ts * 0.05, 0, 0, Math.PI * 2); g.fill();
-        }
+        this.drawFace(g, px, fy, ts, faceH, x, y, v, v2, hue, sat, lt);
+      }
+      if (T.wallStyle === 'vine' && v2 > 0.45) {
+        g.fillStyle = `hsla(${100 + v * 30},40%,30%,0.75)`;
+        for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(px + ts * hash(x + i, y * 3), py + capH * hash(x * 3, y + i), ts * (0.06 + hash(i, x - y) * 0.08), 0, Math.PI * 2); g.fill(); }
       }
       return;
     }
 
     if (t === '_' || t === ':' || t === 'G') {
       // Avgrund: djupt mörker med svaga stjärnor långt ner
-      g.fillStyle = lin(px, py, px, py + ts, [[0, '#05061a'], [1, '#020210']]);
+      g.fillStyle = lin(px, py, px, py + ts, [[0, T.pit[0]], [1, T.pit[1]]]);
       g.fillRect(px, py, S, S);
-      for (let i = 0; i < 3; i++) {
+      if (T.pitStyle !== 'stars') this.drawDepth(g, px, py, ts, x, y, lin);
+      else for (let i = 0; i < 3; i++) {
         const sv = hash(x * 13 + i, y * 17 - i);
         if (sv > 0.55) {
           g.fillStyle = `rgba(${150 + i * 30},${160 + i * 20},255,${0.15 + (sv - 0.55) * 0.9})`;
@@ -546,7 +544,7 @@ export class Renderer {
       // Klippkant när marken ovanför tar slut
       if (!hole(x, y - 1)) {
         const ch = ts * 0.38;
-        g.fillStyle = lin(px, py, px, py + ch, [[0, wall(x, y - 1) ? 'hsl(232,24%,12%)' : 'hsl(230,20%,22%)'], [0.35, 'hsl(232,24%,12%)'], [1, 'rgba(5,6,26,0)']]);
+        g.fillStyle = lin(px, py, px, py + ch, [[0, wall(x, y - 1) ? `hsl(${T.wall[0]},24%,12%)` : `hsl(${T.floor[0]},${T.floor[1]}%,${T.floor[2] + 4}%)`], [0.35, `hsl(${T.wall[0]},24%,10%)`], [1, 'rgba(5,6,16,0)']]);
         g.fillRect(px, py, S, ch);
         g.fillStyle = 'rgba(0,0,0,0.4)';
         for (let k = 0; k < 4; k++) g.fillRect(px + ts * (0.1 + k * 0.25 + v * 0.05), py + ts * 0.05, Math.max(1, ts * 0.02), ch * (0.4 + hash(x + k, y) * 0.5));
@@ -579,29 +577,12 @@ export class Renderer {
 
     // Golv: stenplattor med fogar, ljus kant uppe till vänster och skugga nere till höger
     const n = smoothNoise(x / 4.3, y / 4.3), n2 = smoothNoise(x / 7 + 40, y / 7 + 40);
-    const hue = 224 + n2 * 22 + v2 * 4, lt = 16 + n * 6 + v * 2.5;
-    g.fillStyle = `hsl(232,30%,9%)`;
-    g.fillRect(px, py, S, S);
-    const gap = Math.max(1, ts * 0.035);
-    g.fillStyle = lin(px, py, px + ts, py + ts, [[0, `hsl(${hue},20%,${lt + 3}%)`], [1, `hsl(${hue},22%,${lt - 2}%)`]]);
-    g.fillRect(px + gap, py + gap, ts - gap * 2, ts - gap * 2);
-    g.fillStyle = 'rgba(255,255,255,0.07)';
-    g.fillRect(px + gap, py + gap, ts - gap * 2, Math.max(1, ts * 0.03));
-    g.fillRect(px + gap, py + gap, Math.max(1, ts * 0.03), ts - gap * 2);
-    g.fillStyle = 'rgba(0,0,0,0.22)';
-    g.fillRect(px + gap, py + ts - gap - Math.max(1, ts * 0.04), ts - gap * 2, Math.max(1, ts * 0.04));
-    // Små ojämnheter i stenen
-    for (let i = 0; i < 5; i++) {
-      const a = hash(x * 5 + i, y * 11 + i * 3);
-      g.fillStyle = a > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.09)';
-      const s = ts * (0.04 + a * 0.06);
-      g.fillRect(px + ts * (0.12 + hash(i, x + y) * 0.7), py + ts * (0.12 + hash(y, i + x) * 0.7), s, s);
-    }
-    if (v < 0.05) {
+    this.drawFloor(g, px, py, ts, x, y, v, v2, n, n2, lin);
+    if (v < 0.05 && T.floorStyle !== 'grass' && T.floorStyle !== 'plate' && T.floorStyle !== 'grate') {
       g.strokeStyle = 'rgba(0,0,0,0.38)';
       g.lineWidth = Math.max(1, ts * 0.025);
       g.beginPath(); g.moveTo(px + ts * 0.18, py + ts * 0.28); g.lineTo(px + ts * 0.42, py + ts * 0.48); g.lineTo(px + ts * 0.38, py + ts * 0.74); g.moveTo(px + ts * 0.42, py + ts * 0.48); g.lineTo(px + ts * 0.66, py + ts * 0.55); g.stroke();
-    } else if (v > 0.95 && n2 > 0.45) {
+    } else if (v > 0.95 && n2 > 0.45 && (T.floorStyle === 'slab' || T.floorStyle === 'mosaic')) {
       g.fillStyle = 'rgba(80,140,100,0.22)';
       g.beginPath(); g.ellipse(px + ts * 0.3, py + ts * 0.7, ts * 0.2, ts * 0.09, 0.3, 0, Math.PI * 2); g.fill();
     } else if (v > 0.47 && v < 0.5) {
@@ -639,6 +620,195 @@ export class Renderer {
   }
 
   // ---------- Hela bilden ----------
+  // Berget mellan och utanför hallarna
+  drawRock(g, x, y, ts, v, v2) {
+    const T = this.theme, px = x * ts, py = y * ts;
+    g.fillStyle = `hsla(${T.wall[0]},${T.wall[1]}%,${T.wall[2] * 0.5}%,${0.1 + v * 0.1})`;
+    g.beginPath(); g.ellipse(px + ts * (0.3 + v2 * 0.4), py + ts * (0.3 + v * 0.4), ts * (0.25 + v * 0.3), ts * (0.15 + v2 * 0.25), v * 3, 0, Math.PI * 2); g.fill();
+  }
+
+  // Murens framsida: det som syns mest när man går i en hall
+  drawFace(g, px, fy, ts, h, x, y, v, v2, hue, sat, lt) {
+    const T = this.theme, S = ts + 0.5, lw = Math.max(1, ts * 0.025);
+    const box = (a, b, w, d, c) => { g.fillStyle = c; g.fillRect(px + a * ts, fy + b * h, w * ts, d * h); };
+    g.lineWidth = lw;
+    switch (T.wallStyle) {
+      case 'shelf': // bokhyllor
+        box(0, 0.08, 1.01, 0.92, `hsl(28,38%,${9 + v * 2}%)`);
+        for (let r = 0; r < 2; r++) {
+          let a = 0.04;
+          for (let i = 0; a < 0.9; i++) {
+            const k = hash(x * 9 + i, y * 5 + r), w = 0.06 + k * 0.07;
+            if (k > 0.14) box(a, 0.12 + r * 0.46 + k * 0.08, w, 0.36 - k * 0.08, `hsl(${[8, 32, 160, 205, 350][Math.floor(hash(i, x + r) * 5)]},${28 + k * 20}%,${24 + k * 14}%)`);
+            a += w + 0.015;
+          }
+          box(0, 0.5 + r * 0.46, 1.01, 0.06, 'hsl(30,40%,24%)');
+        }
+        break;
+      case 'gear': { // kugghjul bakom mässingslister
+        const cx = px + ts * 0.5, cy = fy + h * 0.55, r = h * (0.28 + v * 0.14);
+        if (v2 > 0.35) {
+          g.fillStyle = `hsl(${38 + v * 8},45%,${30 + v * 8}%)`;
+          g.beginPath();
+          for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2 + v * 3, q = k % 2 ? r : r * 1.28; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * q, cy + Math.sin(a) * q); }
+          g.fill();
+          g.fillStyle = 'rgba(0,0,0,0.6)'; g.beginPath(); g.arc(cx, cy, r * 0.4, 0, Math.PI * 2); g.fill();
+        }
+        box(0, 0, 1.01, 0.12, 'hsl(42,50%,38%)'); box(0, 0.9, 1.01, 0.1, 'hsl(40,40%,24%)');
+        break;
+      }
+      case 'column': // pelare och mörka valv
+        box(0.22, 0.2, 0.56, 0.8, 'rgba(4,0,10,0.6)');
+        g.fillStyle = 'rgba(4,0,10,0.6)'; g.beginPath(); g.ellipse(px + ts * 0.5, fy + h * 0.22, ts * 0.28, h * 0.16, 0, Math.PI, 0); g.fill();
+        box(0, 0, 0.18, 1, `hsl(${hue},${sat}%,${lt - 4}%)`); box(0.82, 0, 0.19, 1, `hsl(${hue},${sat}%,${lt - 8}%)`);
+        box(0.05, 0.1, 0.03, 0.85, 'rgba(255,255,255,0.14)'); box(0, 0, 1.01, 0.1, `hsl(${hue},${sat}%,${lt + 4}%)`);
+        break;
+      case 'basalt': // sexkantiga basaltpelare med glöd i springorna
+        for (let i = 0; i < 4; i++) { const k = hash(x * 4 + i, y); box(i * 0.25 + 0.01, k * 0.2, 0.23, 1 - k * 0.2, `hsl(${hue},12%,${9 + k * 9}%)`); }
+        if (v > 0.4) box(0.25 * (1 + Math.floor(v2 * 3)) - 0.015, 0.3, 0.03, 0.7, `rgba(255,${90 + v * 70},30,0.75)`);
+        break;
+      case 'icicle': // istappar
+        g.fillStyle = 'rgba(225,245,255,0.8)';
+        for (let i = 0; i < 4; i++) { const k = hash(x * 4 + i, y * 3), a = px + ts * (i * 0.25 + 0.02); g.beginPath(); g.moveTo(a, fy); g.lineTo(a + ts * 0.16, fy); g.lineTo(a + ts * 0.08, fy + h * (0.25 + k * 0.65)); g.fill(); }
+        break;
+      case 'vine': { // rankor över gammal sten
+        box(0, 0.5, 1.01, 0.04, 'rgba(0,0,0,0.4)');
+        g.strokeStyle = `hsl(${105 + v * 25},42%,30%)`; g.lineWidth = Math.max(1, ts * 0.04);
+        for (let i = 0; i < 3; i++) { const k = hash(x * 3 + i, y), a = px + ts * (0.15 + i * 0.33); g.beginPath(); g.moveTo(a, fy); g.quadraticCurveTo(a + ts * 0.12 * (k - 0.5), fy + h * 0.4, a + ts * 0.1 * (k - 0.3), fy + h * (0.35 + k * 0.6)); g.stroke(); }
+        if (v2 > 0.7) { g.fillStyle = v > 0.5 ? '#e7a0c8' : '#f3e08a'; g.beginPath(); g.arc(px + ts * (0.2 + v * 0.6), fy + h * 0.45, ts * 0.05, 0, Math.PI * 2); g.fill(); }
+        break;
+      }
+      default: { // tegel eller stora stenblock
+        const rows = T.wallStyle === 'block' ? 1 : 2, rh = h / rows, st = T.wallStyle === 'block' ? 1 : 0.5;
+        g.strokeStyle = 'rgba(0,0,12,0.42)';
+        g.beginPath();
+        for (let r = 0; r < rows; r++) {
+          const yy = fy + r * rh;
+          if (r) { g.moveTo(px, yy); g.lineTo(px + S, yy); }
+          for (let k = ((r + x) % 2) * 0.5; k < 1; k += st) if (k > 0.01 || rows === 1) { g.moveTo(px + ts * k, yy); g.lineTo(px + ts * k, yy + rh); }
+        }
+        g.stroke();
+        for (let r = 0; r < rows; r++) box(0, (r * rh) / h + 0.07, 1.01, 0.05, 'rgba(255,255,255,0.05)');
+        if (T.wallStyle === 'block') { // solristning
+          g.strokeStyle = 'rgba(255,205,120,0.35)';
+          if (v > 0.55) { g.beginPath(); g.arc(px + ts * 0.5, fy + h * 0.95, ts * 0.16, Math.PI, 0); g.stroke(); for (let k = 1; k < 5; k++) { const a = Math.PI * (1 + k / 5); g.beginPath(); g.moveTo(px + ts * 0.5 + Math.cos(a) * ts * 0.2, fy + h * 0.95 + Math.sin(a) * ts * 0.2); g.lineTo(px + ts * 0.5 + Math.cos(a) * ts * 0.28, fy + h * 0.95 + Math.sin(a) * ts * 0.28); g.stroke(); } }
+        } else if (v > 0.82) {
+          g.fillStyle = 'rgba(90,150,110,0.35)';
+          g.beginPath(); g.ellipse(px + ts * (0.2 + v2 * 0.6), fy + h * 0.15, ts * 0.12, ts * 0.05, 0, 0, Math.PI * 2); g.fill();
+        }
+      }
+    }
+  }
+
+  // Det som skymtar långt ner i avgrunden
+  drawDepth(g, px, py, ts, x, y, lin) {
+    const T = this.theme, v = hash(x * 5, y * 9), S = ts + 0.5;
+    g.save();
+    g.beginPath(); g.rect(px, py, S, S); g.clip();
+    if (T.pitStyle === 'lava') {
+      const n = smoothNoise(x / 2.1 + 9, y / 2.1);
+      g.fillStyle = `rgba(255,${70 + n * 70},10,${0.1 + n * 0.25})`; g.fillRect(px, py, S, S);
+      g.strokeStyle = 'rgba(255,170,60,0.5)'; g.lineWidth = Math.max(1, ts * 0.05);
+      g.beginPath(); g.moveTo(px, py + ts * hash(x, y * 2)); g.quadraticCurveTo(px + ts * 0.5, py + ts * v, px + S, py + ts * hash(x + 1, y * 2)); g.stroke();
+      g.fillStyle = 'rgba(30,6,2,0.7)';
+      g.beginPath(); g.ellipse(px + ts * (0.25 + v * 0.5), py + ts * (0.3 + hash(y, x) * 0.5), ts * 0.22, ts * 0.12, v * 3, 0, Math.PI * 2); g.fill();
+    } else if (T.pitStyle === 'gears') {
+      if (v > 0.45) {
+        const r = ts * (0.18 + v * 0.2), cx = px + ts * 0.5, cy = py + ts * 0.5;
+        g.strokeStyle = `rgba(200,150,60,${0.12 + v * 0.14})`; g.lineWidth = ts * 0.07;
+        g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + v; g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.lineTo(cx + Math.cos(a) * r * 1.35, cy + Math.sin(a) * r * 1.35); } g.stroke();
+      }
+    } else {
+      g.fillStyle = `rgba(${T.mote},${0.03 + smoothNoise(x / 2, y / 2) * 0.06})`;
+      g.beginPath(); g.ellipse(px + ts * v, py + ts * 0.6, ts * 0.8, ts * 0.25, 0, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+
+  drawFloor(g, px, py, ts, x, y, v, v2, n, n2, lin) {
+    const T = this.theme, S = ts + 0.5;
+    const hue = T.floor[0] - 8 + n2 * 18 + v2 * 4, sat = T.floor[1], lt = T.floor[2] - 4 + n * 6 + v * 2.5;
+    const c = (dl, ds = 0, dh = 0) => `hsl(${hue + dh},${sat + ds}%,${lt + dl}%)`;
+    const gap = Math.max(1, ts * 0.035), px1 = Math.max(1, ts * 0.03);
+    g.fillStyle = T.joint;
+    g.fillRect(px, py, S, S);
+    const plate = (a, b, w, h, dl) => {
+      g.fillStyle = lin(px + a, py + b, px + a + w, py + b + h, [[0, c(dl + 3)], [1, c(dl - 2)]]);
+      g.fillRect(px + a, py + b, w, h);
+      g.fillStyle = 'rgba(255,255,255,0.07)';
+      g.fillRect(px + a, py + b, w, px1); g.fillRect(px + a, py + b, px1, h);
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      g.fillRect(px + a, py + b + h - px1, w, px1);
+    };
+    const inner = ts - gap * 2;
+    switch (T.floorStyle) {
+      case 'plank': // breda golvbrädor
+        for (let r = 0; r < 3; r++) {
+          const k = hash(Math.floor((x + r * 2) / 3), y * 3 + r), h = ts / 3;
+          g.fillStyle = c(k * 5 - 2, 0, k * 8); g.fillRect(px, py + r * h, S, h - px1 * 0.6);
+          g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(px, py + r * h, S, px1 * 0.6);
+          g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(px + ts * k * 0.5, py + r * h + h * (0.3 + k * 0.4), ts * 0.45, px1 * 0.5);
+          if ((x + r * 2) % 3 === 0) { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(px, py + r * h, px1, h); }
+        }
+        return;
+      case 'plate': // nitade metallplåtar, två rutor breda
+        plate(x % 2 ? 0 : gap, gap, ts - gap + 0.5, inner, (Math.floor(x / 2) + y) % 2 ? 2 : -1);
+        g.fillStyle = 'rgba(255,235,190,0.28)';
+        for (const b of [0.14, 0.86]) { g.beginPath(); g.arc(px + ts * (x % 2 ? 0.86 : 0.14), py + ts * b, ts * 0.035, 0, Math.PI * 2); g.fill(); }
+        if (v > 0.9) { g.fillStyle = 'rgba(0,0,0,0.35)'; for (let k = 0; k < 4; k++) g.fillRect(px + ts * 0.28, py + ts * (0.26 + k * 0.14), ts * 0.44, ts * 0.06); }
+        return;
+      case 'check': // schackrutig marmor med ådror
+        plate(gap * 0.5, gap * 0.5, ts - gap, ts - gap, (x + y) % 2 ? 5 : -5);
+        g.strokeStyle = `rgba(${T.edge},0.09)`; g.lineWidth = px1;
+        g.beginPath(); g.moveTo(px + ts * v, py + gap); g.quadraticCurveTo(px + ts * v2, py + ts * 0.5, px + ts * hash(y, x), py + ts - gap); g.stroke();
+        return;
+      case 'grate': // svart sten i snett mönster med glöd i fogarna
+        g.fillStyle = c(0); g.fillRect(px, py, S, S);
+        g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = px1 * 1.6;
+        g.beginPath(); g.moveTo(px, py + ts / 2); g.lineTo(px + ts / 2, py); g.lineTo(px + ts, py + ts / 2); g.lineTo(px + ts / 2, py + ts); g.closePath(); g.stroke();
+        g.fillStyle = `rgba(255,255,255,${0.015 + v * 0.03})`; g.fill();
+        if (v > 0.8) { g.strokeStyle = `rgba(255,110,40,${0.2 + v2 * 0.25})`; g.lineWidth = px1; g.beginPath(); g.moveTo(px + ts / 2, py + ts); g.lineTo(px + (v2 > 0.5 ? ts : 0), py + ts / 2); g.stroke(); }
+        return;
+      case 'grass': { // mossa och gräs mellan gamla trampstenar
+        g.fillStyle = c(0); g.fillRect(px, py, S, S);
+        if (v > 0.5) { g.fillStyle = `hsl(90,8%,${22 + v2 * 5}%)`; g.beginPath(); g.ellipse(px + ts * 0.5, py + ts * 0.5, ts * (0.28 + v2 * 0.12), ts * (0.22 + v * 0.1), v2 * 3, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = px1; g.stroke(); }
+        g.lineWidth = px1;
+        for (let i = 0; i < 7; i++) {
+          const a = hash(x * 7 + i, y * 3), b = hash(x * 3, y * 7 + i);
+          g.strokeStyle = `hsla(${95 + a * 35},38%,${24 + b * 14}%,0.7)`;
+          g.beginPath(); g.moveTo(px + ts * a, py + ts * (0.15 + b * 0.8)); g.lineTo(px + ts * (a + (b - 0.5) * 0.12), py + ts * (0.02 + b * 0.8)); g.stroke();
+        }
+        if (v2 > 0.93) { g.fillStyle = v > 0.5 ? '#d88ab4' : '#e6d98a'; g.beginPath(); g.arc(px + ts * 0.25, py + ts * 0.3, ts * 0.045, 0, Math.PI * 2); g.fill(); }
+        return;
+      }
+      case 'ice': // blank is med sprickor och frost
+        g.fillStyle = lin(px, py, px + ts, py + ts, [[0, c(5)], [0.5, c(0)], [1, c(3)]]); g.fillRect(px, py, S, S);
+        g.strokeStyle = 'rgba(225,245,255,0.14)'; g.lineWidth = px1;
+        g.beginPath(); g.moveTo(px, py + ts * hash(x, y * 3)); g.lineTo(px + ts * (0.3 + v * 0.4), py + ts * (0.3 + v2 * 0.4)); g.lineTo(px + S, py + ts * hash(x + 1, y * 3));
+        if (v > 0.6) { g.moveTo(px + ts * (0.3 + v * 0.4), py + ts * (0.3 + v2 * 0.4)); g.lineTo(px + ts * v2, py + S); }
+        g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.07)'; g.beginPath(); g.moveTo(px + ts * 0.1, py + ts * 0.5); g.lineTo(px + ts * 0.5, py + ts * 0.1); g.lineTo(px + ts * 0.6, py + ts * 0.1); g.lineTo(px + ts * 0.1, py + ts * 0.6); g.fill();
+        return;
+      case 'mosaic': { // stora solhällar: cirklar över 2 × 2 rutor
+        plate(gap * 0.5, gap * 0.5, ts - gap, ts - gap, 0);
+        const ox = x % 2 ? px : px + ts, oy = y % 2 ? py : py + ts;
+        g.save(); g.beginPath(); g.rect(px, py, S, S); g.clip();
+        for (const [r, a] of [[0.78, 0.13], [0.42, 0.1]]) { g.strokeStyle = `rgba(255,200,120,${a})`; g.lineWidth = ts * 0.05; g.beginPath(); g.arc(ox, oy, ts * r, 0, Math.PI * 2); g.stroke(); }
+        g.restore();
+        return;
+      }
+    }
+    plate(gap, gap, inner, inner, 0);
+    // Små ojämnheter i stenen
+    for (let i = 0; i < 5; i++) {
+      const a = hash(x * 5 + i, y * 11 + i * 3);
+      g.fillStyle = a > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.09)';
+      const s = ts * (0.04 + a * 0.06);
+      g.fillRect(px + ts * (0.12 + hash(i, x + y) * 0.7), py + ts * (0.12 + hash(y, i + x) * 0.7), s, s);
+    }
+  }
+
   draw(sim, o = {}) {
     // pass2 = andra halvan av en delad skärm: samma bildruta, så ingenting ska röra sig en gång till
     const ctx = this.ctx, dt = o.pass2 ? 0 : o.dt || 0.016;
@@ -649,9 +819,9 @@ export class Renderer {
     this.domLayer = o.layer ?? null;
     if (o.layer == null) {
       this.hideLayers();
-      ctx.fillStyle = COLORS.bg;
-      ctx.fillRect(0, 0, this.vw, this.vh);
       this.buildStatic(sim);
+      ctx.fillStyle = this.theme.bg;
+      ctx.fillRect(0, 0, this.vw, this.vh);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.staticC, this.ox, this.oy, sim.w * ts, sim.h * ts);
     }
@@ -1469,11 +1639,11 @@ export class Renderer {
     ctx.globalCompositeOperation = 'lighter';
     for (const m of this.motes) {
       m.x += (m.vx + Math.sin(this.t * 0.7 + m.ph) * 0.05) * dt;
-      m.y += m.vy * dt;
+      m.y += (m.vy + this.theme.drift) * dt;
       if (m.x < wx0 - 1 || m.x > wx1 + 1 || m.y < wy0 - 1 || m.y > wy1 + 1) spawn(m);
       const tw = 0.5 + 0.5 * Math.sin(this.t * 1.3 + m.ph * 3);
       const [sx, sy] = this.toScreen(m.x, m.y);
-      ctx.fillStyle = dark ? `rgba(255,210,150,${0.12 * tw})` : `rgba(200,210,255,${0.16 * tw})`;
+      ctx.fillStyle = dark ? `rgba(255,210,150,${0.12 * tw})` : `rgba(${this.theme.mote},${0.18 * tw})`;
       ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.8, ts * 0.025 * m.s), 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();

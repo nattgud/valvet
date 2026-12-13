@@ -2,6 +2,8 @@
 import fs from 'fs';
 import { Sim } from '../shared/sim.js';
 import { run } from './run.mjs';
+import { foldSolution } from '../shared/shape.js';
+import { shapeOf } from './shapes.mjs';
 
 const load = (id) => new Sim(JSON.parse(fs.readFileSync(new URL(`../shared/levels/${id}.json`, import.meta.url), 'utf8')));
 let failed = 0;
@@ -14,12 +16,12 @@ const check = (name, fn) => {
 
 check('Passing Light: the one left behind can always be let through', () => {
   const s = load('passing-light');
-  run(s, [
+  run(s, foldSolution([
     ['go', { 0: [7, 3], 1: [3, 3] }], ['wait', 0.1], ['go', { 0: [11, 3] }], ['wait', 6],
     ['go', { 0: [11, 1] }], ['wait', 0.2], ['go', { 1: [10, 3] }],
     ['go', { 0: [12, 3], 1: [10, 3] }], ['go', { 0: [15, 3] }], ['go', { 0: [18, 3] }], ['wait', 6],
     ['go', { 0: [19, 1] }], ['wait', 0.2], ['go', { 1: [18, 3] }], ['go', { 0: [19, 2], 1: [19, 4] }],
-  ], () => 't=' + s.time.toFixed(1));
+  ], shapeOf('passing-light'), [[1, 2], [1, 4]]), () => 't=' + s.time.toFixed(1));
   return s.complete;
 });
 

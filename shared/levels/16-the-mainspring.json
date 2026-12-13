@@ -2,6 +2,7 @@
   "id": "16-the-mainspring",
   "name": "The Mainspring",
   "chapter": 3,
+  "theme": "clockwork",
   "abilities": {
     "nova": [
       "lantern",

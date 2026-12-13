@@ -43,7 +43,7 @@ function tidy(raw) {
   return {
     name: L.name, width: L.width, height: L.height, tiles: L.tiles,
     entities: L.entities.map((e) => Object.fromEntries(keep.filter((k) => e[k] !== undefined).map((k) => [k, clone(e[k])]))),
-    dark: L.dark, abilities: L.abilities, hint: L.hint, intro: L.intro, outro: L.outro,
+    dark: L.dark, theme: L.theme, abilities: L.abilities, hint: L.hint, intro: L.intro, outro: L.outro,
   };
 }
 
@@ -312,6 +312,7 @@ function fillForms() {
   $('#lv-name').value = level.name;
   $('#lv-w').value = level.width;
   $('#lv-h').value = level.height;
+  $('#lv-theme').value = level.theme || 'vault';
   $('#lv-dark').checked = level.dark;
   $('#lv-hint').value = level.hint || '';
   $('#lv-intro').value = linesToText(level.intro);
@@ -332,6 +333,7 @@ function fillForms() {
 
 const bind = (sel, fn) => $(sel).addEventListener('change', () => { checkpoint(); fn($(sel)); changed(); });
 bind('#lv-name', (el) => { level.name = el.value.trim().slice(0, 40) || 'My level'; });
+bind('#lv-theme', (el) => { level.theme = el.value; });
 bind('#lv-dark', (el) => { level.dark = el.checked; });
 bind('#lv-hint', (el) => { level.hint = el.value.trim().slice(0, 300); });
 bind('#lv-intro', (el) => { level.intro = textToLines(el.value); });

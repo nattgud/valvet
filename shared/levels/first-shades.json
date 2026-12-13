@@ -2,58 +2,22 @@
   "id": "first-shades",
   "name": "The First Shades",
   "chapter": 1,
-  "abilities": {
-    "nova": [],
-    "ask": []
-  },
+  "theme": "garden",
+  "abilities": { "nova": [], "ask": [] },
   "hint": "A Shade walks straight for the nearest of you. Let your partner stand behind it, so that the Thread runs through it.",
   "tiles": [
-    "###################",
-    "#.....#.......#...#",
-    "#N....#..#....#.E.#",
-    "#...s.1P...t..2...#",
-    "#K....#..#..u.#.E.#",
-    "#.....#.......#...#",
-    "###################"
+    "######################",
+    "#########.....###...##",
+    "########....#..#.....#",
+    "###..................#",
+    "###.####....#..#.....#",
+    "###.#####.....###...##",
+    "###.##################",
+    "#.....################",
+    "#.E.E.################",
+    "#.....################",
+    "######################"
   ],
-  "legend": {
-    "1": {
-      "type": "door",
-      "needs": [
-        "a"
-      ],
-      "latch": true
-    },
-    "2": {
-      "type": "door",
-      "needs": [
-        "b",
-        "c"
-      ],
-      "latch": true
-    },
-    "s": {
-      "type": "shade",
-      "out": "a",
-      "respawn": 0,
-      "speed": 1.1
-    },
-    "t": {
-      "type": "shade",
-      "out": "b",
-      "respawn": 0,
-      "speed": 1.4
-    },
-    "u": {
-      "type": "shade",
-      "out": "c",
-      "respawn": 0,
-      "speed": 1.4
-    },
-    "P": {
-      "type": "checkpoint"
-    }
-  },
   "intro": [
     {
       "who": "ask",
@@ -77,5 +41,15 @@
       "who": "ask",
       "text": "I am bigger. It is easier to see me."
     }
+  ],
+  "entities": [
+    { "type": "spawn", "role": "nova", "x": 20, "y": 2 },
+    { "type": "shade", "out": "a", "respawn": 0, "speed": 1.1, "x": 17, "y": 3 },
+    { "type": "door", "needs": [ "a" ], "latch": true, "x": 15, "y": 3 },
+    { "type": "checkpoint", "x": 14, "y": 3 },
+    { "type": "shade", "out": "b", "respawn": 0, "speed": 1.4, "x": 10, "y": 3 },
+    { "type": "door", "needs": [ "b", "c" ], "latch": true, "x": 7, "y": 3 },
+    { "type": "spawn", "role": "ask", "x": 20, "y": 4 },
+    { "type": "shade", "out": "c", "respawn": 0, "speed": 1.4, "x": 9, "y": 4 }
   ]
 }

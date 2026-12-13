@@ -2,63 +2,32 @@
   "id": "10-the-archivist",
   "name": "The Archivist",
   "chapter": 2,
-  "abilities": {
-    "nova": [
-      "link"
-    ],
-    "ask": [
-      "push",
-      "magnet"
-    ]
-  },
+  "theme": "archive",
+  "abilities": { "nova": [ "link" ], "ask": [ "push", "magnet" ] },
   "hint": "Pull the metal crate into the pit to make a path. From the far ledge Nova can reach the terminal behind the glass. Below, the crate in the beam is in the way of the receiver.",
   "tiles": [
     "#######################",
-    "#........_.....#GGG####",
-    "#.N......_.....#GTG####",
+    "###....##_.....#GGG####",
+    "##N.....#_.....#GTG####",
     "#........_..c..#GGG####",
-    "#..K....._.....########",
-    "#........_.....########",
+    "##.K....#_.....########",
+    "###....##_.....########",
     "############D##########",
-    "#...................#E#",
-    "#...................XE#",
+    "###.................#E#",
+    "##..................XE#",
     "#>....c............R###",
-    "#...................###",
-    "#.........s.........###",
+    "##..................###",
+    "###.......s.........###",
     "#######################"
   ],
   "legend": {
-    "c": {
-      "type": "crate"
-    },
-    "T": {
-      "type": "terminal",
-      "out": "t"
-    },
-    "D": {
-      "type": "door",
-      "needs": [
-        "t"
-      ]
-    },
-    ">": {
-      "type": "emitter",
-      "dir": "r"
-    },
-    "R": {
-      "type": "receiver",
-      "out": "r",
-      "charge": 1
-    },
-    "X": {
-      "type": "door",
-      "needs": [
-        "r"
-      ]
-    },
-    "s": {
-      "type": "shard"
-    }
+    "c": { "type": "crate" },
+    "T": { "type": "terminal", "out": "t" },
+    "D": { "type": "door", "needs": [ "t" ] },
+    ">": { "type": "emitter", "dir": "r" },
+    "R": { "type": "receiver", "out": "r", "charge": 1 },
+    "X": { "type": "door", "needs": [ "r" ] },
+    "s": { "type": "shard" }
   },
   "intro": [
     {

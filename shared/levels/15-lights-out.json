@@ -2,44 +2,23 @@
   "id": "15-lights-out",
   "name": "Lights Out",
   "chapter": 3,
+  "theme": "vault",
   "dark": true,
-  "abilities": {
-    "nova": [
-      "lantern",
-      "freeze"
-    ],
-    "ask": [
-      "bridge"
-    ]
-  },
+  "abilities": { "nova": [ "lantern", "freeze" ], "ask": [ "bridge" ] },
   "hint": "Bridge to the shadow island and keep the lantern lit. Ask needs time before the next bridge, so wait on the safe side of the sentry and let Nova freeze it when you cross.",
   "tiles": [
     "######################",
-    "#####________________#",
-    "#####________________#",
-    "#####____::S:s____...#",
-    "#.N..____:::::____..E#",
-    "#....____:::::____..E#",
-    "#.K..____:::::____...#",
-    "#####____:::::____...#",
-    "#####________________#",
-    "#####________________#",
+    "#________________#####",
+    "#________________#####",
+    "#...____::.::____#####",
+    "#E..____:::::____....#",
+    "#E..____:::::____....#",
+    "#...____:::::____....#",
+    "#...____:::::____#####",
+    "#________________#####",
+    "#________________#####",
     "######################"
   ],
-  "legend": {
-    "S": {
-      "type": "sentry",
-      "to": [
-        11,
-        7
-      ],
-      "speed": 1.8
-    },
-    "s": {
-      "type": "shard",
-      "tile": ":"
-    }
-  },
   "intro": [
     {
       "who": "story",
@@ -63,5 +42,11 @@
       "who": "nova",
       "text": "You did not even blink. I was watching."
     }
+  ],
+  "entities": [
+    { "type": "sentry", "to": [ 10, 7 ], "speed": 1.8, "x": 10, "y": 3 },
+    { "type": "shard", "x": 8, "y": 3 },
+    { "type": "spawn", "role": "nova", "x": 19, "y": 4 },
+    { "type": "spawn", "role": "ask", "x": 19, "y": 6 }
   ]
 }

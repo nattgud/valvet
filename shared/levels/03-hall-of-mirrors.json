@@ -2,6 +2,7 @@
   "id": "03-hall-of-mirrors",
   "name": "Hall of Mirrors",
   "chapter": 1,
+  "theme": "beacon",
   "abilities": {
     "nova": [
       "lantern",

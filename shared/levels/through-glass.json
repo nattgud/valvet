@@ -2,81 +2,44 @@
   "id": "through-glass",
   "name": "Through the Glass",
   "chapter": 4,
-  "abilities": {
-    "nova": [],
-    "ask": []
-  },
+  "theme": "frost",
+  "abilities": { "nova": [], "ask": [] },
   "hint": "Glass stops Shades, but not the Thread. Run ahead on your side, so that the line to your partner slants through the Shade on the other side.",
   "tiles": [
-    "######################",
-    "#N....1........2.....#",
-    "#.....#........#..E..#",
-    "#GGaGGGGGGbGGGGG.....#",
-    "#.....#........#..E..#",
-    "#K....3........4.....#",
-    "######################"
+    "#######",
+    "#..G..#",
+    "#..G..#",
+    "#.....#",
+    "#..G..#",
+    "#..G..#",
+    "#.#G#.#",
+    "#..G..#",
+    "#..G..#",
+    "#..G..#",
+    "#.....#",
+    "#..G..#",
+    "#..G..#",
+    "#..G..#",
+    "#..G..#",
+    "#.#G#.#",
+    "#.....#",
+    "#.....#",
+    "#.E.E.#",
+    "#.....#",
+    "#.....#",
+    "#######"
   ],
-  "legend": {
-    "1": {
-      "type": "door",
-      "needs": [
-        "a"
-      ]
-    },
-    "2": {
-      "type": "door",
-      "needs": [
-        "b",
-        "s",
-        "t"
-      ],
-      "latch": true
-    },
-    "3": {
-      "type": "door",
-      "needs": [
-        "a"
-      ]
-    },
-    "4": {
-      "type": "door",
-      "needs": [
-        "b",
-        "s",
-        "t"
-      ],
-      "latch": true
-    },
-    "a": {
-      "type": "crystal",
-      "out": "a",
-      "latch": true,
-      "charge": 0.3
-    },
-    "b": {
-      "type": "crystal",
-      "out": "b",
-      "latch": true,
-      "charge": 0.3
-    }
-  },
   "entities": [
-    {
-      "type": "shade",
-      "x": 13,
-      "y": 1,
-      "out": "s",
-      "respawn": 0,
-      "speed": 1.2
-    },
-    {
-      "type": "shade",
-      "x": 13,
-      "y": 5,
-      "out": "t",
-      "respawn": 0,
-      "speed": 1.2
-    }
+    { "type": "spawn", "role": "nova", "x": 1, "y": 1 },
+    { "type": "door", "needs": [ "a" ], "x": 1, "y": 6 },
+    { "type": "door", "needs": [ "b", "s", "t" ], "latch": true, "x": 1, "y": 15 },
+    { "type": "crystal", "out": "a", "latch": true, "charge": 0.3, "x": 3, "y": 3 },
+    { "type": "crystal", "out": "b", "latch": true, "charge": 0.3, "x": 3, "y": 10 },
+    { "type": "spawn", "role": "ask", "x": 5, "y": 1 },
+    { "type": "door", "needs": [ "a" ], "x": 5, "y": 6 },
+    { "type": "door", "needs": [ "b", "s", "t" ], "latch": true, "x": 5, "y": 15 },
+    { "type": "shade", "x": 1, "y": 13, "out": "s", "respawn": 0, "speed": 1.2 },
+    { "type": "shade", "x": 5, "y": 13, "out": "t", "respawn": 0, "speed": 1.2 }
   ],
   "intro": [
     {

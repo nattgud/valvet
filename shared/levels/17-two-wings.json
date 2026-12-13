@@ -2,100 +2,32 @@
   "id": "17-two-wings",
   "name": "Two Wings",
   "chapter": 4,
-  "abilities": {
-    "nova": [],
-    "ask": []
-  },
+  "theme": "bound",
+  "abilities": { "nova": [], "ask": [] },
   "hint": "Every lever opens a door in the other wing. Two of them also close a door in your own wing, so flip them back once your partner is through.",
   "tiles": [
-    "########################",
-    "###a######b#####c#######",
-    "#N......4.....5...Q.6.E#",
-    "#GGGGGGGGGGGGGGGGGGGGG##",
-    "#K...1.....2....B..3..E#",
-    "#####s#d#####e#######f##",
-    "########################"
+    "#################",
+    "###.#############",
+    "#..............##",
+    "#GGGGGGGGGGGGG.##",
+    "#............G.##",
+    "#####.#.####.G.##",
+    "############.G.##",
+    "############.G..#",
+    "############.G.##",
+    "############.G.##",
+    "###########..G.##",
+    "############.G.##",
+    "############.G.##",
+    "############.G..#",
+    "############.G.##",
+    "############.G.##",
+    "############.G.##",
+    "############.G.##",
+    "###########..G.##",
+    "############E#E##",
+    "#################"
   ],
-  "legend": {
-    "a": {
-      "type": "lever",
-      "out": "a"
-    },
-    "b": {
-      "type": "lever",
-      "out": "b"
-    },
-    "c": {
-      "type": "lever",
-      "out": "c"
-    },
-    "d": {
-      "type": "lever",
-      "out": "d"
-    },
-    "e": {
-      "type": "lever",
-      "out": "e"
-    },
-    "f": {
-      "type": "lever",
-      "out": "f"
-    },
-    "1": {
-      "type": "door",
-      "needs": [
-        "a"
-      ]
-    },
-    "2": {
-      "type": "door",
-      "needs": [
-        "b"
-      ]
-    },
-    "3": {
-      "type": "door",
-      "needs": [
-        "c"
-      ]
-    },
-    "4": {
-      "type": "door",
-      "needs": [
-        "d"
-      ]
-    },
-    "5": {
-      "type": "door",
-      "needs": [
-        "e"
-      ]
-    },
-    "6": {
-      "type": "door",
-      "needs": [
-        "f"
-      ]
-    },
-    "Q": {
-      "type": "door",
-      "needs": [
-        "c"
-      ],
-      "invert": true
-    },
-    "B": {
-      "type": "door",
-      "needs": [
-        "e"
-      ],
-      "invert": true
-    },
-    "s": {
-      "type": "shard",
-      "tile": "."
-    }
-  },
   "intro": [
     {
       "who": "story",
@@ -123,5 +55,24 @@
       "who": "nova",
       "text": "The halls only open for people who talk to each other."
     }
+  ],
+  "entities": [
+    { "type": "lever", "out": "a", "x": 3, "y": 1 },
+    { "type": "lever", "out": "b", "x": 15, "y": 7 },
+    { "type": "lever", "out": "c", "x": 15, "y": 13 },
+    { "type": "spawn", "role": "nova", "x": 1, "y": 2 },
+    { "type": "door", "needs": [ "d" ], "x": 8, "y": 2 },
+    { "type": "door", "needs": [ "e" ], "x": 14, "y": 11 },
+    { "type": "door", "needs": [ "c" ], "invert": true, "x": 14, "y": 15 },
+    { "type": "door", "needs": [ "f" ], "x": 14, "y": 17 },
+    { "type": "spawn", "role": "ask", "x": 1, "y": 4 },
+    { "type": "door", "needs": [ "a" ], "x": 5, "y": 4 },
+    { "type": "door", "needs": [ "b" ], "x": 12, "y": 8 },
+    { "type": "door", "needs": [ "e" ], "invert": true, "x": 12, "y": 13 },
+    { "type": "door", "needs": [ "c" ], "x": 12, "y": 16 },
+    { "type": "shard", "x": 5, "y": 5 },
+    { "type": "lever", "out": "d", "x": 7, "y": 5 },
+    { "type": "lever", "out": "e", "x": 11, "y": 10 },
+    { "type": "lever", "out": "f", "x": 11, "y": 18 }
   ]
 }

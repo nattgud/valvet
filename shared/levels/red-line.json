@@ -2,49 +2,25 @@
   "id": "red-line",
   "name": "The Red Line",
   "chapter": 1,
-  "abilities": {
-    "nova": [],
-    "ask": [
-      "push"
-    ]
-  },
+  "theme": "beacon",
+  "abilities": { "nova": [], "ask": [ "push" ] },
   "hint": "A laser cuts the Thread. Push the block into the beam first, then stand at each end of the row with the two crystals.",
   "tiles": [
     "################",
-    "#....L....#....#",
-    "#N.##.....#....#",
+    "##...L...#######",
+    "#N.##.....##..##",
     "#..B..#...1..E.#",
     "#..##.....#..E.#",
-    "#K........#....#",
-    "#..c...d..#....#",
+    "#K........##..##",
+    "##.c...d.#######",
     "################"
   ],
   "legend": {
-    "1": {
-      "type": "door",
-      "needs": [
-        "a",
-        "b"
-      ],
-      "latch": true
-    },
-    "L": {
-      "type": "emitter",
-      "dir": "d"
-    },
-    "B": {
-      "type": "block"
-    },
-    "c": {
-      "type": "crystal",
-      "out": "a",
-      "charge": 0.4
-    },
-    "d": {
-      "type": "crystal",
-      "out": "b",
-      "charge": 0.4
-    }
+    "1": { "type": "door", "needs": [ "a", "b" ], "latch": true },
+    "L": { "type": "emitter", "dir": "d" },
+    "B": { "type": "block" },
+    "c": { "type": "crystal", "out": "a", "charge": 0.4 },
+    "d": { "type": "crystal", "out": "b", "charge": 0.4 }
   },
   "intro": [
     {

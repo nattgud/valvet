@@ -2,57 +2,31 @@
   "id": "11-clockwork-mirrors",
   "name": "Clockwork Mirrors",
   "chapter": 3,
-  "abilities": {
-    "nova": [
-      "freeze"
-    ],
-    "ask": []
-  },
+  "theme": "clockwork",
+  "abilities": { "nova": [ "freeze" ], "ask": [] },
   "hint": "The lower mirror can be turned with Use from the tile below it. The spinning mirror never points the same way for long enough, so Nova freezes it when the beam goes down.",
   "tiles": [
     "##################",
-    "#................#",
-    "#>.......r.......#",
-    "#................#",
+    "#.............####",
+    "#>.......r.....###",
+    "#...............##",
     "#................#",
     "#...N.K.........s#",
     "#................#",
-    "#................#",
-    "#.R......m.......#",
-    "#................#",
+    "#...............##",
+    "#.R......m.....###",
+    "#.............####",
     "###X##############",
     "#.EE...###########",
     "##################"
   ],
   "legend": {
-    ">": {
-      "type": "emitter",
-      "dir": "r"
-    },
-    "r": {
-      "type": "mirror",
-      "orient": "/",
-      "rotating": 1
-    },
-    "m": {
-      "type": "mirror",
-      "orient": "\\"
-    },
-    "R": {
-      "type": "receiver",
-      "out": "r",
-      "charge": 2,
-      "latch": true
-    },
-    "X": {
-      "type": "door",
-      "needs": [
-        "r"
-      ]
-    },
-    "s": {
-      "type": "shard"
-    }
+    ">": { "type": "emitter", "dir": "r" },
+    "r": { "type": "mirror", "orient": "/", "rotating": 1 },
+    "m": { "type": "mirror", "orient": "\\" },
+    "R": { "type": "receiver", "out": "r", "charge": 2, "latch": true },
+    "X": { "type": "door", "needs": [ "r" ] },
+    "s": { "type": "shard" }
   },
   "intro": [
     {

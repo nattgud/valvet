@@ -2,6 +2,7 @@
   "id": "01-awakening",
   "name": "Awakening",
   "chapter": 1,
+  "theme": "beacon",
   "abilities": {
     "nova": [],
     "ask": []

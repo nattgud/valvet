@@ -2,60 +2,34 @@
   "id": "24-escort",
   "name": "Escort",
   "chapter": 5,
-  "abilities": {
-    "nova": [
-      "freeze"
-    ],
-    "ask": [
-      "push"
-    ]
-  },
+  "theme": "clockwork",
+  "abilities": { "nova": [ "freeze" ], "ask": [ "push" ] },
   "hint": "Ask pushes the block all the way to the plate at the end, which opens Nova's door. Nova freezes each sentry just before Ask reaches it. Wait in the gap between them while Freeze recharges.",
   "tiles": [
-    "#######################",
-    "#######################",
-    "#######################",
-    "#N.................D.E#",
-    "#GGGGGGGGGGGGGGGGG#####",
-    "#K.O.S......Z.....p####",
-    "##########s######.#####",
-    "#################E#####",
-    "#######################"
+    "#######",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G..##",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G.###",
+    "#.G..E#",
+    "#.#.###",
+    "#.#####",
+    "#.#####",
+    "#E#####",
+    "#######"
   ],
-  "legend": {
-    "O": {
-      "type": "block"
-    },
-    "p": {
-      "type": "plate",
-      "out": "p"
-    },
-    "D": {
-      "type": "door",
-      "needs": [
-        "p"
-      ]
-    },
-    "S": {
-      "type": "sentry",
-      "to": [
-        8,
-        5
-      ],
-      "speed": 2
-    },
-    "Z": {
-      "type": "sentry",
-      "to": [
-        15,
-        5
-      ],
-      "speed": 2
-    },
-    "s": {
-      "type": "shard"
-    }
-  },
   "intro": [
     {
       "who": "ask",
@@ -79,5 +53,15 @@
       "who": "ask",
       "text": "I did not need to. I knew you were watching."
     }
+  ],
+  "entities": [
+    { "type": "spawn", "role": "nova", "x": 1, "y": 1 },
+    { "type": "door", "needs": [ "p" ], "x": 1, "y": 19 },
+    { "type": "spawn", "role": "ask", "x": 3, "y": 1 },
+    { "type": "block", "x": 3, "y": 3 },
+    { "type": "sentry", "to": [ 3, 8 ], "speed": 2, "x": 3, "y": 5 },
+    { "type": "sentry", "to": [ 3, 15 ], "speed": 2, "x": 3, "y": 12 },
+    { "type": "plate", "out": "p", "x": 3, "y": 18 },
+    { "type": "shard", "x": 4, "y": 10 }
   ]
 }

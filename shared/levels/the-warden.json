@@ -2,51 +2,35 @@
   "id": "the-warden",
   "name": "The Warden",
   "chapter": 1,
-  "abilities": {
-    "nova": [
-      "lantern",
-      "freeze",
-      "link"
-    ],
-    "ask": [
-      "push",
-      "bridge",
-      "magnet"
-    ]
-  },
+  "theme": "beacon",
+  "abilities": { "nova": [ "lantern", "freeze", "link" ], "ask": [ "push", "bridge", "magnet" ] },
   "hint": "Stand on opposite sides of the Warden and keep the Thread through its eye until the ring closes. Three times. When it stops and stares, step aside.",
   "tiles": [
     "#####################",
-    "#................#..#",
-    "#................#..#",
-    "#.....#......#...#..#",
-    "#................#..#",
-    "#.N..............#.E#",
-    "#.P..............Z..#",
-    "#.K..............#.E#",
-    "#................#..#",
-    "#.....#......#...#..#",
-    "#................#..#",
-    "#................#..#",
+    "#######.....#########",
+    "#####.........#######",
+    "####...........######",
+    "###....#...#....#####",
+    "##...............#..#",
+    "##.N.............#.E#",
+    "##.P.............Z..#",
+    "##.K.............#.E#",
+    "##...............#..#",
+    "###....#...#....#####",
+    "####...........######",
+    "#####.........#######",
+    "#######.....#########",
     "#####################"
   ],
   "legend": {
-    "Z": {
-      "type": "door",
-      "needs": [
-        "z"
-      ],
-      "latch": true
-    },
-    "P": {
-      "type": "checkpoint"
-    }
+    "Z": { "type": "door", "needs": [ "z" ], "latch": true },
+    "P": { "type": "checkpoint" }
   },
   "entities": [
     {
       "type": "boss",
-      "x": 10,
-      "y": 6,
+      "x": 9,
+      "y": 7,
       "out": "z",
       "name": "The Warden",
       "hold": 1.9,

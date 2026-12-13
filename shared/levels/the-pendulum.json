@@ -2,63 +2,37 @@
   "id": "the-pendulum",
   "name": "The Pendulum",
   "chapter": 3,
-  "abilities": {
-    "nova": [
-      "lantern",
-      "freeze",
-      "link"
-    ],
-    "ask": [
-      "push",
-      "bridge",
-      "magnet"
-    ]
-  },
+  "theme": "clockwork",
+  "abilities": { "nova": [ "lantern", "freeze", "link" ], "ask": [ "push", "bridge", "magnet" ] },
   "hint": "The laser in the middle switches on and off in a steady beat and cuts the Thread. Bind the Pendulum in the pauses, or freeze the mirror at the top.",
   "tiles": [
-    "#####################",
-    "#..#e....m.......#..#",
-    "#................#..#",
-    "#................#..#",
-    "#.....#.....#....#..#",
-    "#.N..............#.E#",
-    "#.P..............Z..#",
-    "#.K..............#.E#",
-    "#................#..#",
-    "#.....#.....#....#..#",
-    "#................#..#",
-    "#................#..#",
-    "#####################"
+    "#######################",
+    "#####.e....m....#######",
+    "###.................###",
+    "##...................##",
+    "#.......#.....#.......#",
+    "#.N...................#",
+    "#.P...__.......__.....#",
+    "#.K...................#",
+    "#.......#.....#.......#",
+    "##...................##",
+    "###.................###",
+    "#######.........#######",
+    "###########Z###########",
+    "#########.....#########",
+    "#########.E.E.#########",
+    "#######################"
   ],
   "legend": {
-    "Z": {
-      "type": "door",
-      "needs": [
-        "z"
-      ],
-      "latch": true
-    },
-    "P": {
-      "type": "checkpoint"
-    },
-    "e": {
-      "type": "emitter",
-      "dir": "r",
-      "needs": [
-        "z"
-      ],
-      "invert": true
-    },
-    "m": {
-      "type": "mirror",
-      "orient": "/",
-      "rotating": 2.2
-    }
+    "Z": { "type": "door", "needs": [ "z" ], "latch": true },
+    "P": { "type": "checkpoint" },
+    "e": { "type": "emitter", "dir": "r", "needs": [ "z" ], "invert": true },
+    "m": { "type": "mirror", "orient": "/", "rotating": 2.2 }
   },
   "entities": [
     {
       "type": "boss",
-      "x": 13,
+      "x": 14,
       "y": 6,
       "out": "z",
       "name": "The Pendulum",
@@ -78,14 +52,7 @@
         }
       ]
     },
-    {
-      "type": "shade",
-      "speed": 1.6,
-      "respawn": 9,
-      "x": 14,
-      "y": 10,
-      "phase": 2
-    }
+    { "type": "shade", "speed": 1.6, "respawn": 9, "x": 16, "y": 9, "phase": 2 }
   ],
   "intro": [
     {

@@ -2,6 +2,7 @@
   "id": "27-ignition",
   "name": "Ignition",
   "chapter": 5,
+  "theme": "engine",
   "abilities": {
     "nova": [],
     "ask": []

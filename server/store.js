@@ -45,7 +45,7 @@ export class LevelStore {
       name: clean(L.name, 40) || 'Untitled level',
       author: clean(raw?.author, 24),
       width: L.width, height: L.height, tiles: L.tiles, entities,
-      dark: L.dark, abilities: L.abilities, hint: clean(L.hint, 300),
+      dark: L.dark, theme: L.theme, abilities: L.abilities, hint: clean(L.hint, 300),
       intro: lines(L.intro), outro: lines(L.outro),
     };
   }

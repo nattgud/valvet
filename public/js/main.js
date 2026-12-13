@@ -987,7 +987,7 @@ function hudInset() {
   if (now < insetT) return inset;
   insetT = now + 400;
   const w = renderer.vw, h = renderer.vh;
-  if (Math.min(w, h) > 560) return (inset = {});
+  const big = Math.min(w, h) > 560; // på stora skärmar behåller banan sin storlek men får ändå rullas fram under knapparna
   const z = input.zoom || { x: 0, y: 0, s: 1 };
   const box = (s) => {
     const el = $(s);
@@ -996,8 +996,9 @@ function hudInset() {
     return { left: (b.left - z.x) * z.s, top: (b.top - z.y) * z.s, bottom: (b.bottom - z.y) * z.s };
   };
   const rows = [box('.hud-top'), box('#botbar')].filter(Boolean), ctl = box('#controls');
-  const side = w > h; // liggande: knapparna täcker högerkanten, stående: nederkanten
+  const side = w > h && !big; // liggande: knapparna täcker högerkanten, stående: nederkanten
   inset = {
+    soft: big,
     t: Math.max(0, ...rows.map((b) => b.bottom)),
     r: side && ctl ? w - ctl.left : 0,
     b: !side && ctl ? h - ctl.top : 0,

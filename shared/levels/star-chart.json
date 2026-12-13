@@ -2,65 +2,33 @@
   "id": "star-chart",
   "name": "Star Chart",
   "chapter": 5,
-  "abilities": {
-    "nova": [],
-    "ask": []
-  },
+  "theme": "vault",
+  "abilities": { "nova": [], "ask": [] },
   "dark": true,
   "hint": "Two crystals always point out one line. Follow it outwards in both directions and stand at its ends.",
   "tiles": [
-    "#####################",
-    "#........#.......####",
-    "#N.......#..c....#.E#",
-    "#....b...1....d..2..#",
-    "#..a.....#.......#.E#",
-    "#K.......#....s..####",
-    "#####################"
+    "#################",
+    "########E.#######",
+    "########......###",
+    "########E.###.###",
+    "#############.###",
+    "#############.###",
+    "#############.###",
+    "#############...#",
+    "############....#",
+    "###########.....#",
+    "###########.....#",
+    "###########.....#",
+    "###########....##",
+    "###########...###",
+    "#############.###",
+    "#......######.###",
+    "#.......#####.###",
+    "#.............###",
+    "#.......#########",
+    "#......##########",
+    "#################"
   ],
-  "legend": {
-    "1": {
-      "type": "door",
-      "needs": [
-        "a",
-        "b"
-      ],
-      "latch": true
-    },
-    "2": {
-      "type": "door",
-      "needs": [
-        "c",
-        "d"
-      ],
-      "latch": true
-    },
-    "a": {
-      "type": "crystal",
-      "out": "a",
-      "charge": 0.5
-    },
-    "b": {
-      "type": "crystal",
-      "out": "b",
-      "charge": 0.5
-    },
-    "c": {
-      "type": "crystal",
-      "out": "c",
-      "charge": 0.5
-    },
-    "d": {
-      "type": "crystal",
-      "out": "d",
-      "charge": 0.5
-    },
-    "s": {
-      "type": "shade",
-      "out": "s",
-      "respawn": 10,
-      "speed": 1.5
-    }
-  },
   "intro": [
     {
       "who": "nova",
@@ -76,5 +44,16 @@
       "who": "story",
       "text": "Where the Thread has been, the old star signs stay behind on the stone: two figures, hand in hand."
     }
+  ],
+  "entities": [
+    { "type": "spawn", "role": "nova", "x": 1, "y": 16 },
+    { "type": "crystal", "out": "c", "charge": 0.5, "x": 12, "y": 11 },
+    { "type": "crystal", "out": "b", "charge": 0.5, "x": 5, "y": 17 },
+    { "type": "door", "needs": [ "a", "b" ], "latch": true, "x": 9, "y": 17 },
+    { "type": "crystal", "out": "d", "charge": 0.5, "x": 13, "y": 9 },
+    { "type": "door", "needs": [ "c", "d" ], "latch": true, "x": 13, "y": 6 },
+    { "type": "crystal", "out": "a", "charge": 0.5, "x": 3, "y": 18 },
+    { "type": "spawn", "role": "ask", "x": 1, "y": 19 },
+    { "type": "shade", "out": "s", "respawn": 10, "speed": 1.5, "x": 15, "y": 9 }
   ]
 }

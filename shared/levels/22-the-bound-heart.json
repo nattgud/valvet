@@ -2,97 +2,38 @@
   "id": "22-the-bound-heart",
   "name": "The Bound Heart",
   "chapter": 4,
-  "abilities": {
-    "nova": [
-      "lantern",
-      "freeze",
-      "link"
-    ],
-    "ask": [
-      "push",
-      "bridge",
-      "magnet"
-    ]
-  },
-  "hint": "Work from left to right and take turns: Link, bridge up, light, push, freeze, pull the crate into the long beam, Link again, and hold the last plate.",
+  "theme": "bound",
+  "abilities": { "nova": [ "lantern", "freeze", "link" ], "ask": [ "push", "bridge", "magnet" ] },
+  "hint": "Follow the two wings and take turns: Link, bridge, light, push, freeze, pull the crate into the long beam, Link again, and hold the last plate.",
   "tiles": [
-    "##############################",
-    "###########################s##",
-    "#N...._......D.............FE#",
-    "#GGGGG_GGGGGGGGGGGGGGGGGGGGG##",
-    "#GG#GG_GGGGGGGGGGGGGGGGGG#GG##",
-    "#K.......:::...S...........qE#",
-    "#T#h########sO.####.....ciU###",
-    "#############p######v#########",
-    "##############################"
+    "#############################",
+    "#....._.........#############",
+    "#GGGGG_GGGGGGGG.#############",
+    "#GG#GG_GGGGGGGG.#############",
+    "#............GG.#############",
+    "#.#.########.GG.#############",
+    "############.GG.#############",
+    "############.GG.#############",
+    "############:GG.#############",
+    "############:GG.#############",
+    "############:GG.#############",
+    "###########..GG.#############",
+    "##########...GG.#############",
+    "###########..GG.#############",
+    "############.GG.#############",
+    "############.GG.#############",
+    "############.GG.#############",
+    "############.GG.#############",
+    "############.GG.#############",
+    "############.GG.##########.##",
+    "############.GG............E#",
+    "############.GGGGGGGGGGGGGG##",
+    "############.GGGGGGGGGGG#GG##",
+    "############...............E#",
+    "##################........###",
+    "###################.#########",
+    "#############################"
   ],
-  "legend": {
-    "T": {
-      "type": "terminal",
-      "out": "t"
-    },
-    "U": {
-      "type": "terminal",
-      "out": "u"
-    },
-    "h": {
-      "type": "emitter",
-      "dir": "u",
-      "needs": [
-        "t"
-      ],
-      "invert": true
-    },
-    "i": {
-      "type": "emitter",
-      "dir": "u",
-      "needs": [
-        "u"
-      ],
-      "invert": true
-    },
-    "v": {
-      "type": "emitter",
-      "dir": "u"
-    },
-    "O": {
-      "type": "block"
-    },
-    "c": {
-      "type": "crate"
-    },
-    "p": {
-      "type": "plate",
-      "out": "p"
-    },
-    "q": {
-      "type": "plate",
-      "out": "q"
-    },
-    "D": {
-      "type": "door",
-      "needs": [
-        "p"
-      ]
-    },
-    "F": {
-      "type": "door",
-      "needs": [
-        "q"
-      ]
-    },
-    "S": {
-      "type": "sentry",
-      "to": [
-        17,
-        5
-      ],
-      "speed": 2
-    },
-    "s": {
-      "type": "shard"
-    }
-  },
   "intro": [
     {
       "who": "story",
@@ -128,5 +69,23 @@
       "who": "story",
       "text": "End of the fourth act. Somewhere below, two great engines wait to be started."
     }
+  ],
+  "entities": [
+    { "type": "shard", "x": 26, "y": 19 },
+    { "type": "spawn", "role": "nova", "x": 1, "y": 1 },
+    { "type": "door", "needs": [ "p" ], "x": 15, "y": 12 },
+    { "type": "door", "needs": [ "q" ], "x": 26, "y": 20 },
+    { "type": "spawn", "role": "ask", "x": 1, "y": 4 },
+    { "type": "sentry", "to": [ 12, 16 ], "speed": 2, "x": 12, "y": 14 },
+    { "type": "plate", "out": "q", "x": 26, "y": 23 },
+    { "type": "terminal", "out": "t", "x": 1, "y": 5 },
+    { "type": "emitter", "dir": "u", "needs": [ "t" ], "invert": true, "x": 3, "y": 5 },
+    { "type": "shard", "x": 11, "y": 11 },
+    { "type": "block", "x": 11, "y": 12 },
+    { "type": "crate", "x": 23, "y": 24 },
+    { "type": "emitter", "dir": "u", "needs": [ "u" ], "invert": true, "x": 24, "y": 24 },
+    { "type": "terminal", "out": "u", "x": 25, "y": 24 },
+    { "type": "plate", "out": "p", "x": 10, "y": 12 },
+    { "type": "emitter", "dir": "u", "x": 19, "y": 25 }
   ]
 }

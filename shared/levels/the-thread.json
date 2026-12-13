@@ -2,51 +2,28 @@
   "id": "the-thread",
   "name": "The Thread",
   "chapter": 1,
-  "abilities": {
-    "nova": [],
-    "ask": []
-  },
+  "theme": "beacon",
+  "abilities": { "nova": [], "ask": [] },
   "hint": "Stand so that the straight line between you passes through the crystals. In the second room one single line has to touch both.",
   "tiles": [
-    "#################",
-    "#.....#......####",
-    "#N....#..b...#.E#",
-    "#..a..1......2..#",
-    "#K....#....c.#.E#",
-    "#.....#......####",
-    "#################"
+    "##############",
+    "#....#########",
+    "#.....########",
+    "#..........###",
+    "#.....####.###",
+    "#....#####.###",
+    "##########.###",
+    "##########.###",
+    "#########....#",
+    "########.....#",
+    "########.....#",
+    "########....##",
+    "########...###",
+    "##########.###",
+    "#########...##",
+    "#########E.E##",
+    "##############"
   ],
-  "legend": {
-    "1": {
-      "type": "door",
-      "needs": [
-        "a"
-      ]
-    },
-    "2": {
-      "type": "door",
-      "needs": [
-        "b",
-        "c"
-      ],
-      "latch": true
-    },
-    "a": {
-      "type": "crystal",
-      "out": "a",
-      "latch": true
-    },
-    "b": {
-      "type": "crystal",
-      "out": "b",
-      "charge": 0.3
-    },
-    "c": {
-      "type": "crystal",
-      "out": "c",
-      "charge": 0.3
-    }
-  },
   "intro": [
     {
       "who": "nova",
@@ -70,5 +47,14 @@
       "who": "nova",
       "text": "Then we make sure that nothing comes between us."
     }
+  ],
+  "entities": [
+    { "type": "spawn", "role": "nova", "x": 1, "y": 2 },
+    { "type": "crystal", "out": "b", "charge": 0.3, "x": 11, "y": 9 },
+    { "type": "crystal", "out": "a", "latch": true, "x": 3, "y": 3 },
+    { "type": "door", "needs": [ "a" ], "x": 6, "y": 3 },
+    { "type": "door", "needs": [ "b", "c" ], "latch": true, "x": 10, "y": 13 },
+    { "type": "spawn", "role": "ask", "x": 1, "y": 4 },
+    { "type": "crystal", "out": "c", "charge": 0.3, "x": 9, "y": 11 }
   ]
 }

@@ -2,22 +2,12 @@
   "id": "the-weaver",
   "name": "The Weaver",
   "chapter": 4,
-  "abilities": {
-    "nova": [
-      "lantern",
-      "freeze",
-      "link"
-    ],
-    "ask": [
-      "push",
-      "bridge",
-      "magnet"
-    ]
-  },
+  "theme": "bound",
+  "abilities": { "nova": [ "lantern", "freeze", "link" ], "ask": [ "push", "bridge", "magnet" ] },
   "hint": "You never meet in this hall, and the Weaver walks straight through the glass. Stand above and below it. The crystals in the glass break its shell.",
   "tiles": [
     "#####################",
-    "#.................ZE#",
+    "#...##..##..##....ZE#",
     "#.................###",
     "#PN.................#",
     "#...................#",
@@ -27,32 +17,14 @@
     "#...................#",
     "#PK.................#",
     "#.................###",
-    "#.................ZE#",
+    "#...##..##..##....ZE#",
     "#####################"
   ],
   "legend": {
-    "Z": {
-      "type": "door",
-      "needs": [
-        "z"
-      ],
-      "latch": true
-    },
-    "P": {
-      "type": "checkpoint"
-    },
-    "a": {
-      "type": "crystal",
-      "out": "a",
-      "charge": 0.4,
-      "linger": 8
-    },
-    "b": {
-      "type": "crystal",
-      "out": "b",
-      "charge": 0.4,
-      "linger": 8
-    }
+    "Z": { "type": "door", "needs": [ "z" ], "latch": true },
+    "P": { "type": "checkpoint" },
+    "a": { "type": "crystal", "out": "a", "charge": 0.4, "linger": 8 },
+    "b": { "type": "crystal", "out": "b", "charge": 0.4, "linger": 8 }
   },
   "entities": [
     {
@@ -64,43 +36,14 @@
       "hold": 2,
       "range": 14,
       "phases": [
-        {
-          "speed": 1.4
-        },
-        {
-          "speed": 1.6,
-          "shield": [
-            "a"
-          ]
-        },
-        {
-          "speed": 1.8,
-          "shield": [
-            "b"
-          ]
-        },
-        {
-          "speed": 2,
-          "dash": 4.5
-        }
+        { "speed": 1.4 },
+        { "speed": 1.6, "shield": [ "a" ] },
+        { "speed": 1.8, "shield": [ "b" ] },
+        { "speed": 2, "dash": 4.5 }
       ]
     },
-    {
-      "type": "shade",
-      "speed": 1.6,
-      "respawn": 9,
-      "x": 15,
-      "y": 2,
-      "phase": 1
-    },
-    {
-      "type": "shade",
-      "speed": 1.6,
-      "respawn": 9,
-      "x": 15,
-      "y": 10,
-      "phase": 2
-    }
+    { "type": "shade", "speed": 1.6, "respawn": 9, "x": 15, "y": 2, "phase": 1 },
+    { "type": "shade", "speed": 1.6, "respawn": 9, "x": 15, "y": 10, "phase": 2 }
   ],
   "intro": [
     {

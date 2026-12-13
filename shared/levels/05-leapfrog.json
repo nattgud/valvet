@@ -2,83 +2,27 @@
   "id": "05-leapfrog",
   "name": "Leapfrog",
   "chapter": 2,
-  "abilities": {
-    "nova": [],
-    "ask": []
-  },
+  "theme": "archive",
+  "abilities": { "nova": [], "ask": [] },
   "hint": "Every plate opens a door in the other corridor. Take turns: one of you waits on a plate while the other moves ahead to the next one.",
   "tiles": [
-    "#######################",
-    "#N.1.A..3..C..5.Q..EEs#",
-    "#GGGGGGGGGGGGGGGGGGGGG#",
-    "#K..B..2..D..4..F.6.EE#",
-    "#######################"
+    "######################",
+    "#..........###########",
+    "#GGGGGGGGG.###########",
+    "#........G.###########",
+    "########.G.###########",
+    "########.G.###########",
+    "########.G.###########",
+    "########.G.###########",
+    "########.G.###########",
+    "########.G.###########",
+    "########.G.###########",
+    "########.G.###########",
+    "########.G........EE.#",
+    "########.GGGGGGGGGGGG#",
+    "########...........EE#",
+    "######################"
   ],
-  "legend": {
-    "1": {
-      "type": "plate",
-      "out": "a"
-    },
-    "B": {
-      "type": "door",
-      "needs": [
-        "a"
-      ]
-    },
-    "2": {
-      "type": "plate",
-      "out": "b"
-    },
-    "A": {
-      "type": "door",
-      "needs": [
-        "b"
-      ]
-    },
-    "3": {
-      "type": "plate",
-      "out": "c"
-    },
-    "D": {
-      "type": "door",
-      "needs": [
-        "c"
-      ]
-    },
-    "4": {
-      "type": "plate",
-      "out": "d"
-    },
-    "C": {
-      "type": "door",
-      "needs": [
-        "d"
-      ]
-    },
-    "5": {
-      "type": "plate",
-      "out": "e"
-    },
-    "F": {
-      "type": "door",
-      "needs": [
-        "e"
-      ]
-    },
-    "6": {
-      "type": "plate",
-      "out": "f"
-    },
-    "Q": {
-      "type": "door",
-      "needs": [
-        "f"
-      ]
-    },
-    "s": {
-      "type": "shard"
-    }
-  },
   "intro": [
     {
       "who": "story",
@@ -106,5 +50,22 @@
       "who": "ask",
       "text": "Slow, but steady. I like that."
     }
+  ],
+  "entities": [
+    { "type": "spawn", "role": "nova", "x": 1, "y": 1 },
+    { "type": "plate", "out": "a", "x": 3, "y": 1 },
+    { "type": "door", "needs": [ "b" ], "x": 5, "y": 1 },
+    { "type": "plate", "out": "c", "x": 10, "y": 6 },
+    { "type": "door", "needs": [ "d" ], "x": 10, "y": 9 },
+    { "type": "plate", "out": "e", "x": 13, "y": 12 },
+    { "type": "door", "needs": [ "f" ], "x": 15, "y": 12 },
+    { "type": "shard", "x": 20, "y": 12 },
+    { "type": "spawn", "role": "ask", "x": 1, "y": 3 },
+    { "type": "door", "needs": [ "a" ], "x": 4, "y": 3 },
+    { "type": "plate", "out": "b", "x": 8, "y": 5 },
+    { "type": "door", "needs": [ "c" ], "x": 8, "y": 8 },
+    { "type": "plate", "out": "d", "x": 12, "y": 14 },
+    { "type": "door", "needs": [ "e" ], "x": 15, "y": 14 },
+    { "type": "plate", "out": "f", "x": 17, "y": 14 }
   ]
 }

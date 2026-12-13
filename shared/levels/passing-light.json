@@ -2,55 +2,33 @@
   "id": "passing-light",
   "name": "Passing Light",
   "chapter": 2,
-  "abilities": {
-    "nova": [],
-    "ask": []
-  },
+  "theme": "frost",
+  "abilities": { "nova": [], "ask": [] },
   "hint": "A crystal without a gold frame goes out again after a few seconds. The ring shows how long. Light it, then run, both of you. If one of you is left behind, the plate on the far side opens the same door.",
   "tiles": [
-    "######################",
-    "#........#.p.....#.q.#",
-    "#N..#....#...#...#.E.#",
-    "#...c....1P..d...2...#",
-    "#K..#....#...#...#.E.#",
-    "#........#.......#...#",
-    "######################"
+    "#######",
+    "#.....#",
+    "#.....#",
+    "#.....#",
+    "#.#.#.#",
+    "#.....#",
+    "#.....#",
+    "##...##",
+    "###.###",
+    "###.###",
+    "#...###",
+    "#....##",
+    "#.....#",
+    "#.#.#.#",
+    "#.....#",
+    "##...##",
+    "###.###",
+    "###.###",
+    "##...##",
+    "#.E.E.#",
+    "##...##",
+    "#######"
   ],
-  "legend": {
-    "1": {
-      "type": "door",
-      "needs": [
-        "a"
-      ]
-    },
-    "2": {
-      "type": "door",
-      "needs": [
-        "b"
-      ]
-    },
-    "c": {
-      "type": "crystal",
-      "out": "a",
-      "linger": 4
-    },
-    "d": {
-      "type": "crystal",
-      "out": "b",
-      "linger": 3.5
-    },
-    "P": {
-      "type": "checkpoint"
-    },
-    "p": {
-      "type": "plate",
-      "out": "a"
-    },
-    "q": {
-      "type": "plate",
-      "out": "b"
-    }
-  },
   "intro": [
     {
       "who": "nova",
@@ -70,5 +48,16 @@
       "who": "nova",
       "text": "I said it. You were already running."
     }
+  ],
+  "entities": [
+    { "type": "plate", "out": "a", "x": 1, "y": 11 },
+    { "type": "plate", "out": "b", "x": 1, "y": 19 },
+    { "type": "spawn", "role": "nova", "x": 2, "y": 1 },
+    { "type": "crystal", "out": "a", "linger": 4, "x": 3, "y": 4 },
+    { "type": "door", "needs": [ "a" ], "x": 3, "y": 9 },
+    { "type": "checkpoint", "x": 3, "y": 10 },
+    { "type": "crystal", "out": "b", "linger": 3.5, "x": 3, "y": 13 },
+    { "type": "door", "needs": [ "b" ], "x": 3, "y": 17 },
+    { "type": "spawn", "role": "ask", "x": 4, "y": 1 }
   ]
 }

@@ -2,132 +2,43 @@
   "id": "28-the-twin-engines",
   "name": "The Twin Engines",
   "chapter": 5,
-  "abilities": {
-    "nova": [
-      "lantern",
-      "freeze",
-      "link"
-    ],
-    "ask": [
-      "push",
-      "bridge",
-      "magnet"
-    ]
-  },
-  "hint": "Link the terminal, bridge the pit, step on the gate plates together and light the shadow floor. Push the block onto the plate, freeze the sentry, and in the engine hall stand on both plates. Ask must cross the left beam before Nova steps on hers.",
+  "theme": "engine",
+  "abilities": { "nova": [ "lantern", "freeze", "link" ], "ask": [ "push", "bridge", "magnet" ] },
+  "hint": "Link the terminal, bridge the pit, step on the gate plates together and light the shadow floor. Push the block onto the plate, freeze the sentry, and in the engine hall stand on both plates. Ask must cross the beam beside the entrance before Nova steps on hers.",
   "tiles": [
-    "########################################",
-    "###############################.v...ws##",
-    "#N...._..a..1.......D.................##",
-    "#GGGGG_GGGGGGGGGGGGGGGGGGGGGGG#.......##",
-    "#GG#GG_GGGGGGGGGGGGGGGGGGGGGGG#..c.d..##",
-    "#K.......b..2:::......S...............##",
-    "#T#h#############sO############.......##",
-    "##################p############.R...Q.##",
-    "##################################X#####",
-    "##################################EE####",
-    "########################################"
+    "#######################################",
+    "#############..................._.....#",
+    "#############.GGGGGGGGGGGGGGGGGG_GGGGG#",
+    "#############.GGGGGGGGGGGGGGGGGG_GG#GG#",
+    "#############.GG.......:::............#",
+    "#############.GG.##################.#.#",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG..#####################",
+    "#############.GG...####################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#############.GG.######################",
+    "#.......#####.GG.######################",
+    "#.............GG.######################",
+    "#.......#GGGGGGG.######################",
+    "#.......#GGGGGGG.######################",
+    "#................######################",
+    "#.......###############################",
+    "#.......###############################",
+    "####.##################################",
+    "###EE##################################",
+    "#######################################"
   ],
-  "legend": {
-    "T": {
-      "type": "terminal",
-      "out": "t"
-    },
-    "h": {
-      "type": "emitter",
-      "dir": "u",
-      "needs": [
-        "t"
-      ],
-      "invert": true
-    },
-    "a": {
-      "type": "plate",
-      "out": "a"
-    },
-    "b": {
-      "type": "plate",
-      "out": "b"
-    },
-    "1": {
-      "type": "door",
-      "needs": [
-        "b"
-      ],
-      "timer": 2
-    },
-    "2": {
-      "type": "door",
-      "needs": [
-        "a"
-      ],
-      "timer": 2
-    },
-    "O": {
-      "type": "block"
-    },
-    "p": {
-      "type": "plate",
-      "out": "p"
-    },
-    "D": {
-      "type": "door",
-      "needs": [
-        "p"
-      ]
-    },
-    "S": {
-      "type": "sentry",
-      "to": [
-        25,
-        5
-      ],
-      "speed": 2
-    },
-    "v": {
-      "type": "emitter",
-      "dir": "d",
-      "needs": [
-        "c"
-      ]
-    },
-    "w": {
-      "type": "emitter",
-      "dir": "d",
-      "needs": [
-        "d"
-      ]
-    },
-    "R": {
-      "type": "receiver",
-      "out": "r",
-      "charge": 0.6
-    },
-    "Q": {
-      "type": "receiver",
-      "out": "q",
-      "charge": 0.6
-    },
-    "c": {
-      "type": "plate",
-      "out": "c"
-    },
-    "d": {
-      "type": "plate",
-      "out": "d"
-    },
-    "X": {
-      "type": "door",
-      "needs": [
-        "r",
-        "q"
-      ],
-      "timer": 2
-    },
-    "s": {
-      "type": "shard"
-    }
-  },
   "intro": [
     {
       "who": "story",
@@ -163,5 +74,28 @@
       "who": "story",
       "text": "End of the fifth act. The beacon burns brighter than it has for a thousand years, but the Vault is not finished with you yet."
     }
+  ],
+  "entities": [
+    { "type": "emitter", "dir": "d", "needs": [ "c" ], "x": 6, "y": 22 },
+    { "type": "emitter", "dir": "d", "needs": [ "d" ], "x": 2, "y": 22 },
+    { "type": "shard", "x": 1, "y": 22 },
+    { "type": "spawn", "role": "nova", "x": 37, "y": 1 },
+    { "type": "plate", "out": "a", "x": 29, "y": 1 },
+    { "type": "door", "needs": [ "b" ], "timer": 2, "x": 26, "y": 1 },
+    { "type": "door", "needs": [ "p" ], "x": 13, "y": 13 },
+    { "type": "plate", "out": "c", "x": 5, "y": 25 },
+    { "type": "plate", "out": "d", "x": 3, "y": 25 },
+    { "type": "spawn", "role": "ask", "x": 37, "y": 4 },
+    { "type": "plate", "out": "b", "x": 29, "y": 4 },
+    { "type": "door", "needs": [ "a" ], "timer": 2, "x": 26, "y": 4 },
+    { "type": "sentry", "to": [ 16, 18 ], "speed": 2, "x": 16, "y": 15 },
+    { "type": "terminal", "out": "t", "x": 37, "y": 5 },
+    { "type": "emitter", "dir": "u", "needs": [ "t" ], "invert": true, "x": 35, "y": 5 },
+    { "type": "shard", "x": 17, "y": 10 },
+    { "type": "block", "x": 17, "y": 11 },
+    { "type": "plate", "out": "p", "x": 18, "y": 11 },
+    { "type": "receiver", "out": "r", "charge": 0.6, "x": 6, "y": 28 },
+    { "type": "receiver", "out": "q", "charge": 0.6, "x": 2, "y": 28 },
+    { "type": "door", "needs": [ "r", "q" ], "timer": 2, "x": 4, "y": 29 }
   ]
 }

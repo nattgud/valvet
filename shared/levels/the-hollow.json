@@ -2,94 +2,50 @@
   "id": "the-hollow",
   "name": "The Hollow",
   "chapter": 2,
-  "abilities": {
-    "nova": [
-      "lantern",
-      "freeze",
-      "link"
-    ],
-    "ask": [
-      "push",
-      "bridge",
-      "magnet"
-    ]
-  },
+  "theme": "garden",
+  "abilities": { "nova": [ "lantern", "freeze", "link" ], "ask": [ "push", "bridge", "magnet" ] },
   "hint": "While the Hollow wears its shell the Thread slides off. Light the crystal with the same colour as the shell, then bind it before the light fades.",
   "tiles": [
-    "#####################",
-    "#................#..#",
-    "#................#..#",
-    "#.....#.....b....#..#",
-    "#................#..#",
-    "#.N..............#.E#",
-    "#.P..............Z..#",
-    "#.K..............#.E#",
-    "#................#..#",
-    "#.....a..........#..#",
-    "#...........#....#..#",
-    "#................#..#",
-    "#####################"
+    "###################",
+    "#####...N.K...#####",
+    "###......P......###",
+    "##...............##",
+    "#......#...#......#",
+    "#.......___.......#",
+    "#......_____......#",
+    "#..a..._____...b..#",
+    "#.......___.......#",
+    "#......#...#......#",
+    "##...............##",
+    "###.............###",
+    "#####.........#####",
+    "#########Z#########",
+    "########...########",
+    "########E.E########",
+    "###################"
   ],
   "legend": {
-    "Z": {
-      "type": "door",
-      "needs": [
-        "z"
-      ],
-      "latch": true
-    },
-    "P": {
-      "type": "checkpoint"
-    },
-    "a": {
-      "type": "crystal",
-      "out": "a",
-      "charge": 0.4,
-      "linger": 8
-    },
-    "b": {
-      "type": "crystal",
-      "out": "b",
-      "charge": 0.4,
-      "linger": 8
-    }
+    "Z": { "type": "door", "needs": [ "z" ], "latch": true },
+    "P": { "type": "checkpoint" },
+    "a": { "type": "crystal", "out": "a", "charge": 0.4, "linger": 8 },
+    "b": { "type": "crystal", "out": "b", "charge": 0.4, "linger": 8 }
   },
   "entities": [
     {
       "type": "boss",
-      "x": 10,
-      "y": 6,
+      "x": 9,
+      "y": 7,
       "out": "z",
       "name": "The Hollow",
       "hold": 2,
       "range": 12,
       "phases": [
-        {
-          "speed": 1.4
-        },
-        {
-          "speed": 1.6,
-          "shield": [
-            "a"
-          ]
-        },
-        {
-          "speed": 1.8,
-          "shield": [
-            "b"
-          ],
-          "dash": 5
-        }
+        { "speed": 1.4 },
+        { "speed": 1.6, "shield": [ "a" ] },
+        { "speed": 1.8, "shield": [ "b" ], "dash": 5 }
       ]
     },
-    {
-      "type": "shade",
-      "speed": 1.6,
-      "respawn": 9,
-      "x": 14,
-      "y": 2,
-      "phase": 2
-    }
+    { "type": "shade", "speed": 1.6, "respawn": 9, "x": 14, "y": 3, "phase": 2 }
   ],
   "intro": [
     {

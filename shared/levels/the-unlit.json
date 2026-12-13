@@ -2,119 +2,56 @@
   "id": "the-unlit",
   "name": "The Unlit",
   "chapter": 5,
-  "abilities": {
-    "nova": [
-      "lantern",
-      "freeze",
-      "link"
-    ],
-    "ask": [
-      "push",
-      "bridge",
-      "magnet"
-    ]
-  },
+  "theme": "engine",
+  "abilities": { "nova": [ "lantern", "freeze", "link" ], "ask": [ "push", "bridge", "magnet" ] },
   "dark": true,
   "hint": "Everything you know counts here: opposite sides, crystals against the shell, the Thread against the Shades, and step aside when it stares.",
   "tiles": [
-    "#####################",
-    "#................#..#",
-    "#........#.......#..#",
-    "#....a.......c...#..#",
-    "#................#..#",
-    "#.N..............#.E#",
-    "#.P..............Z..#",
-    "#.K..............#.E#",
-    "#................#..#",
-    "#....#.......b...#..#",
-    "#........#.......#..#",
-    "#................#..#",
-    "#####################"
+    "#######################",
+    "########.......########",
+    "########...a...########",
+    "#####.............#####",
+    "###...__.......__...###",
+    "#.....__.......__.....#",
+    "#.N...................#",
+    "#.P................b..#",
+    "#.K...................#",
+    "#.....__.......__.....#",
+    "###...__.......__...###",
+    "#####.............#####",
+    "########..c....########",
+    "########.......########",
+    "###########Z###########",
+    "#########.....#########",
+    "#########.E.E.#########",
+    "#######################"
   ],
   "legend": {
-    "Z": {
-      "type": "door",
-      "needs": [
-        "z"
-      ],
-      "latch": true
-    },
-    "P": {
-      "type": "checkpoint"
-    },
-    "a": {
-      "type": "crystal",
-      "out": "a",
-      "charge": 0.4,
-      "linger": 8
-    },
-    "b": {
-      "type": "crystal",
-      "out": "b",
-      "charge": 0.4,
-      "linger": 8
-    },
-    "c": {
-      "type": "crystal",
-      "out": "c",
-      "charge": 0.4,
-      "linger": 7
-    }
+    "Z": { "type": "door", "needs": [ "z" ], "latch": true },
+    "P": { "type": "checkpoint" },
+    "a": { "type": "crystal", "out": "a", "charge": 0.4, "linger": 8 },
+    "b": { "type": "crystal", "out": "b", "charge": 0.4, "linger": 8 },
+    "c": { "type": "crystal", "out": "c", "charge": 0.4, "linger": 7 }
   },
   "entities": [
     {
       "type": "boss",
-      "x": 10,
-      "y": 6,
+      "x": 11,
+      "y": 7,
       "out": "z",
       "name": "The Unlit",
       "hold": 2.2,
       "range": 12,
       "phases": [
-        {
-          "speed": 1.5
-        },
-        {
-          "speed": 1.7,
-          "shield": [
-            "a"
-          ]
-        },
-        {
-          "speed": 1.8,
-          "dash": 5
-        },
-        {
-          "speed": 1.9,
-          "shield": [
-            "b"
-          ]
-        },
-        {
-          "speed": 2.2,
-          "shield": [
-            "c"
-          ],
-          "dash": 4
-        }
+        { "speed": 1.5 },
+        { "speed": 1.7, "shield": [ "a" ] },
+        { "speed": 1.8, "dash": 5 },
+        { "speed": 1.9, "shield": [ "b" ] },
+        { "speed": 2.2, "shield": [ "c" ], "dash": 4 }
       ]
     },
-    {
-      "type": "shade",
-      "speed": 1.6,
-      "respawn": 9,
-      "x": 15,
-      "y": 2,
-      "phase": 1
-    },
-    {
-      "type": "shade",
-      "speed": 1.6,
-      "respawn": 9,
-      "x": 15,
-      "y": 10,
-      "phase": 3
-    }
+    { "type": "shade", "speed": 1.6, "respawn": 9, "x": 17, "y": 3, "phase": 1 },
+    { "type": "shade", "speed": 1.6, "respawn": 9, "x": 17, "y": 11, "phase": 3 }
   ],
   "intro": [
     {

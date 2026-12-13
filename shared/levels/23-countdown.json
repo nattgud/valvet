@@ -2,89 +2,29 @@
   "id": "23-countdown",
   "name": "Countdown",
   "chapter": 5,
-  "abilities": {
-    "nova": [],
-    "ask": []
-  },
+  "theme": "engine",
+  "abilities": { "nova": [], "ask": [] },
   "hint": "Each plate opens the door in the other corridor, and the clock starts when your partner steps on. Stand next to your plates, count down out loud and step on together. Then run.",
   "tiles": [
-    "##########################",
-    "#N.a...1..c....3..e...5.E#",
-    "#GGGGGGGGGGGGGGGGGGGGGGG##",
-    "#K.b...2..d....4..f...6.E#",
-    "############s#############"
+    "##############",
+    "#............#",
+    "#GGGGGGGGGGG.#",
+    "#..........G.#",
+    "##########.G.#",
+    "##########.G.#",
+    "##########.G.#",
+    "##########.G.#",
+    "#########..G.#",
+    "##########.G.#",
+    "##########.G.#",
+    "##########.G.#",
+    "##########.G.#",
+    "##########.G.#",
+    "#E.........G.#",
+    "##GGGGGGGGGG.#",
+    "#E...........#",
+    "##############"
   ],
-  "legend": {
-    "a": {
-      "type": "plate",
-      "out": "a"
-    },
-    "b": {
-      "type": "plate",
-      "out": "b"
-    },
-    "c": {
-      "type": "plate",
-      "out": "c"
-    },
-    "d": {
-      "type": "plate",
-      "out": "d"
-    },
-    "e": {
-      "type": "plate",
-      "out": "e"
-    },
-    "f": {
-      "type": "plate",
-      "out": "f"
-    },
-    "1": {
-      "type": "door",
-      "needs": [
-        "b"
-      ],
-      "timer": 3
-    },
-    "2": {
-      "type": "door",
-      "needs": [
-        "a"
-      ],
-      "timer": 3
-    },
-    "3": {
-      "type": "door",
-      "needs": [
-        "d"
-      ],
-      "timer": 2
-    },
-    "4": {
-      "type": "door",
-      "needs": [
-        "c"
-      ],
-      "timer": 2
-    },
-    "5": {
-      "type": "door",
-      "needs": [
-        "f"
-      ],
-      "timer": 1.5
-    },
-    "6": {
-      "type": "door",
-      "needs": [
-        "e"
-      ],
-      "timer": 1.5
-    },
-    "s": {
-      "type": "shard"
-    }
-  },
   "intro": [
     {
       "who": "story",
@@ -112,5 +52,22 @@
       "who": "ask",
       "text": "We hit the last plates in the same heartbeat. I felt it."
     }
+  ],
+  "entities": [
+    { "type": "spawn", "role": "nova", "x": 1, "y": 1 },
+    { "type": "plate", "out": "a", "x": 3, "y": 1 },
+    { "type": "door", "needs": [ "b" ], "timer": 3, "x": 7, "y": 1 },
+    { "type": "plate", "out": "c", "x": 12, "y": 6 },
+    { "type": "door", "needs": [ "d" ], "timer": 2, "x": 12, "y": 11 },
+    { "type": "plate", "out": "e", "x": 7, "y": 16 },
+    { "type": "door", "needs": [ "f" ], "timer": 1.5, "x": 3, "y": 16 },
+    { "type": "spawn", "role": "ask", "x": 1, "y": 3 },
+    { "type": "plate", "out": "b", "x": 3, "y": 3 },
+    { "type": "door", "needs": [ "a" ], "timer": 3, "x": 7, "y": 3 },
+    { "type": "plate", "out": "d", "x": 10, "y": 6 },
+    { "type": "door", "needs": [ "c" ], "timer": 2, "x": 10, "y": 11 },
+    { "type": "plate", "out": "f", "x": 7, "y": 14 },
+    { "type": "door", "needs": [ "e" ], "timer": 1.5, "x": 3, "y": 14 },
+    { "type": "shard", "x": 9, "y": 8 }
   ]
 }

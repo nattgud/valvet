@@ -3,6 +3,7 @@
 // Varje rum har en egen lösning (solution) som tools/test-vault.mjs spelar upp, så att vi vet
 // att varje våning går att klara. Slumpen väljer rum, lägen och svårighet men hittar aldrig på nya regler.
 import { MAX_LIGHT } from './sim.js';
+import { fold, foldSolution } from './shape.js';
 
 export const BOSS_EVERY = 5;
 export const isBossFloor = (f) => f % BOSS_EVERY === 0;
@@ -90,12 +91,11 @@ const ROOMS = {
       { type: 'receiver', x: mx, y: 7, out: o, charge: 2, latch: true },
       { type: 'plate', x: 2, y: 6, out: p },
     ];
-    const m = (s, ox, oy, fy) => s.ents.find((e) => e.type === 'mirror' && e.x === ox + mx && e.y === oy + fy(2));
     return {
       g, ents, door: { needs: [o], latch: true },
       solve: [
         ['go', { 0: [3, 4], 1: [2, 6] }], cdReady(0, 'freeze'),
-        ['untilAt', (s, ox, oy, fy) => { const e = m(s, ox, oy, fy); return e.orient === (fy(0) ? '/' : '\\') && e.rotT < 0.15; }], ['act', 0, 'freeze'], ['wait', 2.3],
+        ['untilAt', (s, at) => { const [x, y] = at.pt(mx, 2), e = s.ents.find((q) => q.type === 'mirror' && q.x === x && q.y === y); return e.orient === at.or('\\') && e.rotT < 0.15; }], ['act', 0, 'freeze'], ['wait', 2.3],
         ['go', { 1: [2, 5] }],
       ],
     };
@@ -174,7 +174,10 @@ const ROOMS = {
     const x2 = 7, up = rng() < 0.5;
     const pass = (x) => [
       cdReady(0, 'freeze'), ['face', 0, 'r'],
-      ['untilAt', (s, ox, oy) => { const e = s.ents.find((q) => q.type === 'sentry' && q.ax === ox + x); return s.freezeTarget(s.players[0]) === e && Math.abs(e.py - (oy + MID + 0.5)) > 0.5; }],
+      ['untilAt', (s, at) => {
+        const e = s.freezeTarget(s.players[0]), [cx, cy] = at.pt(x, MID);
+        return e?.type === 'sentry' && Math.hypot(e.px - cx - 0.5, e.py - cy - 0.5) > 0.5 && Math.hypot(e.px - cx - 0.5, e.py - cy - 0.5) < 2;
+      }],
       ['act', 0, 'freeze'],
     ];
     return {
@@ -218,44 +221,100 @@ function flood(g, sx, sy, solid) {
 const POOL = [[1, 'constellation'], [1, 'gaps'], [1, 'weights'], [1, 'lanes'], [2, 'nest'], [2, 'magnets'], [3, 'spinner'], [4, 'severed'], [4, 'patrol']];
 const FLIP_DIR = { u: 'd', d: 'u', l: 'l', r: 'r' }, FLIP_OR = { '/': '\\', '\\': '/' };
 
-// Flyttar rummets lösning till dess plats i banan
-function place(cmds, ox, oy, flip) {
+// Flyttar rummets lösning till dess plats i remsan. fold() viker sedan remsan till den färdiga banan.
+function place(cmds, ox, flip) {
   const fy = (y) => (flip ? H - 1 - y : y);
   const dir = (d) => (flip ? FLIP_DIR[d] : d);
   return cmds.map(([op, ...a]) => {
-    if (op === 'go') return ['go', Object.fromEntries(Object.entries(a[0]).map(([i, [x, y]]) => [i, [ox + x, oy + fy(y)]]))];
+    if (op === 'go') return ['go', Object.fromEntries(Object.entries(a[0]).map(([i, [x, y]]) => [i, [ox + x, fy(y)]]))];
     if (op === 'face') return ['face', a[0], dir(a[1])];
     if (op === 'push') return ['push', a[0], dir(a[1]), a[2]];
-    if (op === 'untilAt') return ['until', (s) => a[0](s, ox, oy, fy), 'the right moment'];
+    if (op === 'untilAt') return ['until', (s, sh) => a[0](s, { pt: (x, y) => sh.pt(ox + x, fy(y)), or: (o) => sh.or(ox, flip ? FLIP_OR[o] : o) }), 'the right moment'];
     return [op, ...a];
   });
 }
 
+// Rummens form: hörn, nischer och pelare som aldrig står i vägen för det man ska göra
+const CUTS = {
+  plain: () => [],
+  octagon: (w) => corners(w, [[0, 0], [1, 0], [0, 1]]),
+  round: (w) => corners(w, [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2]]),
+  notched: (w) => corners(w, [[0, 0]]),
+  teeth: (w) => { const r = []; for (let x = 2; x < w - 2; x += 3) r.push([x, 1], [x, H - 2]); return r; },
+  wedge: (w) => [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [1, 7], [2, 7], [3, 7], [1, 6], [2, 6]],
+  funnel: (w) => [1, 2, 3].flatMap((k) => Array.from({ length: 4 - k }, (_, i) => [w - 2 - i, k])).flatMap(([x, y]) => [[x, y], [x, H - 1 - y]]),
+};
+const corners = (w, cells) => cells.flatMap(([x, y]) => [[1 + x, 1 + y], [w - 2 - x, 1 + y], [1 + x, H - 2 - y], [w - 2 - x, H - 2 - y]]);
+
+function carve(r, solve, style) {
+  const w = r.g[0].length, keep = new Set();
+  const near = (x, y, d) => { for (let b = -d; b <= d; b++) for (let a = -d; a <= d; a++) keep.add((x + a) + ',' + (y + b)); };
+  for (const e of r.ents) { near(e.x, e.y, 1); if (e.type === 'block' || e.type === 'crate') near(e.x, e.y, 2); }
+  for (const [op, a] of solve) if (op === 'go') for (const p of Object.values(a)) near(...p, 0);
+  // Håll linjen mellan spelarna fri där de ska stå med Tråden
+  for (const [op, a] of solve) if (op === 'go' && a[0] && a[1]) for (let k = 0; k <= 24; k++) near(Math.round(a[0][0] + ((a[1][0] - a[0][0]) * k) / 24), Math.round(a[0][1] + ((a[1][1] - a[0][1]) * k) / 24), 1);
+  const solid = new Set(r.ents.filter((e) => e.type !== 'shade' && e.type !== 'plate').map((e) => e.x + ',' + e.y));
+  const count = () => flood(r.g, 0, MID, solid).size;
+  let open = count();
+  for (const [x, y] of CUTS[style](w)) {
+    if (keep.has(x + ',' + y) || y === MID || r.g[y]?.[x] !== '.') continue;
+    const was = flood(r.g, 0, MID, solid).has(x + ',' + y);
+    r.g[y][x] = '#';
+    const n = count();
+    if (n < open - (was ? 1 : 0)) r.g[y][x] = '.'; else open = n; // får aldrig stänga av en del av rummet
+  }
+}
+
 const NAMES = ['The Warden', 'The Hollow', 'The Pendulum', 'The Weaver', 'The Unlit'];
 
+// Bossarnas salar: N och K = start, P = viloplats, Z = dörr, B = boss, 1–4 = pelare eller kristaller, s = skuggor
+const ARENAS = [
+  [
+    '#####################', '#................#..#', '#.............s..#..#', '#.....1.....2....#..#', '#................#..#', '#.N..............#.E#', '#.P.......B......Z..#',
+    '#.K..............#.E#', '#................#..#', '#.....3.....4....#..#', '#..s..........s..#..#', '#................#..#', '#####################',
+  ], [
+    '#####################', '#######.....#########', '#####.........#######', '####.........s.######', '###....1...2....#####', '##...............#..#', '##.N.............#.E#', '##.P.....B.......Z..#',
+    '##.K.............#.E#', '##...............#..#', '###....3...4....#####', '####.s.......s.######', '#####.........#######', '#######.....#########', '#####################',
+  ], [
+    '###################', '#####...N.K...#####', '###......P......###', '##............s..##', '#.................#', '#.......___.......#', '#...1.._____..2...#', '#......__B__......#',
+    '#...3...___...4...#', '#.................#', '##..s.........s..##', '###.............###', '#####.........#####', '#########Z#########', '########...########', '########E.E########', '###################',
+  ], [
+    '#######################', '########.......########', '########...1...########', '#####............s#####', '###...__.......__...###', '#.....__.......__.....#', '#.N...................#', '#.P..3.....B.......2..#',
+    '#.K...................#', '#.....__.......__.....#', '###...__.......__...###', '#####s...........s#####', '########...4...########', '########.......########', '###########Z###########', '#########.....#########', '#########.E.E.#########', '#######################',
+  ], [
+    '#######################', '#####...........#######', '###.................###', '##...1.........2..s..##', '#.......#.....#.......#', '#.N...................#', '#.P...__...B...__.....#', '#.K...................#',
+    '#.......#.....#.......#', '##.s.3.........4..s..##', '###.................###', '#######.........#######', '###########Z###########', '#########.....#########', '#########.E.E.#########', '#######################',
+  ],
+];
+
 function bossFloor(f, rng, ch) {
-  const k = f / BOSS_EVERY, w = 21, h = 13;
-  const g = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => (y === 0 || y === h - 1 || x === 0 || x === w - 1 || x === w - 4 ? '#' : '.')));
-  const z = ch(), ents = [];
-  g[6][w - 4] = '.';
-  ents.push({ type: 'door', x: w - 4, y: 6, needs: [z], latch: true }, { type: 'checkpoint', x: 2, y: 6 });
-  for (const y of [5, 6, 7]) g[y][w - 2] = 'E';
-  const spots = rng.pick([[[6, 3], [6, 9], [12, 3], [12, 9]], [[5, 4], [5, 8], [9, 2], [9, 10], [13, 4], [13, 8]], [[8, 3], [10, 9], [5, 8], [13, 4]]]);
+  const k = f / BOSS_EVERY, z = ch(), ents = [], at = {}, shades = [], exits = [];
+  const g = rng.pick(ARENAS).map((row) => [...row]);
+  g.forEach((row, y) => row.forEach((c, x) => {
+    if (c === 'E') exits.push([x, y]);
+    if ('#._E'.includes(c)) return;
+    row[x] = '.';
+    if (c === 's') shades.push([x, y]); else at[c] = [x, y];
+  }));
+  // Bossen i den ihåliga salen svävar över avgrunden
+  if (g[at.B[1]][at.B[0] - 1] === '_') g[at.B[1]][at.B[0]] = '_';
+  ents.push({ type: 'door', x: at.Z[0], y: at.Z[1], needs: [z], latch: true }, { type: 'checkpoint', x: at.P[0], y: at.P[1] });
   const shields = k >= 2 ? Math.min(2, k - 1) : 0;
   const phases = [];
   for (let i = 0; i < 3; i++) phases.push({ speed: Math.min(2, 1.3 + i * 0.2 + k * 0.08), ...(i + k >= 2 ? { dash: Math.max(3.6, 6 - i - k * 0.3) } : {}) });
-  spots.forEach(([x, y], i) => {
+  rng.shuffle([1, 2, 3, 4]).forEach((c, i) => {
+    const [x, y] = at[c];
     if (i < shields) {
       const o = ch();
       ents.push({ type: 'crystal', x, y, out: o, charge: 0.5, linger: 8 });
       phases[2 - i].shield = [o];
-    } else g[y][x] = '#';
+    } else if (g.length < 15 || g[0].length === 21) g[y][x] = '#';
   });
-  ents.push({ type: 'boss', x: 10, y: 6, out: z, name: NAMES[(k - 1) % NAMES.length], phases, hold: Math.min(2.4, 1.8 + k * 0.1), range: 11 });
-  for (let i = 0; i < Math.min(3, k); i++) ents.push({ type: 'shade', x: [14, 3, 14][i], y: [2, 10, 10][i], phase: 1 + (i % 2), speed: 1.6, respawn: 9 });
+  ents.push({ type: 'boss', x: at.B[0], y: at.B[1], out: z, name: NAMES[(k - 1) % NAMES.length], phases, hold: Math.min(2.4, 1.8 + k * 0.1), range: 12 });
+  for (let i = 0; i < Math.min(3, k); i++) ents.push({ type: 'shade', x: shades[i][0], y: shades[i][1], phase: 1 + (i % 2), speed: 1.6, respawn: 9 });
   return {
-    g, ents, spawn: [[2, 5], [2, 7]],
-    solution: [['go', { 0: [5, 5], 1: [5, 7] }], ['fight', [z]], ['wait', 0.3], ['go', { 0: [w - 2, 5], 1: [w - 2, 7] }]],
+    g, ents, spawn: [at.N, at.K], bends: [],
+    solution: [['fight', [z]], ['wait', 0.3], ['go', { 0: exits[0], 1: exits[1] }]],
   };
 }
 
@@ -263,15 +322,16 @@ function roomFloor(f, rng, ch) {
   const count = f < 3 ? 2 : f < 8 ? 3 : 4;
   const picks = rng.shuffle(POOL.filter(([min]) => min <= f).map(([, n]) => n)).slice(0, count);
   const g = Array.from({ length: H }, () => ['#']);
-  const ents = [], solution = [];
+  const ents = [], solution = [], doors = [];
   // Starten: två rutor före det första rummet
   for (const [y, row] of g.entries()) row.push(...(y === 0 || y === H - 1 ? '##' : y >= 3 && y <= 5 ? '..' : '##'));
   for (const name of picks) {
     const ox = g[0].length, flip = rng() < 0.5, fy = (y) => (flip ? H - 1 - y : y);
     const r = ROOMS[name]({ rng, ch, lvl: f });
     const w = r.g[0].length;
-    for (let y = 0; y < H; y++) g[y].push(...r.g[fy(y)]);
     const solve = typeof r.solve === 'function' ? r.solve(r.ents) : r.solve;
+    carve(r, solve, rng.pick(name === 'nest' ? ['plain', 'notched', 'octagon'] : Object.keys(CUTS))); // skuggorna kräver svängrum
+    for (let y = 0; y < H; y++) g[y].push(...r.g[fy(y)]);
     for (const e of r.ents) {
       const o = { ...e, x: ox + e.x, y: fy(e.y) };
       if (flip && e.dir) o.dir = FLIP_DIR[e.dir];
@@ -281,13 +341,29 @@ function roomFloor(f, rng, ch) {
     }
     g[MID][ox + w - 1] = '.';
     ents.push({ type: 'door', x: ox + w - 1, y: MID, ...r.door }, { type: 'checkpoint', x: ox, y: MID });
-    solution.push(['go', { 0: [ox, MID], 1: [ox - 1, MID] }], ...place(solve, ox, 0, flip), ['wait', 0.3], ['go', { 0: [ox + w - 2, MID] }], ['go', { 0: [ox + w, MID], 1: [ox + w - 2, MID] }]);
+    solution.push(['go', { 0: [ox, MID], 1: [ox - 1, MID] }], ...place(solve, ox, flip), ['wait', 0.3], ['go', { 0: [ox + w - 2, MID] }], ['go', { 0: [ox + w, MID], 1: [ox + w - 2, MID] }]);
+    doors.push(ox + w);
   }
   const ex = g[0].length;
   for (const [y, row] of g.entries()) row.push(...(y >= 3 && y <= 5 ? '.EE#' : '####'));
   solution.push(['go', { 0: [ex + 2, 3], 1: [ex + 1, 5] }]);
-  return { g, ents, spawn: [[1, 3], [1, 5]], solution };
+  return { g, ents, spawn: [[1, 3], [1, 5]], solution, doors };
 }
+
+// Viker våningen så att rummen ligger efter en slingrande väg i stället för på rad
+function windingPath(r, rng) {
+  if (!r.doors) return fold(r.g, [], { flipX: rng() < 0.5, flipY: rng() < 0.5 });
+  for (let tries = 0; tries < 60; tries++) {
+    const bends = r.doors.filter(() => rng() < 0.75).map((at) => ({ at, turn: rng() < 0.5 ? 'cw' : 'ccw', profile: [...'####.####'] }));
+    const sh = fold(r.g, bends, { flipX: rng() < 0.5, flipY: rng() < 0.5, transpose: rng() < 0.4, max: 52 });
+    if (bends.length && sh) return sh;
+  }
+  return fold(r.g);
+}
+
+// Ny miljö för varje våning: alla hinner visas innan någon kommer tillbaka
+const LOOKS = ['beacon', 'garden', 'archive', 'frost', 'clockwork', 'bound', 'vault', 'engine'];
+const themeFor = (seed, f) => rngOf(Math.imul((seed >>> 0) + 7, 40503)).shuffle(LOOKS)[(f - 1) % LOOKS.length];
 
 export function makeFloor(seed, floor, light = MAX_LIGHT) {
   const rng = rngOf(Math.imul((seed >>> 0) + 1, 2654435761) ^ Math.imul(floor, 40503));
@@ -296,10 +372,16 @@ export function makeFloor(seed, floor, light = MAX_LIGHT) {
   ch.back = (k) => { n -= k; };
   const boss = isBossFloor(floor);
   const r = boss ? bossFloor(floor, rng, ch) : roomFloor(floor, rng, ch);
+  const sh = windingPath(r, rng);
+  r.solution = foldSolution(r.solution, sh, r.spawn);
+  const path = new Set(r.g[0].map((_, x) => String(sh.pt(x, MID))));
+  r.g = sh.g;
+  r.ents = r.ents.map(sh.ent);
+  r.spawn = r.spawn.map((p) => sh.pt(...p));
   const taken = new Set([...r.ents.map((e) => e.x + ',' + e.y), ...r.spawn.map(String)]);
   // Ett minnesfragment per våning: det ger tillbaka ett ljus
   const free = [];
-  r.g.forEach((row, y) => row.forEach((c, x) => { if (c === '.' && y !== MID && !taken.has(x + ',' + y)) free.push([x, y]); }));
+  r.g.forEach((row, y) => row.forEach((c, x) => { if (c === '.' && !path.has(x + ',' + y) && !taken.has(x + ',' + y)) free.push([x, y]); }));
   const reach = flood(r.g, ...r.spawn[0], new Set(r.ents.filter((e) => ['block', 'crate', 'lever', 'terminal', 'emitter', 'mirror', 'receiver', 'crystal'].includes(e.type)).map((e) => e.x + ',' + e.y)));
   const spot = rng.pick(free.filter((p) => reach.has(String(p))));
   if (spot) r.ents.push({ type: 'shard', x: spot[0], y: spot[1] });
@@ -311,6 +393,7 @@ export function makeFloor(seed, floor, light = MAX_LIGHT) {
     abilities: { nova: ['lantern', 'freeze', 'link'], ask: ['push', 'bridge', 'magnet'] },
     dark: !boss && floor >= 6 && rng() < 0.3,
     light,
+    theme: themeFor(seed, floor),
     hint: boss ? 'Stand on opposite sides and keep the Thread through its heart. If it wears a shell, light the crystal with the same colour first.' : 'Every door shows coloured dots. Find what sends the same colours. Gold frames stay lit or open.',
     solution: r.solution,
   };

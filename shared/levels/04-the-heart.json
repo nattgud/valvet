@@ -2,6 +2,7 @@
   "id": "04-the-heart",
   "name": "The Heart",
   "chapter": 1,
+  "theme": "vault",
   "dark": true,
   "abilities": {
     "nova": [

@@ -17,7 +17,7 @@ for (let s = first; s < first + seeds; s++) for (let f = 1; f <= top; f++) {
   try {
     const errs = validateLevel({ ...L, width: 0 }).filter((e) => !e.startsWith('The level can be'));
     if (errs.length) throw new Error(errs.join(' | '));
-    if (new Set(L.tiles.map((r) => r.length)).size > 1 || L.tiles[0].length > 64) throw new Error('Bad size ' + L.tiles[0].length);
+    if (new Set(L.tiles.map((r) => r.length)).size > 1 || Math.max(L.tiles.length, L.tiles[0].length) > 64) throw new Error('Bad size ' + L.tiles[0].length);
     run(sim, L.solution, log);
     if (!sim.complete) throw new Error('Not completed (' + log() + ')');
     ok++; time += sim.time; deaths += sim.deaths; if (sim.deaths >= 6) { dark++; console.log(`many falls: seed ${s * 7919} floor ${f}: ${sim.deaths}`); }

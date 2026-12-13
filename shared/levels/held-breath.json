@@ -2,6 +2,7 @@
   "id": "held-breath",
   "name": "Held Breath",
   "chapter": 3,
+  "theme": "frost",
   "abilities": {
     "nova": [
       "freeze"
