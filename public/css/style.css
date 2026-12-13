@@ -197,8 +197,6 @@ button.act.has-target { border-color: #fff; }
 @media (max-height: 500px) {
   .screen { align-items: flex-start; }
   .logo .l1 { font-size: 36px; }
-  button.act { width: 58px; height: 58px; }
-  button.act.use { width: 70px; height: 70px; }
   #dlg-text { font-size: 15px; margin: 8px 0; min-height: 0; }
 }
 
@@ -379,8 +377,8 @@ button.bb.on { background: rgba(255, 200, 90, 0.4); }
 button.bb .cd { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
 .role-pick button.sel.nova { border-color: var(--nova); background: rgba(255, 181, 71, 0.22); color: #ffd89a; }
 .role-pick button.sel.ask { border-color: var(--ask); background: rgba(63, 214, 198, 0.2); color: #a9fff5; }
-@media (max-width: 420px) { button.bb small { font-size: 8px; } button.bb { width: 44px; height: 44px; } #botbar { padding: 6px; } }
-@media (max-height: 500px) { #botbar { top: calc(54px + var(--safe-t)); } .bot-head { display: none; } button.bb { width: 42px; height: 42px; } button.bb small { font-size: 8px; } }
+@media (max-width: 420px) { button.bb small { font-size: 8px; } #botbar { padding: 6px; } }
+@media (max-height: 500px) { #botbar { top: calc(54px + var(--safe-t)); } .bot-head { display: none; } button.bb small { font-size: 8px; } }
 /* Låg liggande skärm: botens knappar ligger i toppraden i stället för titeln, så att banan får höjden */
 @media (max-height: 420px) and (orientation: landscape) {
   #botbar { top: calc(3px + var(--safe-t)); left: calc(60px + var(--safe-l)); padding: 4px; }
@@ -446,3 +444,46 @@ body.tv #tv-stat { display: block; position: fixed; right: 10px; bottom: 6px; z-
 .qcount { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; background: rgba(61, 252, 154, 0.14); color: #7dffb8; }
 .qcount::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #3dfc9a; box-shadow: 0 0 8px #3dfc9a; animation: qpulse 1.6s ease-in-out infinite; }
 @keyframes qpulse { 50% { opacity: 0.35; } }
+
+/* Alla knappar i spelet räknas ut från skärmens kortaste sida (vmin), så att de passar på alla telefoner.
+   44 px är minsta storlek som går att träffa säkert med tummen. */
+:root {
+  --act: clamp(46px, 15.5vmin, 70px);
+  --gap: clamp(6px, 2.4vmin, 10px);
+  --bb: clamp(40px, 11.8vmin, 50px);
+  --icon: clamp(38px, 11.2vmin, 44px);
+}
+button.act { width: var(--act); height: var(--act); }
+button.act.use { width: calc(var(--act) * 1.24); height: calc(var(--act) * 1.24); }
+button.act.small { width: calc(var(--act) * 0.8); height: calc(var(--act) * 0.8); min-width: 44px; min-height: 44px; }
+button.act svg { width: 42%; height: 42%; }
+button.act.use .ico { font-size: calc(var(--act) * 0.4); }
+button.act.small span { font-size: calc(var(--act) * 0.27); }
+button.act small { font-size: clamp(8.5px, 2.6vmin, 10.5px); }
+#controls, #abilities, .ctrl-row { gap: var(--gap); }
+button.bb { width: var(--bb); height: var(--bb); }
+button.bb svg { width: 44%; height: 44%; }
+button.icon { width: var(--icon); height: var(--icon); flex: 0 0 auto; }
+#joy .base { width: clamp(96px, 30vmin, 120px); height: clamp(96px, 30vmin, 120px); left: 0; top: 0; transform: translate(-50%, -50%); }
+
+/* Menyer på låga skärmar: tätare, så att knapparna syns utan att rulla */
+@media (max-height: 640px) {
+  .screen { padding: calc(8px + var(--safe-t)) 10px calc(8px + var(--safe-b)); }
+  .panel { padding: 14px 16px; }
+  .menu button, .menu .btn, .menu input { padding-top: 9px; padding-bottom: 9px; margin-top: 4px; margin-bottom: 4px; }
+  .menu .row { margin: 4px 0; } .menu .row > * { margin: 0; }
+  .menu .logo { margin: 0 0 4px; }
+  .menu .logo .sigil { display: none; }
+  .menu .logo .l1 { font-size: 34px; line-height: 1.2; }
+  .menu .logo .l2 { letter-spacing: 3px; font-size: 11px; }
+  .menu .field { margin: 4px 0; } .menu .status { margin: 4px 0 0; } .menu .tvlink { margin-top: 6px; }
+}
+/* Låg och bred skärm: menyn i två spalter */
+@media (max-height: 420px) and (min-width: 540px) {
+  .panel.menu { max-width: 660px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; align-items: center; }
+  .menu .logo, .menu .status { grid-column: 1 / -1; }
+  .menu .logo .l2 { display: none; }
+  .menu .logo .l1 { font-size: 26px; }
+  .menu .field, .menu #m-create { align-self: end; }
+  .menu .row.two > * { font-size: 13px; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+}

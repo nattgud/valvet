@@ -19,9 +19,9 @@ export class Input {
     window.addEventListener('pointercancel', (e) => this.up(e));
     canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      this.emit('pingAt', e.clientX, e.clientY);
+      this.emit('pingAt', ...this.at(e));
     });
-    canvas.addEventListener('mousemove', (e) => { this.mouse = [e.clientX, e.clientY]; });
+    canvas.addEventListener('mousemove', (e) => { this.mouse = this.at(e); });
     canvas.addEventListener('mouseleave', () => { this.mouse = null; });
 
     window.addEventListener('keydown', (e) => {
@@ -45,6 +45,9 @@ export class Input {
     window.addEventListener('blur', () => { this.keys.clear(); this.release(); });
   }
 
+  // Pekarens läge i spelvyn, även om telefonen har zoomat sidan (sätts av main.js)
+  at(e) { const z = this.zoom; return z ? [(e.clientX - z.x) * z.s, (e.clientY - z.y) * z.s] : [e.clientX, e.clientY]; }
+
   on(ev, fn) { this.handlers[ev] = fn; }
   emit(ev, ...a) { this.handlers[ev]?.(...a); }
 
@@ -53,10 +56,10 @@ export class Input {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const touchLike = e.pointerType !== 'mouse';
     // Vänstra delen av skärmen styr. På högra delen ger ett långt tryck en ping.
-    if (!this.stick && (e.clientX < this.canvas.clientWidth * 0.6 || !touchLike)) {
-      this.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 };
-      this.joy.style.left = e.clientX + 'px';
-      this.joy.style.top = e.clientY + 'px';
+    if (!this.stick && (this.at(e)[0] < this.canvas.clientWidth * 0.6 || !touchLike)) {
+      this.stick = { id: e.pointerId, x0: this.at(e)[0], y0: this.at(e)[1], dx: 0, dy: 0 };
+      this.joy.style.left = this.at(e)[0] + 'px';
+      this.joy.style.top = this.at(e)[1] + 'px';
       this.joy.classList.add('on');
       this.knob.style.transform = 'translate(-50%,-50%)';
       this.startLong(e);
@@ -70,7 +73,7 @@ export class Input {
   startLong(e) {
     clearTimeout(this.longPress?.timer);
     this.longPress = {
-      id: e.pointerId, x: e.clientX, y: e.clientY,
+      id: e.pointerId, x: this.at(e)[0], y: this.at(e)[1],
       timer: setTimeout(() => {
         if (this.longPress?.id === e.pointerId) {
           this.emit('pingAt', this.longPress.x, this.longPress.y);
@@ -83,13 +86,13 @@ export class Input {
   }
 
   move(e) {
-    if (this.longPress?.id === e.pointerId && Math.hypot(e.clientX - this.longPress.x, e.clientY - this.longPress.y) > 12) {
+    if (this.longPress?.id === e.pointerId && Math.hypot(this.at(e)[0] - this.longPress.x, this.at(e)[1] - this.longPress.y) > 12) {
       clearTimeout(this.longPress.timer);
       this.longPress = null;
     }
     if (!this.stick || e.pointerId !== this.stick.id) return;
     const R = 56;
-    let dx = e.clientX - this.stick.x0, dy = e.clientY - this.stick.y0;
+    let dx = this.at(e)[0] - this.stick.x0, dy = this.at(e)[1] - this.stick.y0;
     const d = Math.hypot(dx, dy);
     // Joysticken följer med om fingret drar långt utanför
     if (d > R * 1.6) {
@@ -97,7 +100,7 @@ export class Input {
       this.stick.y0 += (dy / d) * (d - R * 1.6);
       this.joy.style.left = this.stick.x0 + 'px';
       this.joy.style.top = this.stick.y0 + 'px';
-      dx = e.clientX - this.stick.x0; dy = e.clientY - this.stick.y0;
+      dx = this.at(e)[0] - this.stick.x0; dy = this.at(e)[1] - this.stick.y0;
     }
     this.stick.dx = dx; this.stick.dy = dy;
     const k = Math.min(1, Math.hypot(dx, dy) / R);

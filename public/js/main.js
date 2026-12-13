@@ -829,6 +829,18 @@ function resetPageZoom() {
   setTimeout(() => { m.content = c; window.scrollTo(0, 0); }, 60);
 }
 window.addEventListener('orientationchange', () => setTimeout(resetPageZoom, 300));
+// Sitter zoomen ändå kvar räknas den bort: spelet och knapparna läggs exakt över den synliga delen av sidan.
+function fitToVisible() {
+  const v = window.visualViewport;
+  const on = v && v.scale > 1.01;
+  input.zoom = on ? { x: v.offsetLeft, y: v.offsetTop, s: v.scale } : null;
+  for (const el of [$('#cv'), $('#hud')]) {
+    el.style.transformOrigin = '0 0';
+    el.style.transform = on ? `translate(${v.offsetLeft}px, ${v.offsetTop}px) scale(${1 / v.scale})` : '';
+  }
+  insetT = 0;
+}
+if (window.visualViewport && !app.tv) for (const ev of ['resize', 'scroll']) visualViewport.addEventListener(ev, fitToVisible);
 
 // Hur mycket av skärmen som täcks av knapparna (mäts sällan, eftersom det kostar att fråga sidan)
 let inset = {}, insetT = 0;
@@ -838,7 +850,13 @@ function hudInset() {
   insetT = now + 400;
   const w = renderer.vw, h = renderer.vh;
   if (Math.min(w, h) > 560) return (inset = {});
-  const box = (s) => { const el = $(s); return el && !el.hidden ? el.getBoundingClientRect() : null; };
+  const z = input.zoom || { x: 0, y: 0, s: 1 };
+  const box = (s) => {
+    const el = $(s);
+    if (!el || el.hidden) return null;
+    const b = el.getBoundingClientRect();
+    return { left: (b.left - z.x) * z.s, top: (b.top - z.y) * z.s, bottom: (b.bottom - z.y) * z.s };
+  };
   const rows = [box('.hud-top'), box('#botbar')].filter(Boolean), ctl = box('#controls');
   const side = w > h; // liggande: knapparna täcker högerkanten, stående: nederkanten
   inset = {
