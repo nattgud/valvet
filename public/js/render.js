@@ -705,6 +705,8 @@ export class Renderer {
         if (!p.alive) return;
         const pos = i === o.me ? { x: p.x, y: p.y } : this.smooth('p' + i, p.x, p.y, dt, o.smoothRate || 22);
         this.drawPlayer(ctx, { ...p, x: pos.x, y: pos.y }, i, i === o.me, o.emotes?.[i]);
+        // Skyddad mot skuggor och bossar en stund efter ett fall
+        if (p.safe > sim.time) this.timerArc(ctx, ...this.toScreen(pos.x, pos.y), ts * 0.52, (p.safe - sim.time) / 2.5, '#fff3cf');
       });
     }
 

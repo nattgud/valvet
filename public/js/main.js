@@ -411,7 +411,10 @@ function handleEvents(evs) {
         toast(`${name(e.p)} ${DEATH[e.why] || 'fell'}.`, 'warn');
         if (e.p === me) navigator.vibrate?.(120);
         break;
-      case 'respawn': sfx('respawn'); break;
+      case 'respawn':
+        s.sim.players[e.p].safe = s.sim.time + 2.5; // servern skyddar en stund, det syns som ett blinkande
+        sfx('respawn');
+        break;
       case 'fill': renderer.addFx('dust', e.x + 0.5, e.y + 0.5); sfx('fill'); break;
       case 'push': sfx('push'); break;
       case 'heavy': if (e.p === me) toast('Too heavy! Ask can push blocks.'); break;

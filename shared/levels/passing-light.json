@@ -6,10 +6,10 @@
     "nova": [],
     "ask": []
   },
-  "hint": "A crystal without a gold frame goes out again after a few seconds. The ring shows how long. Light it, then run, both of you.",
+  "hint": "A crystal without a gold frame goes out again after a few seconds. The ring shows how long. Light it, then run, both of you. If one of you is left behind, the plate on the far side opens the same door.",
   "tiles": [
     "######################",
-    "#........#.......#...#",
+    "#........#.p.....#.q.#",
     "#N..#....#...#...#.E.#",
     "#...c....1P..d...2...#",
     "#K..#....#...#...#.E.#",
@@ -41,6 +41,14 @@
     },
     "P": {
       "type": "checkpoint"
+    },
+    "p": {
+      "type": "plate",
+      "out": "a"
+    },
+    "q": {
+      "type": "plate",
+      "out": "b"
     }
   },
   "intro": [

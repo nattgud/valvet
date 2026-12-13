@@ -23,6 +23,7 @@ function Invoke-Native([string]$exe, [string[]]$argv) {
 
 # 1. Build
 if (-not (Test-Path node_modules)) { Invoke-Native 'npm' @('install', '--no-audit', '--no-fund') }
+Invoke-Native 'node' @('tools/test-rules.mjs')
 Invoke-Native 'node' @('tools/test-levels.mjs')
 Invoke-Native 'node' @('tools/test-bot.mjs')
 Invoke-Native 'node' @('tools/test-vault.mjs', '8')

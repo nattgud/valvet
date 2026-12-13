@@ -239,6 +239,9 @@ export class Bot {
   update(dt) {
     const sim = this.sim, p = this.p, h = this.human;
     if (!p.alive || sim.complete) return [0, 0];
+    // Hur länge boten velat någonstans utan att komma vidare
+    const wants = this.mode === 'follow' ? h.alive && Math.hypot(h.x - p.x, h.y - p.y) > 2.5 : !!this.goal && Math.hypot(this.goal[0] + 0.5 - p.x, this.goal[1] + 0.5 - p.y) > 0.8;
+    if (!wants || !this.mark || Math.hypot(this.mark[0] - p.x, this.mark[1] - p.y) > 2.5) { this.mark = [p.x, p.y]; this.stuckT = 0; } else this.stuckT += dt;
     this.autoAbilities();
     const bad = this.hazards();
     const here = [Math.floor(p.x), Math.floor(p.y)];
@@ -361,7 +364,8 @@ export class Bot {
       for (const e of sim.ents) {
         if (e.type !== 'sentry' || sim.frozen(e)) continue;
         // Bara när väktaren håller på att träffa spelaren; boten själv går undan på egen hand
-        const close = h.alive && this.threat(e, h);
+        // ... eller när boten själv inte kommit förbi den på en stund
+        const close = (h.alive && this.threat(e, h)) || (this.stuckT > 1.5 && Math.hypot(e.px - p.x, e.py - p.y) < 2.2);
         if (!close || Math.hypot(e.px - p.x, e.py - p.y) > ABILITIES.freeze.range || !sim.los(p.x, p.y, e.px, e.py)) continue;
         const saved = p.dir;
         for (const d of DIR_LIST) { p.dir = d; if (sim.freezeTarget(p) === e) break; }

@@ -125,7 +125,7 @@ const ROOMS = {
     const up = rng.int(1, 2);
     col(g, 4, '_');
     g[6][4] = '#'; g[5][8] = '#'; g[7][8] = '#'; g[6][9] = '#';
-    g[1][1] = '#'; g[2][1] = '#';
+    g[1][2] = '#'; g[2][1] = '#';
     g[1][0] = '#'; // terminalens skåp
     return {
       g, door: { needs: [a, b], latch: true },
@@ -169,7 +169,7 @@ const ROOMS = {
 
   // Frys väktarna, stå sedan på var sin platta samtidigt
   patrol({ rng, ch, lvl }) {
-    const w = 12, g = blank(w), a = ch(), b = ch(), v = Math.min(3.4, 2 + lvl * 0.08);
+    const w = 12, g = blank(w), a = ch(), b = ch(), v = Math.min(2.8, 2 + lvl * 0.08);
     for (let x = 3; x <= 7; x++) for (const y of [1, 2, 6, 7]) g[y][x] = '#';
     const x2 = 7, up = rng() < 0.5;
     const pass = (x) => [
@@ -243,7 +243,7 @@ function bossFloor(f, rng, ch) {
   const spots = rng.pick([[[6, 3], [6, 9], [12, 3], [12, 9]], [[5, 4], [5, 8], [9, 2], [9, 10], [13, 4], [13, 8]], [[8, 3], [10, 9], [5, 8], [13, 4]]]);
   const shields = k >= 2 ? Math.min(2, k - 1) : 0;
   const phases = [];
-  for (let i = 0; i < 3; i++) phases.push({ speed: Math.min(2.4, 1.3 + i * 0.25 + k * 0.1), ...(i + k >= 2 ? { dash: Math.max(3, 6 - i - k * 0.3) } : {}) });
+  for (let i = 0; i < 3; i++) phases.push({ speed: Math.min(2, 1.3 + i * 0.2 + k * 0.08), ...(i + k >= 2 ? { dash: Math.max(3.6, 6 - i - k * 0.3) } : {}) });
   spots.forEach(([x, y], i) => {
     if (i < shields) {
       const o = ch();
@@ -251,7 +251,7 @@ function bossFloor(f, rng, ch) {
       phases[2 - i].shield = [o];
     } else g[y][x] = '#';
   });
-  ents.push({ type: 'boss', x: 10, y: 6, out: z, name: NAMES[(k - 1) % NAMES.length], phases, hold: Math.min(3, 1.8 + k * 0.15), range: 11 });
+  ents.push({ type: 'boss', x: 10, y: 6, out: z, name: NAMES[(k - 1) % NAMES.length], phases, hold: Math.min(2.4, 1.8 + k * 0.1), range: 11 });
   for (let i = 0; i < Math.min(3, k); i++) ents.push({ type: 'shade', x: [14, 3, 14][i], y: [2, 10, 10][i], phase: 1 + (i % 2), speed: 1.6, respawn: 9 });
   return {
     g, ents, spawn: [[2, 5], [2, 7]],

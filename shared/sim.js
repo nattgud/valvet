@@ -5,6 +5,7 @@ export const TICK = 1 / 20;
 export const PLAYER_R = 0.3;
 export const SPEED = 4.2;
 export const LANTERN_R = 3.5;
+const SAFE = 2.5; // sekunder av skydd mot skuggor och bossar efter en återuppståndelse
 export const THREAD_MAX = 12; // Tråden mellan spelarna brister om avståndet blir större än så
 export const MAX_LIGHT = 6;   // ljus i det oändliga Valvet: varje fall kostar ett
 export const ROLES = ['nova', 'ask'];
@@ -174,7 +175,7 @@ export class Sim {
     this.players = ROLES.map((role, i) => {
       const s = spawns[role] || spawns[ROLES[1 - i]] || { x: 1, y: 1 };
       const x = s.x + 0.5, y = s.y + 0.5;
-      return { i, role, x, y, sx: x, sy: y, dir: [0, 1], mx: 0, my: 0, alive: true, respawnAt: 0, lantern: false, cd: {}, warp: 0, pushT: 0, hintT: 0 };
+      return { i, role, x, y, sx: x, sy: y, dir: [0, 1], mx: 0, my: 0, alive: true, respawnAt: 0, safe: 0, lantern: false, cd: {}, warp: 0, pushT: 0, hintT: 0 };
     });
     this.bridges = [];
     this.signals = {};
@@ -290,7 +291,7 @@ export class Sim {
     let best = null, bd = range;
     for (const p of this.players) {
       const d = Math.hypot(p.x - x, p.y - y);
-      if (p.alive && d < bd) { bd = d; best = p; }
+      if (p.alive && !(p.safe > this.time) && d < bd) { bd = d; best = p; }
     }
     return best;
   }
@@ -307,13 +308,15 @@ export class Sim {
     let gx = tx, gy = ty;
     const d = Math.hypot(tx - e.px, ty - e.py);
     if (d < 0.02) return;
-    let straight = true;
+    // Har den börjat gå runt ett hörn fullföljer den det, annars kan den stå och vackla i en dörröppning
+    let straight = !(e.roundT > this.time);
     const ox = (-(ty - e.py) / d) * 0.3, oy = ((tx - e.px) / d) * 0.3;
     for (let i = 1, n = Math.ceil(d / 0.25); i <= n && straight; i++) {
       const x = e.px + ((tx - e.px) * i) / n, y = e.py + ((ty - e.py) * i) / n;
       if (!free(Math.floor(x + ox), Math.floor(y + oy)) || !free(Math.floor(x - ox), Math.floor(y - oy))) straight = false;
     }
     if (!straight) {
+      if (!(e.roundT > this.time)) e.roundT = this.time + 0.5;
       const sx = Math.floor(e.px), sy = Math.floor(e.py), W = this.w;
       const from = new Map([[Math.floor(ty) * W + Math.floor(tx), -1]]);
       const q = [[Math.floor(tx), Math.floor(ty)]];
@@ -392,9 +395,11 @@ export class Sim {
       if (d < 0.1 || e.modeT > 0.8 || this.tile(Math.floor(nx), Math.floor(ny)) === '#') { e.mode = 'rest'; e.modeT = 0; } else { e.px = nx; e.py = ny; }
     } else if (e.mode === 'rest') {
       // Andfådd efter utfallet: spelarnas chans
-      if (e.modeT > 1.6) { e.mode = 'chase'; e.modeT = 0; }
+      // Står den mot en vägg vacklar den ut på golvet igen, så att det går att ställa sig på båda sidor
+      if ([[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([ox, oy]) => this.tile(Math.floor(e.px + ox), Math.floor(e.py + oy)) === '#')) this.hunt(e, hx, hy, 1.8, dt);
+      if (e.modeT > 2) { e.mode = 'chase'; e.modeT = 0; }
     }
-    if (held) e.bind += dt / e.hold; else e.bind = Math.max(0, e.bind - dt * 0.12);
+    if (held) e.bind += dt / e.hold; else e.bind = Math.max(0, e.bind - dt * 0.04);
     if (e.bind >= 1) {
       e.bind = 0; e.layer++; e.modeT = 0;
       e.mode = e.layer >= e.phases.length ? 'dead' : 'stun';
@@ -715,6 +720,7 @@ export class Sim {
     for (const p of this.players) {
       if (!p.alive && T >= p.respawnAt) {
         p.alive = true; p.x = p.sx; p.y = p.sy; p.warp++;
+        p.safe = T + SAFE; // skuggor och bossar ser en inte direkt efter ett fall
         this.ev({ t: 'respawn', p: p.i });
       }
     }
@@ -826,7 +832,7 @@ export class Sim {
       for (const e of this.ents) {
         if (e.type === 'sentry' && !this.frozen(e) && Math.hypot(e.px - p.x, e.py - p.y) < 0.62) { this.kill(p, 'sentry'); break; }
       }
-      for (const e of this.ents) {
+      if (!(p.safe > T)) for (const e of this.ents) {
         if ((e.type !== 'shade' && e.type !== 'boss') || !this.present(e) || this.frozen(e)) continue;
         if (e.type === 'shade' ? !e.awake : e.mode === 'stun' || e.mode === 'sleep') continue;
         if (Math.hypot(e.px - p.x, e.py - p.y) < (e.type === 'boss' ? 1 : 0.58)) { this.kill(p, e.type); break; }
