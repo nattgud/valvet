@@ -1,0 +1,84 @@
+// Letar efter saker som inte behövs: kan spelarna nå utgången utan att röra en enda sten, låda eller staty?
+// Räknar snällt (Asks bro når över allt där den finns, alla spakar som går att nå slås på), så en träff är en genväg
+// eller ett rum där stenen bara är prydnad. Kollar också att varje knapp styr något.
+//   node tools/test-needed.mjs [antal per rum]
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { Sim } from '../shared/sim.js';
+import { roomFloor, rngOf, ROOMS } from '../shared/rooms.js';
+import { TRIALS, PASSAGES } from '../shared/trials.js';
+import { PUZZLES } from '../shared/puzzles.js';
+import { bossHall, BOSS_KINDS } from '../shared/adventure.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MOVES = new Set(['block', 'crate', 'golem']);
+const SOLID = new Set(['lever', 'terminal', 'emitter', 'mirror', 'receiver', 'crystal', 'dial', 'lamp', 'bell']);
+
+// Knappar vars kanal inget lyssnar på
+function idle(sim) {
+  const heard = new Set(sim.ents.flatMap((e) => [...(e.needs || []), ...(e.off || []), ...(e.shield || []), ...(e.phases || []).flatMap((p) => p.shield || [])]));
+  return sim.ents.filter((e) => ['plate', 'lever', 'terminal', 'dial', 'lamp', 'chime', 'crystal', 'receiver'].includes(e.type) && !e.well && e.out && !heard.has(e.out));
+}
+
+function shortcut(sim) {
+  if (!sim.ents.some((e) => MOVES.has(e.type))) return false;
+  const K = (x, y) => x + ',' + y, bridge = sim.has(sim.players[1], 'bridge'), on = new Set(), opened = new Set();
+  const solid = new Set(sim.ents.filter((e) => MOVES.has(e.type) || SOLID.has(e.type)).map((e) => K(e.x, e.y)));
+  // Fasta laserstrålar släpper inte förbi någon utan skydd
+  const beam = new Set(sim.beams.flatMap((b) => b.cells.map(([x, y]) => K(x, y))));
+  for (const e of sim.ents) if (e.type === 'emitter' && (e.needs || []).length) return false; // strålar som styrs räknas inte här
+  for (let again = true; again;) {
+    again = false;
+    const seen = new Set(), q = sim.players.map((p) => [Math.floor(p.x), Math.floor(p.y)]);
+    for (const c of q) seen.add(K(...c));
+    for (const [x, y] of q) {
+      const to = sim.ents.find((e) => e.type === 'portal' && e.x === x && e.y === y), twin = to && sim.twin(to);
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1], ...(twin ? [[twin.x, twin.y]] : [])]) {
+        const k = K(nx, ny), t = sim.tile(nx, ny), d = sim.ents.find((e) => e.type === 'door' && e.x === nx && e.y === ny);
+        if (seen.has(k) || t === undefined || t === '#' || t === 'G' || (t === '_' && !bridge) || solid.has(k) || beam.has(k) || (d && !opened.has(d))) continue;
+        seen.add(k); q.push([nx, ny]);
+      }
+    }
+    if ([...seen].some((k) => sim.tile(...k.split(',').map(Number)) === 'E')) return true;
+    const near = (e) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => seen.has(K(e.x + a, e.y + b)));
+    for (const e of sim.ents) if (e.out && !on.has(e.out) && e.type !== 'plate' && (e.type === 'terminal' || e.type === 'receiver' || near(e) || seen.has(K(e.x, e.y)))) { on.add(e.out); again = true; }
+    const plates = sim.ents.filter((e) => e.type === 'plate' && !e.heavy && seen.has(K(e.x, e.y))).map((e) => e.out);
+    for (const d of sim.ents) {
+      if (d.type !== 'door' || opened.has(d)) continue;
+      const left = new Set((d.needs || []).filter((n) => !on.has(n)));
+      if (left.size && !d.latch && !d.invert && d.mode !== 'any') continue; // den som håller plattan kommer inte med
+      const ok = d.invert || d.mode === 'any' || ([...left].every((n) => plates.includes(n)) && left.size <= 2);
+      if (ok) { opened.add(d); again = true; }
+    }
+  }
+  return false;
+}
+
+let bad = 0;
+const tell = (what, sim) => {
+  const lone = idle(sim), cut = shortcut(sim);
+  if (lone.length) { bad++; console.log(`IDLE ${what}: ${lone.map((e) => `${e.type} ${e.out} at ${e.x},${e.y}`).join(' · ')}`); }
+  if (cut) { bad++; console.log(`SHORTCUT ${what}: the way out opens without moving a single stone, crate or statue`); }
+};
+const count = +process.argv[2] || 10;
+for (const name of Object.keys({ ...TRIALS, ...PASSAGES, ...ROOMS, ...PUZZLES })) for (let i = 0; i < count; i++) {
+  let n = 0;
+  const ch = () => 'abcdefghijklmnopqrstuvwxy'[n++ % 25];
+  ch.back = (k) => { n -= k; };
+  const r = roomFloor(1 + i * 3, rngOf(i * 977 + 5), ch, [name]);
+  const spawn = (role, [x, y]) => ({ type: 'spawn', role, x, y });
+  const was = bad, sim = new Sim({ tiles: r.g.map((x) => x.join('')), entities: [spawn('nova', r.spawn[0]), spawn('ask', r.spawn[1]), ...r.ents], abilities: { nova: ['lantern', 'freeze', 'link'], ask: ['push', 'bridge', 'magnet'] } });
+  sim.update(1 / 60);
+  tell(`${name} #${i}`, sim);
+  if (bad > was) break; // ett exempel per rum räcker
+}
+for (const f of fs.readdirSync(path.join(ROOT, 'shared/levels'))) {
+  const L = JSON.parse(fs.readFileSync(path.join(ROOT, 'shared/levels', f), 'utf8'));
+  if (!L.tiles) continue;
+  const sim = new Sim(L); sim.update(1 / 60);
+  tell(L.id || f, sim);
+}
+for (const kind of BOSS_KINDS) { const L = bossHall(kind, 7919), sim = new Sim(L); tell('boss ' + kind, { ...sim, ents: sim.ents.filter((e) => e.type !== 'block' && e.type !== 'crate') }); }
+console.log(bad ? `${bad} things have no purpose` : 'Everything in every hall has a purpose');
+process.exit(bad ? 1 : 0);

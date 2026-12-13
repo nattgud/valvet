@@ -485,6 +485,7 @@ function handleEvents(evs) {
 
 // Första gången man möter något nytt förklaras det med en mening, en enda gång
 const TIPS = {
+  socket: 'A plate with iron corners is too heavy for you. It needs a stone, a crate or a statue.',
   thread: 'The light between you is the Thread. It is always a straight line, and walls, closed doors and lasers break it.',
   crystal: 'Crystals light up when the Thread touches them.',
   gold: 'A gold frame means it stays that way. Without gold it goes back after a while.',
@@ -511,6 +512,7 @@ function showTips(s) {
   const near = (e) => { const [x, y] = sim.entPos(e); return Math.hypot(x - p.x, y - p.y) < 6; };
   const has = (fn) => sim.ents.some((e) => fn(e) && near(e));
   const test = {
+    socket: () => has((e) => e.type === 'plate' && e.heavy),
     thread: () => sim.time > 1.5 && !!sim.threadLine(),
     crystal: () => has((e) => e.type === 'crystal'),
     shade: () => has((e) => e.type === 'shade' && sim.present(e)),

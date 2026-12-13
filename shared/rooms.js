@@ -106,7 +106,7 @@ export const ROOMS = {
     g[2][tx] = '#';
     return {
       g, door: { needs: [a, b], latch: true },
-      ents: [{ type: 'block', x: 3, y: 2 }, { type: 'block', x: 7, y: 6 }, { type: 'plate', x: 8, y: 6, out: a }, { type: 'terminal', x: tx, y: 1, out: b }],
+      ents: [{ type: 'block', x: 3, y: 2 }, { type: 'block', x: 7, y: 6 }, { type: 'plate', x: 8, y: 6, out: a, heavy: true }, { type: 'terminal', x: tx, y: 1, out: b }],
       solve: [
         ['go', { 1: [2, 2] }], ['push', 1, 'r', 2], ['go', { 0: [6, 4], 1: [6, 6] }], ['push', 1, 'r', 1], ['wait', 0.3], cdReady(0, 'link'), ['act', 0, 'link'],
       ],
@@ -123,7 +123,7 @@ export const ROOMS = {
     g[1][0] = '#'; // terminalens skåp
     return {
       g, door: { needs: [a, b], latch: true },
-      ents: [{ type: 'crate', x: 7, y: up + 1 }, { type: 'crate', x: 8, y: 6 }, { type: 'plate', x: 6, y: 6, out: a }, { type: 'terminal', x: 1, y: 1, out: b }],
+      ents: [{ type: 'crate', x: 7, y: up + 1 }, { type: 'crate', x: 8, y: 6 }, { type: 'plate', x: 6, y: 6, out: a, heavy: true }, { type: 'terminal', x: 1, y: 1, out: b }],
       solve: [
         ['go', { 0: [2, 4], 1: [3, up + 1] }], cdReady(0, 'link'), ['act', 0, 'link'], cdReady(1, 'magnet'), ['face', 1, 'r'], ['act', 1, 'magnet'], ['wait', 1],
         ['go', { 0: [5, 4], 1: [5, 6] }], cdReady(1, 'magnet'), ['face', 1, 'r'], ['act', 1, 'magnet'], ['wait', 0.8],

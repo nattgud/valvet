@@ -943,7 +943,7 @@ export class Sim {
     for (const e of this.ents) {
       if (e.type === 'plate') {
         const was = e.pressed;
-        e.pressed = !!(this.playerCenterOn(e.x, e.y) || this.entAt(e.x, e.y, (b) => HEAVY.has(b.type) && !b.slide));
+        e.pressed = !!((!e.heavy && this.playerCenterOn(e.x, e.y)) || this.entAt(e.x, e.y, (b) => HEAVY.has(b.type) && !b.slide));
         if (e.pressed !== was) this.ev({ t: e.pressed ? 'plateOn' : 'plateOff', x: e.x + 0.5, y: e.y + 0.5 });
         if (e.pressed) sig[e.out] = true;
       } else if ((e.type === 'lever' || e.type === 'terminal') && e.on) sig[e.out] = true;

@@ -27,7 +27,7 @@ export class LevelStore {
       const o = { type: e.type, x: e.x, y: e.y };
       for (const k of ['role', 'out', 'mode', 'dir', 'orient', 'name', 'grp', 'pair']) if (e[k] !== undefined) o[k] = clean(e[k], k === 'name' ? 24 : 12);
       for (const k of ['timer', 'rotating', 'charge', 'speed', 'linger', 'respawn', 'phase', 'hold', 'range', 'period', 'up']) if (e[k] !== undefined) o[k] = Math.max(0, Math.min(60, Number(e[k]) || 0));
-      for (const k of ['invert', 'fixed', 'latch', 'on', 'fake', 'twin']) if (e[k] !== undefined) o[k] = !!e[k];
+      for (const k of ['invert', 'fixed', 'latch', 'on', 'fake', 'twin', 'heavy']) if (e[k] !== undefined) o[k] = !!e[k];
       for (const k of ['n', 'sym', 'goal']) if (e[k] !== undefined) o[k] = Math.max(0, Math.min(k === 'n' ? 8 : 3, Math.trunc(Number(e[k])) || 0));
       if (e.type === 'boss') {
         o.phases = (Array.isArray(e.phases) ? e.phases : []).slice(0, 6).map((p) => ({

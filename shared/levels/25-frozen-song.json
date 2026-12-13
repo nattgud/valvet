@@ -48,7 +48,7 @@
     {"type":"spawn","role":"ask","x":23,"y":5},
     {"type":"shard","x":4,"y":4},
     {"type":"block","x":15,"y":5,"grp":"a"},
-    {"type":"plate","x":12,"y":1,"out":"a"},
+    {"type":"plate","x":12,"y":1,"out":"a","heavy":true},
     {"type":"bell","x":20,"y":1,"grp":"a"},
     {"type":"bell","x":10,"y":7,"grp":"a"},
     {"type":"door","x":9,"y":4,"needs":["a"],"latch":true},

@@ -1036,7 +1036,7 @@ export class Renderer {
         if (e.well) { drawWell(this, ctx, e, cx, cy); break; }
         const col = channelColor(e.out);
         const down = e.pressed ? ts * 0.03 : 0;
-        S(`plate:${e.pressed ? 1 : 0}:${e.out}`, (ctx, sx, sy, ts, cx, cy) => {
+        S(`plate:${e.pressed ? 1 : 0}:${e.out}:${e.heavy ? 1 : 0}`, (ctx, sx, sy, ts, cx, cy) => {
           const down = e.pressed ? ts * 0.03 : 0;
           // Infälld ram
           ctx.fillStyle = 'rgba(0,0,10,0.5)';
@@ -1052,6 +1052,15 @@ export class Renderer {
           if (e.pressed) { ctx.shadowColor = col; ctx.shadowBlur = ts * 0.4; }
           ctx.beginPath(); ctx.roundRect(sx + ts * 0.22, sy + ts * 0.22 + down, ts * 0.56, ts * 0.5, ts * 0.08); ctx.stroke();
           ctx.shadowBlur = 0;
+          if (e.heavy) {
+            // Järnhörn med nitar: för tung för en spelare, här ska en sten, låda eller staty stå
+            for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+              const x = sx + ts * (a ? 0.97 : 0.03), y = sy + ts * (b ? 0.97 : 0.03), u = a ? -ts : ts, v = b ? -ts : ts;
+              ctx.fillStyle = '#b9bfd0'; ctx.strokeStyle = 'rgba(8,9,22,0.85)'; ctx.lineWidth = Math.max(1, ts * 0.03);
+              ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + u * 0.34, y); ctx.lineTo(x + u * 0.34, y + v * 0.12); ctx.lineTo(x + u * 0.12, y + v * 0.12); ctx.lineTo(x + u * 0.12, y + v * 0.34); ctx.lineTo(x, y + v * 0.34); ctx.closePath(); ctx.fill(); ctx.stroke();
+              ctx.fillStyle = '#4a4f66'; ctx.beginPath(); ctx.arc(x + u * 0.065, y + v * 0.065, ts * 0.03, 0, Math.PI * 2); ctx.fill();
+            }
+          }
         });
         this.pips(ctx, cx, cy - ts * 0.03 + down, [e.out]);
         break;

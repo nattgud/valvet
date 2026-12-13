@@ -127,9 +127,10 @@ export const PASSAGES = {
   },
   // Lådan står på andra sidan hålet och fyller det om den dras hit
   haul({ rng, ch }) {
-    const w = 9, g = blank(w), y = rng.int(1, 7);
-    for (const x of [3, 4]) { col(g, x, '#'); g[y][x] = x === 3 ? '_' : '.'; }
-    return { g, raw: true, door: null, ents: [{ type: 'crate', x: rng.int(5, 6), y, grp: ch() }], solve: [['go', { 0: [1, 4], 1: [2, y] }], ready(1, 'magnet'), ['face', 1, 'r'], ['act', 1, 'magnet'], ['wait', 1]] };
+    const far = rng.int(5, 6), w = far + 4, g = blank(w), y = rng.int(1, 7);
+    // Lådan står i gångens mynning, så att en bro över hålet inte räcker för att komma förbi
+    for (let x = 3; x < far; x++) { col(g, x, '#'); g[y][x] = x === 3 ? '_' : '.'; }
+    return { g, raw: true, door: null, ents: [{ type: 'crate', x: far, y, grp: ch() }], solve: [['go', { 0: [1, 4], 1: [2, y] }], ready(1, 'magnet'), ['face', 1, 'r'], ['act', 1, 'magnet'], ['wait', 1]] };
   },
   // En snabb väktare i en trång gång
   sentinel({ rng, lvl }) {
@@ -144,13 +145,13 @@ export const PASSAGES = {
       ],
     };
   },
-  // Terminalen sitter bakom glas. Link når den, men väljer alltid den närmaste.
+  // Två terminaler bakom glas. Link väljer alltid den närmaste, så Nova måste ställa sig rätt för var och en.
   lock({ rng, ch }) {
     const w = 9, g = blank(w), a = ch(), b = ch(), x1 = rng.int(2, 6), x2 = rng.int(2, 6), up = rng() < 0.5;
     const box = (x, top) => { const y = top ? 1 : 7, y2 = top ? 2 : 6; g[y][x - 1] = '#'; g[y][x + 1] = '#'; g[y2][x] = 'G'; return { type: 'terminal', x, y }; };
     return {
-      g, door: { needs: [a], latch: true }, ents: [{ ...box(x1, up), out: a }, { ...box(x2, !up), out: b }],
-      solve: [['go', { 0: [x1, up ? 3 : 5] }], ready(0, 'link'), ['act', 0, 'link']],
+      g, door: { needs: [a, b], latch: true }, ents: [{ ...box(x1, up), out: a }, { ...box(x2, !up), out: b }],
+      solve: [['go', { 0: [x1, up ? 3 : 5] }], ready(0, 'link'), ['act', 0, 'link'], ['go', { 0: [x2, up ? 5 : 3] }], ready(0, 'link'), ['act', 0, 'link']],
     };
   },
 };

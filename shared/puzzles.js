@@ -90,7 +90,7 @@ function ice({ rng, ch, lvl, h, w = 13 }) {
   for (const s of path) solve.push(['go', { 0: s.nova, 1: s.from }], ['push', 1, s.d, 1], ['wait', 0.7]);
   return {
     g, door: { needs: [o], latch: true }, solve, raw: true,
-    ents: [{ type: 'block', x: block[0], y: block[1], grp: o }, { type: 'plate', x: goal[0], y: goal[1], out: o }, { type: 'bell', x: 1, y: 1, grp: o }, { type: 'bell', x: w - 2, y: h - 2, grp: o }],
+    ents: [{ type: 'block', x: block[0], y: block[1], grp: o }, { type: 'plate', x: goal[0], y: goal[1], out: o, heavy: true }, { type: 'bell', x: 1, y: 1, grp: o }, { type: 'bell', x: w - 2, y: h - 2, grp: o }],
   };
 }
 
@@ -135,7 +135,7 @@ function twins({ rng, ch, lvl, h }) {
     for (const [k, c] of best.f) { const [x, y] = k.split(',').map(Number); g[y][x] = c; }
     const o = ch();
     needs.push(o);
-    ents.push({ type: 'plate', x: best.goal[0], y: best.goal[1], out: o }, { type: 'golem', x: best.statue[0], y: best.statue[1], role: role ? 'ask' : 'nova', grp });
+    ents.push({ type: 'plate', x: best.goal[0], y: best.goal[1], out: o, heavy: true }, { type: 'golem', x: best.statue[0], y: best.statue[1], role: role ? 'ask' : 'nova', grp });
     solve.push(...best.path.map((p) => ['go', { [role]: p }]));
   }
   g[mid - 1][6] = '.';

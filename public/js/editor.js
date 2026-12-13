@@ -239,7 +239,7 @@ function renderProps() {
   const who = (k, label, none) => sel(k, label, [...(none ? [['', none]] : []), ['nova', 'Nova'], ['ask', 'Ask']]);
   switch (e.type) {
     case 'spawn': f.push('<p class="tip">The player starts here. There must be one for each role.</p>'); break;
-    case 'plate': txt('out', 'Sends on channel', 'a'); f.push('<p class="tip">Active while a player or a block stands on the plate.</p>'); break;
+    case 'plate': txt('out', 'Sends on channel', 'a'); chk('heavy', 'Too heavy for players'); f.push('<p class="tip">Active while a player, a block, a crate or a statue stands on the plate. A heavy plate ignores players.</p>'); break;
     case 'lever': txt('out', 'Sends on channel', 'a'); chk('on', 'On from the start'); break;
     case 'terminal': txt('out', 'Sends on channel', 'a'); chk('on', 'On from the start'); f.push('<p class="tip">Can only be switched on with Nova\'s Link ability.</p>'); break;
     case 'receiver': txt('out', 'Sends on channel', 'a'); num('charge', 'Seconds of laser needed'); chk('latch', 'Stays on once charged'); break;
