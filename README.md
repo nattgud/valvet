@@ -44,6 +44,8 @@ tools/               Level and bot tests (solutions.mjs), build and icons
 
 ## Adding a level
 
+The puzzle halls (ice, statues, veils, rings and so on) are generated: edit `HALLS` in `tools/halls.mjs` and run `node tools/halls.mjs`. Every other level is written by hand:
+
 1. Add `shared/levels/<nn>-<name>.json` (equal-length rows, `N`/`K` spawns, legend for objects).
 2. List it in an act in `shared/levels/campaign.json`.
 3. Add a two-player solution to `tools/solutions.mjs`. `npm test` then also checks that a human can solve it with the bot, in both roles.

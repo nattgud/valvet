@@ -81,7 +81,7 @@ function doUndo(from, to) {
 
 // ---------- Verktyg ----------
 const state = { tool: 't:#', sel: null, channel: 'a', zoom: 1, cx: null, cy: null, hover: null, pickTo: false };
-const ENT_TOOLS = ['spawn:nova', 'spawn:ask', 'plate', 'door', 'lever', 'terminal', 'block', 'crate', 'emitter', 'mirror', 'receiver', 'sentry', 'crystal', 'shade', 'boss', 'checkpoint', 'shard'];
+const ENT_TOOLS = ['spawn:nova', 'spawn:ask', 'plate', 'door', 'lever', 'terminal', 'block', 'crate', 'emitter', 'mirror', 'receiver', 'sentry', 'crystal', 'shade', 'boss', 'checkpoint', 'shard', 'dial', 'glyph', 'chime', 'lamp', 'veil', 'portal', 'golem', 'bell', 'crack', 'mist', 'spike'];
 const MISC = [['select', 'Select', '👆'], ['erase', 'Erase', '⌫'], ['pan', 'Move view', '✋']];
 
 function iconLevel(tool) {
@@ -234,6 +234,9 @@ function renderProps() {
   const num = (k, label, step = 0.5) => f.push(`<label class="field">${label}<input data-k="${k}" data-num="1" type="number" min="0" max="60" step="${step}" value="${e[k] ?? 0}"></label>`);
   const chk = (k, label) => f.push(`<label class="check"><input data-k="${k}" type="checkbox" ${e[k] ? 'checked' : ''}> ${label}</label>`);
   const sel = (k, label, opts) => f.push(`<label class="field">${label}<select data-k="${k}">${opts.map(([v, n]) => `<option value="${esc(v)}" ${e[k] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`);
+  const int = (k, label, lo, hi) => f.push(`<label class="field">${label}<input data-k="${k}" data-num="1" data-lo="${lo}" data-hi="${hi}" type="number" min="${lo}" max="${hi}" step="1" value="${e[k] ?? lo}"></label>`);
+  const sym = (k, label) => f.push(`<label class="field">${label}<select data-k="${k}" data-num="1">${['Sun', 'Moon', 'Star', 'Eye'].map((n, i) => `<option value="${i}" ${e[k] === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`);
+  const who = (k, label, none) => sel(k, label, [...(none ? [['', none]] : []), ['nova', 'Nova'], ['ask', 'Ask']]);
   switch (e.type) {
     case 'spawn': f.push('<p class="tip">The player starts here. There must be one for each role.</p>'); break;
     case 'plate': txt('out', 'Sends on channel', 'a'); f.push('<p class="tip">Active while a player or a block stands on the plate.</p>'); break;
@@ -273,6 +276,18 @@ function renderProps() {
       num('speed', 'Speed (tiles per second)');
       f.push(`<p class="tip">Patrols between (${e.x},${e.y}) and (${(e.to || [e.x, e.y]).join(',')}).</p><button id="pp-to" class="small">Pick end point</button>`);
       break;
+    case 'dial': txt('out', 'Sends on channel when all its dials are right', 'a'); int('n', 'Number (dots)', 1, 8); sym('sym', 'Shows at the start'); sym('goal', 'Right sign'); break;
+    case 'glyph': sym('sym', 'Sign'); int('n', 'Number (dots)', 1, 8); who('role', 'Colour', 'No one'); txt('needs', 'Visible while channels are on (empty = always)', ''); break;
+    case 'chime': txt('out', 'Sends on channel when the melody is done', 'a'); int('n', 'Order (0 = wrong stone)', 0, 8); sym('sym', 'Sign'); who('role', 'Answers to', 'Both'); break;
+    case 'lamp': txt('out', 'Sends on channel when all its lamps are lit', 'a'); chk('on', 'Lit from the start'); who('role', 'Can be touched by', 'Both'); f.push('<p class="tip">Also switches the lamps on the same channel exactly three tiles away.</p>'); break;
+    case 'veil': who('role', 'Lets through'); txt('needs', 'Changes colour when channels are on', ''); break;
+    case 'portal': sel('pair', 'Pair', [...'ABCDEFGHJKLM'].map((v) => [v, v])); txt('needs', 'Opened by channels (empty = always open)', ''); chk('latch', 'Stays open once opened'); break;
+    case 'golem': who('role', 'Follows'); txt('grp', 'Bell group', 'g'); f.push('<p class="tip">Walks on mosaic only, in the opposite direction.</p>'); break;
+    case 'bell': txt('grp', 'Resets blocks, crates and statues in group', 'g'); break;
+    case 'block': case 'crate': txt('grp', 'Bell group (empty = cannot be reset)', ''); break;
+    case 'crack': txt('out', 'Sends on channel when every stone is crossed', 'a'); txt('needs', 'Exists while channels are on (empty = always)', ''); break;
+    case 'mist': chk('fake', 'Not there (you fall through)'); txt('needs', 'Revealed by channels', ''); txt('off', 'Cleared by channels', ''); break;
+    case 'spike': num('period', 'Seconds per beat (0 = always up)', 0.1); num('up', 'Seconds up', 0.1); num('phase', 'Offset (seconds)', 0.1); txt('off', 'Lowered by any of the channels', ''); break;
     default: f.push(`<p class="tip">${ENTITY_NAMES[e.type]} has no settings.</p>`);
   }
   box.innerHTML = `<div class="head"><b>${e.type === 'spawn' ? 'Start ' + (e.role === 'nova' ? 'Nova' : 'Ask') : ENTITY_NAMES[e.type]} (${e.x},${e.y})</b>${e.type === 'spawn' ? '' : '<button id="pp-del" class="small ghost">Remove</button>'}</div>${f.join('')}`;
@@ -282,8 +297,8 @@ function renderProps() {
       const k = inp.dataset.k;
       let v;
       if (inp.type === 'checkbox') v = inp.checked;
-      else if (inp.dataset.num) v = Math.max(0, Math.min(60, Number(inp.value) || 0));
-      else if (k === 'needs') v = inp.value.split(/[\s,]+/).map((s) => s.trim().slice(0, 12)).filter(Boolean);
+      else if (inp.dataset.num) { v = Math.max(+inp.dataset.lo || 0, Math.min(+inp.dataset.hi || 60, Number(inp.value) || 0)); if (inp.dataset.hi) v = Math.round(v); }
+      else if (k === 'needs' || k === 'off') v = inp.value.split(/[\s,]+/).map((s) => s.trim().slice(0, 12)).filter(Boolean);
       else v = inp.value.trim().slice(0, k === 'name' ? 24 : 12);
       if (k === 'out' && !v) v = 'a';
       e[k] = v;

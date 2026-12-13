@@ -8,8 +8,9 @@ function humanStep(sim, p, tx, ty, bot) {
   // Människan går med samma vägval som boten men utan att undvika något annat än faror
   const fake = Object.create(bot);
   fake.i = p.i;
+  fake.goal = [tx, ty];
   Object.defineProperty(fake, 'p', { get: () => p });
-  const bad = bot.hazards();
+  const bad = fake.hazards();
   const path = fake.search((x, y) => x === tx && y === ty, bad);
   if (!path) return [0, 0];
   if (path.length === 1) return fake.center([tx, ty]);

@@ -1,9 +1,9 @@
 {
   "acts": [
     { "name": "Act I – The Beacon's Heart", "levels": ["01-awakening", "the-thread", "02-corridor-of-darkness", "first-shades", "03-hall-of-mirrors", "red-line", "04-the-heart", "the-warden"] },
-    { "name": "Act II – The Echo Archive", "levels": ["05-leapfrog", "06-borrowed-weight", "07-lantern-bearer", "passing-light", "08-crossfire", "09-stopwatch", "10-the-archivist", "the-hollow"] },
-    { "name": "Act III – The Clockwork", "levels": ["11-clockwork-mirrors", "12-patrol", "held-breath", "13-two-clocks", "14-magnet-causeway", "15-lights-out", "16-the-mainspring", "the-pendulum"] },
-    { "name": "Act IV – The Bound Halls", "levels": ["17-two-wings", "18-weight-and-light", "through-glass", "19-shield-wall", "20-cross-bridges", "21-tethered", "22-the-bound-heart", "the-weaver"] },
-    { "name": "Act V – The Twin Engines", "levels": ["23-countdown", "24-escort", "star-chart", "25-shadow-clock", "26-bridge-clock", "27-ignition", "28-the-twin-engines", "the-unlit"] }
+    { "name": "Act II – The Echo Archive", "levels": ["05-leapfrog", "06-thin-ice", "07-lantern-bearer", "passing-light", "08-duet", "09-stopwatch", "10-the-archivist", "the-hollow"] },
+    { "name": "Act III – The Clockwork", "levels": ["11-clockwork-mirrors", "12-in-step", "held-breath", "13-twin-statues", "14-magnet-causeway", "15-lights-out", "16-the-mainspring", "the-pendulum"] },
+    { "name": "Act IV – The Bound Halls", "levels": ["17-two-colours", "18-the-cipher", "through-glass", "19-the-rings", "20-one-breath", "21-tethered", "22-the-bound-heart", "the-weaver"] },
+    { "name": "Act V – The Twin Engines", "levels": ["23-nine-lamps", "24-white-mist", "star-chart", "25-frozen-song", "26-the-last-gate", "27-ignition", "28-the-twin-engines", "the-unlit"] }
   ]
 }

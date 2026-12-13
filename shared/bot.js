@@ -7,7 +7,7 @@ import { DIRS, SPEED, ABILITIES, distToLine } from './sim.js';
 const DIR_LIST = Object.values(DIRS);
 const key = (x, y) => x + ',' + y;
 const PUSHABLE = new Set(['block', 'crate']);
-const USABLE = new Set(['lever', 'mirror', 'terminal']);
+const USABLE = new Set(['lever', 'mirror', 'terminal', 'dial', 'lamp', 'bell']);
 
 export class Bot {
   constructor(sim, i) {
@@ -53,6 +53,7 @@ export class Bot {
     }
     if (e && USABLE.has(e.type)) {
       if (e.type === 'terminal' && !sim.has(p, 'link')) return this.say('Terminals can only be woken with Nova’s Link.');
+      if (e.type === 'lamp' && e.role && e.role !== p.role) return this.say('That lamp only answers to you.');
       if (e.type === 'mirror' && (e.fixed || e.rotating > 0)) return this.say('That mirror can’t be turned.');
       this.mode = 'use'; this.task = { ent: e, done: false }; this.goal = null;
       return this.emote('go');
@@ -124,7 +125,7 @@ export class Bot {
 
   // ---------- Vägval ----------
   hazards() {
-    const sim = this.sim, bad = new Set();
+    const sim = this.sim, bad = sim.floorHazards(this.p, new Set());
     for (const b of sim.beams) for (const [x, y] of b.cells) bad.add(key(x, y));
     for (const e of sim.ents) {
       if (e.type !== 'sentry' || e.removed || sim.frozen(e)) continue;
@@ -197,8 +198,8 @@ export class Bot {
 
   passable(x, y, bad) {
     const sim = this.sim;
-    if (bad.has(key(x, y))) return false;
-    if (sim.canEnter(x, y)) {
+    if (bad.has(key(x, y)) || sim.avoid(this.p, x, y, this.goal)) return false;
+    if (sim.canEnter(x, y, this.p)) {
       // Undvik broar som snart försvinner
       if (sim.tile(x, y) === '_') {
         for (const b of sim.bridges) if (b.tiles.some((t) => t[0] === x && t[1] === y) && b.until - sim.time < 1.2) return false;
@@ -211,8 +212,9 @@ export class Bot {
 
   // Bredden-först från botens ruta. Returnerar vägen till den första ruta som uppfyller goal().
   search(goal, bad, limit = 4000) {
-    const p = this.p;
+    const p = this.p, sim = this.sim;
     const sx = Math.floor(p.x), sy = Math.floor(p.y);
+    if (sim.entering(p)) return [[sx, sy], [sx, sy]]; // halvvägs in i en portal: gå klart
     const prev = new Map([[key(sx, sy), null]]);
     const q = [[sx, sy]];
     let n = 0;
@@ -228,7 +230,10 @@ export class Bot {
         const nx = x + dx, ny = y + dy, k = key(nx, ny);
         if (prev.has(k) || !this.passable(nx, ny, bad)) continue;
         prev.set(k, [x, y]);
-        q.push([nx, ny]);
+        // En öppen portal för vidare till sin tvilling
+        const to = sim.portalAt(nx, ny);
+        if (!to) q.push([nx, ny]);
+        else if (!prev.has(key(to.x, to.y))) { prev.set(key(to.x, to.y), [nx, ny]); q.push([to.x, to.y]); }
       }
     }
     return null;

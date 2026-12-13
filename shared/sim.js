@@ -22,8 +22,8 @@ export const ABILITIES = {
 export const ROLE_ABILITIES = { nova: ['lantern', 'freeze', 'link'], ask: ['push', 'bridge', 'magnet'] };
 
 export const DIRS = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] };
-export const TILE_CHARS = ['.', '#', '_', ':', 'G', 'E'];
-export const TILE_NAMES = { '.': 'Floor', '#': 'Wall', '_': 'Pit', ':': 'Shadow floor', G: 'Glass', E: 'Exit' };
+export const TILE_CHARS = ['.', '#', '_', ':', 'G', 'E', '~', '%'];
+export const TILE_NAMES = { '.': 'Floor', '#': 'Wall', '_': 'Pit', ':': 'Shadow floor', G: 'Glass', E: 'Exit', '~': 'Ice', '%': 'Mosaic' };
 
 const DEFAULT_LEGEND = { N: { type: 'spawn', role: 'nova' }, K: { type: 'spawn', role: 'ask' } };
 
@@ -45,15 +45,31 @@ export const ENTITY_DEFAULTS = {
   boss: { out: 'z', name: 'The Warden', phases: [{ speed: 1.3 }, { speed: 1.7 }, { speed: 2.1, dash: 5 }], hold: 1.5, range: 9 },
   checkpoint: {},
   shard: {},
+  dial: { out: 'a', n: 1, sym: 0, goal: 1 },
+  glyph: { sym: 0, n: 1, role: '', needs: [] },
+  chime: { out: 'a', n: 1, sym: 0, role: '' },
+  lamp: { out: 'a', on: false, role: '' },
+  veil: { role: 'nova', needs: [] },
+  portal: { pair: 'A', needs: [], latch: false },
+  golem: { role: 'nova', grp: 'g' },
+  crack: { out: 'a', needs: [] },
+  mist: { fake: false, needs: [], off: [] },
+  spike: { period: 2.4, up: 1.1, phase: 0, off: [] },
+  bell: { grp: 'g' },
 };
 export const ENTITY_NAMES = {
   spawn: 'Start', plate: 'Pressure plate', door: 'Door', lever: 'Lever', terminal: 'Terminal', block: 'Stone block',
   crate: 'Metal crate', emitter: 'Laser', mirror: 'Mirror', receiver: 'Receiver', sentry: 'Sentry', crystal: 'Crystal', shade: 'Shade', boss: 'Boss',
-  checkpoint: 'Checkpoint', shard: 'Memory shard',
+  checkpoint: 'Checkpoint', shard: 'Memory shard', dial: 'Dial', glyph: 'Wall sign', chime: 'Singing stone', lamp: 'Lamp',
+  veil: 'Veil', portal: 'Portal', golem: 'Mirror statue', crack: 'Cracked floor', mist: 'Mist floor', spike: 'Spikes', bell: 'Reset bell',
 };
+export const SYMBOLS = 4; // sol, måne, stjärna, öga
 
-const SOLID = new Set(['block', 'crate', 'lever', 'terminal', 'emitter', 'mirror', 'receiver', 'crystal']);
+const SOLID = new Set(['block', 'crate', 'lever', 'terminal', 'emitter', 'mirror', 'receiver', 'crystal', 'dial', 'lamp', 'golem', 'bell']);
 const PUSHABLE = new Set(['block', 'crate']);
+const HEAVY = new Set(['block', 'crate', 'golem']); // trycker ner plattor
+const FLOOR_ENT = new Set(['veil', 'portal', 'crack', 'mist', 'spike', 'chime']); // ligger i golvet och flyttas aldrig
+const LAMP_GAP = 3; // lampor med så många rutor emellan hör ihop
 
 // Fält som ändras under spelet och skickas i varje ögonblicksbild
 export const DYN = {
@@ -63,6 +79,8 @@ export const DYN = {
   crystal: ['active', 'hitT', 'until'], shade: ['px', 'py', 'awake', 'backAt', 'frozenUntil'],
   boss: ['px', 'py', 'layer', 'bind', 'mode', 'modeT', 'tx', 'ty', 'shut', 'frozenUntil'],
   checkpoint: ['lit'], shard: ['taken'],
+  dial: ['sym'], glyph: ['seen'], chime: ['lit'], lamp: ['on'], veil: ['now'], portal: ['open'], golem: ['x', 'y'],
+  crack: ['gone', 'done', 'on'], mist: ['on', 'clear'], spike: ['safe'],
 };
 
 const NEVER = 1e9;
@@ -133,7 +151,7 @@ export function validateLevel(raw) {
   }
   const outs = new Set(L.entities.filter((e) => e.out).map((e) => e.out));
   for (const e of L.entities) {
-    for (const n of e.needs || []) if (!outs.has(n)) errs.push(`${ENTITY_NAMES[e.type]} at (${e.x},${e.y}) waits for signal "${n}" that nothing sends.`);
+    for (const n of [...(e.needs || []), ...(e.off || [])]) if (!outs.has(n)) errs.push(`${ENTITY_NAMES[e.type]} at (${e.x},${e.y}) waits for signal "${n}" that nothing sends.`);
   }
   return errs;
 }
@@ -173,10 +191,12 @@ export class Sim {
       this.initEnt(e);
       this.ents.push(e);
     }
+    this.floorEnts = new Map();
+    for (const e of this.ents) if (FLOOR_ENT.has(e.type)) this.floorEnts.set(e.y * this.w + e.x, e);
     this.players = ROLES.map((role, i) => {
       const s = spawns[role] || spawns[ROLES[1 - i]] || { x: 1, y: 1 };
       const x = s.x + 0.5, y = s.y + 0.5;
-      return { i, role, x, y, sx: x, sy: y, dir: [0, 1], mx: 0, my: 0, alive: true, respawnAt: 0, safe: 0, lantern: false, cd: {}, warp: 0, pushT: 0, hintT: 0 };
+      return { i, role, x, y, sx: x, sy: y, dir: [0, 1], mx: 0, my: 0, alive: true, respawnAt: 0, safe: 0, lantern: false, cd: {}, warp: 0, pushT: 0, hintT: 0, cell: null, gate: null };
     });
     this.bridges = [];
     this.signals = {};
@@ -195,7 +215,16 @@ export class Sim {
     switch (e.type) {
       case 'door': e.open = false; e.openUntil = 0; e.prevCond = false; e.frozenUntil = 0; break;
       case 'lever': case 'terminal': e.on = !!e.on; break;
-      case 'block': case 'crate': e.removed = false; e.pull = null; break;
+      case 'block': case 'crate': e.removed = false; e.pull = null; e.slide = null; e.ox = e.x; e.oy = e.y; break;
+      case 'golem': e.ox = e.x; e.oy = e.y; break;
+      case 'lamp': e.on = !!e.on; break;
+      case 'glyph': e.seen = !e.needs.length; break;
+      case 'chime': e.lit = false; break;
+      case 'veil': e.now = e.role; break;
+      case 'portal': e.open = !e.needs.length; break;
+      case 'crack': e.gone = false; e.done = false; e.on = !e.needs.length; break;
+      case 'mist': e.on = !e.needs.length; e.clear = false; break;
+      case 'spike': e.safe = false; break;
       case 'emitter': e.active = true; break;
       case 'mirror': e.rotT = 0; e.frozenUntil = 0; break;
       case 'receiver': e.active = false; e.hitT = 0; break;
@@ -242,14 +271,50 @@ export class Sim {
     if (t === '#' || t === 'G') return false;
     if (t === '_') return this.bridged(x, y);
     if (t === ':') return this.lit(x, y) || this.bridged(x, y);
-    return true;
+    const e = this.floorEnts.get(y * this.w + x);
+    return !(e && e.type === 'crack' && !e.done && (e.gone || !e.on));
+  }
+  // Det som ligger i golvet på rutan: slöja, portal, sprucken sten, dimma, spjut eller sjungande sten
+  floorEnt(x, y, type) {
+    const e = this.floorEnts.get(y * this.w + x);
+    return e && (!type || e.type === type) ? e : null;
+  }
+  group(e) { return this.ents.filter((o) => o.type === e.type && o.out === e.out); }
+  twin(e) { return this.ents.find((o) => o !== e && o.type === 'portal' && o.pair === e.pair) || null; }
+  portalAt(x, y) { const e = this.floorEnt(x, y, 'portal'); return e && e.open ? this.twin(e) : null; }
+  // Står spelaren på väg in i en portal men har inte dragits in än?
+  entering(p) { const x = Math.floor(p.x), y = Math.floor(p.y); return p.gate !== y * this.w + x && !!this.portalAt(x, y); }
+  spikeUp(e, t = this.time) { return !e.safe && (!e.period || (((t + e.phase) % e.period) + e.period) % e.period < e.up); }
+  // Golv som den som går någon annanstans ska gå runt (vägvalet för boten och testerna)
+  avoid(p, x, y, goal) {
+    if (this.tile(x, y) === '%') return this.tile(Math.floor(p.x), Math.floor(p.y)) !== '%' && !(goal && this.tile(goal[0], goal[1]) === '%') && this.ents.some((e) => e.type === 'golem' && e.role === p.role);
+    const e = this.floorEnt(x, y);
+    if (!e || (goal && goal[0] === x && goal[1] === y)) return false;
+    if (e.type === 'crack') return !e.done && !(goal && this.floorEnt(goal[0], goal[1], 'crack'));
+    if (e.type === 'chime') return (!e.role || e.role === p.role) && !this.signals[e.out];
+    return false;
+  }
+  // Rutor som är farliga för spelaren om den går dit nu
+  floorHazards(p, bad) {
+    for (const e of this.floorEnts.values()) {
+      if (e.type === 'mist' && e.fake && !e.clear) bad.add(e.x + ',' + e.y);
+      else if (e.type === 'spike' && !e.safe) {
+        const end = (Math.abs(e.x + 0.5 - p.x) + Math.abs(e.y + 0.5 - p.y)) / SPEED + 0.35; // gångvägen, inte fågelvägen
+        for (let t = 0; t <= end; t += 0.1) if (this.spikeUp(e, this.time + t)) { bad.add(e.x + ',' + e.y); break; }
+      }
+    }
+    return bad;
   }
   entAt(x, y, pred) {
     for (const e of this.ents) if (e.x === x && e.y === y && !e.removed && (!pred || pred(e))) return e;
     return null;
   }
   solidAt(x, y) { return this.entAt(x, y, (e) => SOLID.has(e.type) || (e.type === 'door' && !e.open)); }
-  canEnter(x, y) { return this.floorOK(x, y) && !this.solidAt(x, y); }
+  canEnter(x, y, p) {
+    if (!this.floorOK(x, y) || this.solidAt(x, y)) return false;
+    const v = p && this.floorEnt(x, y, 'veil');
+    return !v || v.now === p.role;
+  }
   playerOn(x, y, shrink = 0.05) {
     for (const p of this.players) {
       if (!p.alive) continue;
@@ -433,12 +498,12 @@ export class Sim {
       if (tx !== cur) {
         const y0 = Math.floor(p.y - r), y1 = Math.floor(p.y + r - E);
         let blocked = false;
-        for (let ty = y0; ty <= y1; ty++) if (!this.canEnter(tx, ty)) blocked = true;
+        for (let ty = y0; ty <= y1; ty++) if (!this.canEnter(tx, ty, p)) blocked = true;
         if (blocked) {
           nx = dx > 0 ? tx - r - E : tx + 1 + r + E;
           // Hörnhjälp: glid in i öppningen om man nästan träffar den
           const cy = Math.floor(p.y);
-          if (assist && this.canEnter(tx, cy)) {
+          if (assist && this.canEnter(tx, cy, p)) {
             const off = cy + 0.5 - p.y;
             const step = Math.sign(off) * Math.min(Math.abs(off), SPEED * dt * 0.8);
             if (step) this.moveAxis(p, 0, step, dt, false);
@@ -454,11 +519,11 @@ export class Sim {
       if (ty !== cur) {
         const x0 = Math.floor(p.x - r), x1 = Math.floor(p.x + r - E);
         let blocked = false;
-        for (let tx = x0; tx <= x1; tx++) if (!this.canEnter(tx, ty)) blocked = true;
+        for (let tx = x0; tx <= x1; tx++) if (!this.canEnter(tx, ty, p)) blocked = true;
         if (blocked) {
           ny = dy > 0 ? ty - r - E : ty + 1 + r + E;
           const cx = Math.floor(p.x);
-          if (assist && this.canEnter(cx, ty)) {
+          if (assist && this.canEnter(cx, ty, p)) {
             const off = cx + 0.5 - p.x;
             const step = Math.sign(off) * Math.min(Math.abs(off), SPEED * dt * 0.8);
             if (step) this.moveAxis(p, step, 0, dt, false);
@@ -492,6 +557,9 @@ export class Sim {
     if (t === '#' || t === 'G' || t === ':') return false;
     if (this.solidAt(nx, ny) || this.playerOn(nx, ny)) return false;
     if (this.entAt(nx, ny, (e) => e.type === 'door')?.open === false) return false;
+    const fe = this.floorEnt(nx, ny);
+    if (fe && fe.type !== 'chime') return false;
+    b.slide = t === '~' ? { dx, dy, t: 0 } : null; // på is glider det vidare tills något tar emot
     b.fx = b.x; b.fy = b.y; b.x = nx; b.y = ny; b.mt = this.time;
     if (t === '_') {
       b.removed = true; b.pull = null;
@@ -596,7 +664,7 @@ export class Sim {
   interactTarget(p) {
     let best = null, bd = 1.4;
     for (const e of this.ents) {
-      if (!(e.type === 'lever' || e.type === 'terminal' || (e.type === 'mirror' && !e.fixed && !(e.rotating > 0)))) continue;
+      if (!(e.type === 'lever' || e.type === 'terminal' || e.type === 'dial' || e.type === 'bell' || (e.type === 'lamp' && (!e.role || e.role === p.role)) || (e.type === 'mirror' && !e.fixed && !(e.rotating > 0)))) continue;
       const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y);
       if (d < bd) { bd = d; best = e; }
     }
@@ -665,10 +733,24 @@ export class Sim {
     if (!e) return;
     if (e.type === 'lever') {
       e.on = !e.on;
+      if (e.twin) for (const o of this.ents) if (o.type === 'lever' && o.twin && o.out === e.out) o.on = e.on;
       this.ev({ t: 'lever', x: e.x + 0.5, y: e.y + 0.5, on: e.on });
     } else if (e.type === 'mirror') {
       e.orient = e.orient === '/' ? '\\' : '/';
       this.ev({ t: 'mirror', x: e.x + 0.5, y: e.y + 0.5 });
+    } else if (e.type === 'dial') {
+      e.sym = (e.sym + 1) % SYMBOLS;
+      this.ev({ t: 'dial', x: e.x + 0.5, y: e.y + 0.5 });
+    } else if (e.type === 'lamp') {
+      const all = this.group(e);
+      if (all.every((o) => o.on)) return; // klart: lamporna är låsta
+      for (const o of all) if (o === e || (o.x === e.x && Math.abs(o.y - e.y) === LAMP_GAP) || (o.y === e.y && Math.abs(o.x - e.x) === LAMP_GAP)) o.on = !o.on;
+      this.ev({ t: all.every((o) => o.on) ? 'solved' : 'lamp', x: e.x + 0.5, y: e.y + 0.5 });
+    } else if (e.type === 'bell') {
+      const all = this.ents.filter((o) => o.ox !== undefined && o.grp === e.grp);
+      if (all.some((o) => this.playerOn(o.ox, o.oy))) { this.ev({ t: 'bellBlocked', p: p.i }); return; }
+      for (const o of all) { o.x = o.ox; o.y = o.oy; o.slide = null; o.pull = null; o.removed = false; }
+      this.ev({ t: 'bell', x: e.x + 0.5, y: e.y + 0.5 });
     } else if (e.type === 'terminal') {
       this.ev({ t: 'linkOnly', p: p.i });
     }
@@ -712,6 +794,70 @@ export class Sim {
     return { pts, cells };
   }
 
+  // Spelaren har klivit från en ruta till nästa: statyer, sjungande stenar och sprucket golv svarar
+  stepped(p, from, to) {
+    const dx = to[0] - from[0], dy = to[1] - from[1];
+    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && this.tile(...from) === '%' && this.tile(...to) === '%') {
+      for (const g of this.ents) {
+        if (g.type !== 'golem' || g.role !== p.role) continue;
+        for (const [mx, my] of [[-dx, 0], [0, -dy]]) {
+          if (!mx && !my) continue;
+          const x = g.x + mx, y = g.y + my;
+          if (this.tile(x, y) !== '%' || this.solidAt(x, y) || this.playerOn(x, y)) continue;
+          g.x = x; g.y = y;
+          this.ev({ t: 'golem', x: x + 0.5, y: y + 0.5 });
+        }
+      }
+    }
+    const left = this.floorEnt(...from, 'crack');
+    if (left && left.on && !left.done && !left.gone && !this.players.some((o) => o !== p && o.alive && Math.floor(o.x) === from[0] && Math.floor(o.y) === from[1])) {
+      left.gone = true;
+      const all = this.group(left);
+      this.ev({ t: 'crack', x: left.x + 0.5, y: left.y + 0.5 });
+      if (all.every((e) => e.gone)) { for (const e of all) { e.gone = false; e.done = true; } this.ev({ t: 'solved', x: left.x + 0.5, y: left.y + 0.5 }); }
+    }
+    const c = this.floorEnt(...to, 'chime');
+    if (c && (!c.role || c.role === p.role)) {
+      const all = this.group(c), k = all.filter((e) => e.lit).length, total = all.filter((e) => e.n > 0).length;
+      if (k === total || c.lit) return;
+      if (c.n === k + 1) { c.lit = true; this.ev({ t: k + 1 === total ? 'solved' : 'chime', n: c.sym, x: c.x + 0.5, y: c.y + 0.5 }); } else {
+        for (const e of all) e.lit = false;
+        if (c.n === 1) c.lit = true;
+        this.ev({ t: c.lit ? 'chime' : 'wrong', n: c.sym, x: c.x + 0.5, y: c.y + 0.5 });
+      }
+    }
+  }
+
+  updateFloor(dt) {
+    const T = this.time;
+    for (const p of this.players) {
+      if (!p.alive) { p.cell = null; p.gate = null; continue; }
+      let c = [Math.floor(p.x), Math.floor(p.y)];
+      if (p.cell && (p.cell[0] !== c[0] || p.cell[1] !== c[1])) this.stepped(p, p.cell, c);
+      const k = c[1] * this.w + c[0];
+      if (p.gate !== null && p.gate !== k) p.gate = null;
+      const to = p.gate === k ? null : this.portalAt(...c);
+      if (to && Math.hypot(p.x - c[0] - 0.5, p.y - c[1] - 0.5) < 0.36 && !this.solidAt(to.x, to.y)) {
+        this.ev({ t: 'portal', x: p.x, y: p.y, x2: to.x + 0.5, y2: to.y + 0.5 });
+        p.x = to.x + 0.5; p.y = to.y + 0.5; p.warp++;
+        c = [to.x, to.y]; p.gate = to.y * this.w + to.x;
+      }
+      p.cell = c;
+    }
+    // Sprucket golv lagar sig när försöket är över: ingen står kvar på det, eller den som gör det kommer ingenstans
+    const seen = new Set();
+    for (const e of this.floorEnts.values()) {
+      if (e.type !== 'crack' || e.done || seen.has(e.out)) continue;
+      seen.add(e.out);
+      const all = this.group(e);
+      if (!all.some((o) => o.gone)) { e.idle = 0; continue; }
+      const trying = this.players.some((p) => p.alive && p.cell && this.floorEnt(...p.cell, 'crack')?.out === e.out
+        && Object.values(DIRS).some(([dx, dy]) => this.canEnter(p.cell[0] + dx, p.cell[1] + dy, p)));
+      e.idle = trying && e.on ? 0 : (e.idle || 0) + dt;
+      if (e.idle > 1.2) { e.idle = 0; for (const o of all) o.gone = false; this.ev({ t: 'mend', x: e.x + 0.5, y: e.y + 0.5 }); }
+    }
+  }
+
   // ---------- Ett steg i simuleringen ----------
   update(dt) {
     if (this.complete || this.failed) return;
@@ -725,7 +871,16 @@ export class Sim {
         this.ev({ t: 'respawn', p: p.i });
       }
     }
+    this.updateFloor(dt);
     for (const p of this.players) this.checkPush(p, dt);
+
+    for (const e of this.ents) {
+      if (!e.slide || e.removed) continue;
+      e.slide.t += dt;
+      if (e.slide.t < 0.07) continue;
+      const { dx, dy } = e.slide;
+      if (!this.moveBlock(e, dx, dy)) { e.slide = null; this.ev({ t: 'thud', x: e.x + 0.5, y: e.y + 0.5 }); }
+    }
 
     for (const e of this.ents) {
       if (!e.pull || e.removed) continue;
@@ -764,12 +919,16 @@ export class Sim {
     for (const e of this.ents) {
       if (e.type === 'plate') {
         const was = e.pressed;
-        e.pressed = !!(this.playerCenterOn(e.x, e.y) || this.entAt(e.x, e.y, (b) => PUSHABLE.has(b.type)));
+        e.pressed = !!(this.playerCenterOn(e.x, e.y) || this.entAt(e.x, e.y, (b) => HEAVY.has(b.type) && !b.slide));
         if (e.pressed !== was) this.ev({ t: e.pressed ? 'plateOn' : 'plateOff', x: e.x + 0.5, y: e.y + 0.5 });
         if (e.pressed) sig[e.out] = true;
       } else if ((e.type === 'lever' || e.type === 'terminal') && e.on) sig[e.out] = true;
       else if ((e.type === 'receiver' || e.type === 'crystal') && e.active) sig[e.out] = true;
-      else if (e.type === 'shade' && e.out && e.backAt > T) sig[e.out] = true;
+      else if (e.type === 'crack' && e.done) sig[e.out] = true;
+      else if (e.type === 'dial' || e.type === 'lamp' || e.type === 'chime') {
+        if (e.out in sig) continue;
+        sig[e.out] = this.group(e).every((o) => (o.type === 'dial' ? o.sym === o.goal : o.type === 'lamp' ? o.on : o.lit || !o.n));
+      } else if (e.type === 'shade' && e.out && e.backAt > T) sig[e.out] = true;
       else if (e.type === 'boss' && e.mode === 'dead') sig[e.out] = true;
     }
     this.signals = sig;
@@ -787,7 +946,18 @@ export class Sim {
         if (e.latch && e.open) want = true;
         if (!want && e.open && (this.playerOn(e.x, e.y, 0.02) || this.entAt(e.x, e.y, (b) => PUSHABLE.has(b.type)))) want = true;
         if (want !== e.open) { e.open = want; this.ev({ t: want ? 'doorOpen' : 'doorClose', x: e.x + 0.5, y: e.y + 0.5 }); }
-      } else if (e.type === 'emitter') {
+      } else if (e.type === 'veil') {
+        const was = e.now;
+        e.now = e.needs.length && this.cond(e) ? ROLES[1 - ROLES.indexOf(e.role)] : e.role;
+        if (was !== e.now && !this.ents.some((o) => o.type === 'veil' && o.flipT === T)) { e.flipT = T; this.ev({ t: 'veils' }); }
+      } else if (e.type === 'portal') {
+        const was = e.open;
+        e.open = (e.latch && e.open && e.needs.length > 0) || this.cond(e);
+        if (e.open && !was) this.ev({ t: 'gate', x: e.x + 0.5, y: e.y + 0.5 });
+      } else if (e.type === 'glyph') e.seen = this.cond(e);
+      else if (e.type === 'crack') e.on = this.cond(e);
+      else if (e.type === 'mist') { e.on = this.cond(e); e.clear = e.off.some((n) => sig[n]); } else if (e.type === 'spike') e.safe = e.off.some((n) => sig[n]);
+      else if (e.type === 'emitter') {
         e.active = this.cond(e);
       } else if (e.type === 'mirror' && e.rotating > 0 && !this.frozen(e)) {
         e.rotT += dt;
@@ -839,7 +1009,10 @@ export class Sim {
         if (Math.hypot(e.px - p.x, e.py - p.y) < (e.type === 'boss' ? 1 : 0.58)) { this.kill(p, e.type); break; }
       }
       if (!p.alive) continue;
-      if (!this.floorOK(Math.floor(p.x), Math.floor(p.y))) this.kill(p, 'fall');
+      const fe = this.floorEnt(Math.floor(p.x), Math.floor(p.y));
+      if (fe?.type === 'mist' && fe.fake && !fe.clear) this.kill(p, 'mist');
+      else if (fe?.type === 'spike' && this.spikeUp(fe)) this.kill(p, 'spike');
+      else if (!this.floorOK(Math.floor(p.x), Math.floor(p.y))) this.kill(p, 'fall');
     }
 
     // Fragment och kontrollpunkter

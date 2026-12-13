@@ -1,0 +1,54 @@
+{
+  "id": "08-duet",
+  "name": "Duet",
+  "chapter": 2,
+  "theme": "archive",
+  "abilities": {"nova":[],"ask":[]},
+  "hint": "The signs on the wall show which stones to step on. One dot first, then two dots, and so on. Amber stones sing for Nova, teal stones for Ask.",
+  "tiles": [
+    "####################",
+    "########.....###.###",
+    "######.........#.###",
+    "######.........#.###",
+    "#####............###",
+    "#EE.#..............#",
+    "#EE................#",
+    "#EE.#..............#",
+    "#####............###",
+    "######.........#.###",
+    "######.........#.###",
+    "#######..........###",
+    "####################"
+  ],
+  "intro": [
+    {"who":"story","text":"A song is carved into the wall, and the stones in the floor know how it goes."},
+    {"who":"nova","text":"Half of it is written in my colour."},
+    {"who":"ask","text":"And the other half in mine. We sing it together."}
+  ],
+  "outro": [
+    {"who":"nova","text":"You came in late on the third note."},
+    {"who":"ask","text":"That is called style."}
+  ],
+  "entities": [
+    {"type":"spawn","role":"nova","x":18,"y":5},
+    {"type":"spawn","role":"ask","x":18,"y":7},
+    {"type":"shard","x":8,"y":11},
+    {"type":"chime","x":13,"y":9,"out":"a","n":1,"sym":1,"role":"ask"},
+    {"type":"glyph","x":14,"y":12,"sym":1,"n":1,"role":"ask"},
+    {"type":"chime","x":11,"y":9,"out":"a","n":2,"sym":3,"role":"ask"},
+    {"type":"glyph","x":13,"y":12,"sym":3,"n":2,"role":"ask"},
+    {"type":"chime","x":11,"y":11,"out":"a","n":3,"sym":0,"role":"nova"},
+    {"type":"glyph","x":12,"y":12,"sym":0,"n":3,"role":"nova"},
+    {"type":"chime","x":13,"y":3,"out":"a","n":4,"sym":2,"role":"nova"},
+    {"type":"glyph","x":11,"y":12,"sym":2,"n":4,"role":"nova"},
+    {"type":"chime","x":9,"y":9,"out":"a","n":5,"sym":0,"role":"ask"},
+    {"type":"glyph","x":10,"y":12,"sym":0,"n":5,"role":"ask"},
+    {"type":"chime","x":9,"y":7,"out":"a","n":6,"sym":1,"role":"nova"},
+    {"type":"glyph","x":9,"y":12,"sym":1,"n":6,"role":"nova"},
+    {"type":"chime","x":13,"y":11,"out":"a","n":7,"sym":2,"role":"ask"},
+    {"type":"glyph","x":8,"y":12,"sym":2,"n":7,"role":"ask"},
+    {"type":"chime","x":11,"y":5,"out":"a","n":0,"sym":3,"role":"nova"},
+    {"type":"door","x":4,"y":6,"needs":["a"],"latch":true},
+    {"type":"checkpoint","x":16,"y":6}
+  ]
+}

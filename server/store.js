@@ -25,9 +25,10 @@ export class LevelStore {
     })).filter((l) => l.text);
     const entities = L.entities.map((e) => {
       const o = { type: e.type, x: e.x, y: e.y };
-      for (const k of ['role', 'out', 'mode', 'dir', 'orient', 'name']) if (e[k] !== undefined) o[k] = clean(e[k], k === 'name' ? 24 : 12);
-      for (const k of ['timer', 'rotating', 'charge', 'speed', 'linger', 'respawn', 'phase', 'hold', 'range']) if (e[k] !== undefined) o[k] = Math.max(0, Math.min(60, Number(e[k]) || 0));
-      for (const k of ['invert', 'fixed', 'latch', 'on']) if (e[k] !== undefined) o[k] = !!e[k];
+      for (const k of ['role', 'out', 'mode', 'dir', 'orient', 'name', 'grp', 'pair']) if (e[k] !== undefined) o[k] = clean(e[k], k === 'name' ? 24 : 12);
+      for (const k of ['timer', 'rotating', 'charge', 'speed', 'linger', 'respawn', 'phase', 'hold', 'range', 'period', 'up']) if (e[k] !== undefined) o[k] = Math.max(0, Math.min(60, Number(e[k]) || 0));
+      for (const k of ['invert', 'fixed', 'latch', 'on', 'fake', 'twin']) if (e[k] !== undefined) o[k] = !!e[k];
+      for (const k of ['n', 'sym', 'goal']) if (e[k] !== undefined) o[k] = Math.max(0, Math.min(k === 'n' ? 8 : 3, Math.trunc(Number(e[k])) || 0));
       if (e.type === 'boss') {
         o.phases = (Array.isArray(e.phases) ? e.phases : []).slice(0, 6).map((p) => ({
           speed: Math.max(0.5, Math.min(4, Number(p?.speed) || 1.5)),
@@ -37,7 +38,7 @@ export class LevelStore {
         if (!o.phases.length) o.phases = [{ speed: 1.5 }];
         o.hold = Math.max(0.5, o.hold || 1.5);
       }
-      if (Array.isArray(e.needs)) o.needs = e.needs.slice(0, 8).map((n) => clean(n, 12)).filter(Boolean);
+      for (const k of ['needs', 'off']) if (Array.isArray(e[k])) o[k] = e[k].slice(0, 8).map((n) => clean(n, 12)).filter(Boolean);
       if (Array.isArray(e.to)) o.to = [Math.trunc(e.to[0]) || 0, Math.trunc(e.to[1]) || 0];
       return o;
     });

@@ -4,9 +4,9 @@ import { Bot } from '../shared/bot.js';
 
 const DT = 1 / 60;
 
-function hazards(sim) {
-  if (sim.ents.some((e) => e.type === 'shade' || e.type === 'boss')) return new Bot(sim, 0).hazards();
-  const bad = new Set();
+function hazards(sim, p) {
+  if (sim.ents.some((e) => e.type === 'shade' || e.type === 'boss')) return new Bot(sim, p.i).hazards();
+  const bad = sim.floorHazards(p, new Set());
   for (const b of sim.beams) for (const [x, y] of b.cells) bad.add(x + ',' + y);
   for (const e of sim.ents) {
     if (e.type !== 'sentry' || sim.frozen(e)) continue;
@@ -21,7 +21,8 @@ function hazards(sim) {
 function nextStep(sim, p, tx, ty) {
   const sx = Math.floor(p.x), sy = Math.floor(p.y);
   if (sx === tx && sy === ty) return [tx, ty];
-  const bad = hazards(sim);
+  if (sim.entering(p)) return [sx, sy];
+  const bad = hazards(sim, p);
   const key = (x, y) => x + ',' + y;
   const prev = new Map([[key(sx, sy), null]]);
   const q = [[sx, sy]];
@@ -31,10 +32,12 @@ function nextStep(sim, p, tx, ty) {
     for (const [dx, dy] of Object.values(DIRS)) {
       const nx = x + dx, ny = y + dy, k = key(nx, ny);
       // Whoever carries a lit lantern lights up the shadow floor ahead while walking
-      const ok = sim.canEnter(nx, ny) || (p.lantern && sim.tile(nx, ny) === ':' && !sim.solidAt(nx, ny));
+      const ok = (sim.canEnter(nx, ny, p) && !sim.avoid(p, nx, ny, [tx, ty])) || (p.lantern && sim.tile(nx, ny) === ':' && !sim.solidAt(nx, ny));
       if (prev.has(k) || !ok || (bad.has(k) && !(nx === tx && ny === ty))) continue;
       prev.set(k, [x, y]);
-      q.push([nx, ny]);
+      const to = sim.portalAt(nx, ny);
+      if (!to) q.push([nx, ny]);
+      else if (!prev.has(key(to.x, to.y))) { prev.set(key(to.x, to.y), [nx, ny]); q.push([to.x, to.y]); }
     }
   }
   let cur = key(tx, ty);

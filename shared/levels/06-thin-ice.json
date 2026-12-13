@@ -1,0 +1,63 @@
+{
+  "id": "06-thin-ice",
+  "name": "Thin Ice",
+  "chapter": 2,
+  "theme": "frost",
+  "abilities": {"nova":[],"ask":["push"]},
+  "hint": "On ice a block slides until something stops it. If there is no wall in the right spot, Nova can stand there instead. The bell puts the block back.",
+  "tiles": [
+    "#########################",
+    "###..~~~#~~#~..##########",
+    "###..~~~~~~~~..##########",
+    "#....#~~~~~~~..##########",
+    "#....~~#~~~~~........####",
+    "#....~~~#~#~~..#####.####",
+    "###..~~~~~~~~..#####.####",
+    "###..~~~~~~#~..#####.####",
+    "####################.####",
+    "#################.......#",
+    "#################.......#",
+    "##################~~~~~~#",
+    "##################~~~~~~#",
+    "#################~##~~~~#",
+    "#################~~~~~~~#",
+    "#################~~~~~~~#",
+    "#################~~~#~~~#",
+    "#################~#~~~~~#",
+    "#################~~~~~~~#",
+    "##################~~~~#~#",
+    "#################.......#",
+    "#################.......#",
+    "####################.####",
+    "###################...###",
+    "###################EEE###",
+    "###################EEE###",
+    "#########################"
+  ],
+  "intro": [
+    {"who":"story","text":"The floor of the cold store has frozen over."},
+    {"who":"ask","text":"I only gave it a nudge, and it went all the way across the room."},
+    {"who":"nova","text":"Then nudge it at me. I am very good at standing still."}
+  ],
+  "outro": [
+    {"who":"ask","text":"You just stood there while a ton of stone came at you."},
+    {"who":"nova","text":"It stopped, did it not? You have good aim."}
+  ],
+  "entities": [
+    {"type":"spawn","role":"nova","x":1,"y":3},
+    {"type":"spawn","role":"ask","x":1,"y":5},
+    {"type":"shard","x":20,"y":4},
+    {"type":"block","x":8,"y":3,"grp":"a"},
+    {"type":"plate","x":9,"y":7,"out":"a"},
+    {"type":"bell","x":4,"y":7,"grp":"a"},
+    {"type":"bell","x":14,"y":1,"grp":"a"},
+    {"type":"door","x":15,"y":4,"needs":["a"],"latch":true},
+    {"type":"checkpoint","x":3,"y":4},
+    {"type":"block","x":18,"y":14,"grp":"b"},
+    {"type":"plate","x":17,"y":18,"out":"b"},
+    {"type":"bell","x":17,"y":10,"grp":"b"},
+    {"type":"bell","x":23,"y":21,"grp":"b"},
+    {"type":"door","x":20,"y":22,"needs":["b"],"latch":true},
+    {"type":"checkpoint","x":20,"y":9}
+  ]
+}

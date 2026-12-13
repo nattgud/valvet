@@ -1,0 +1,52 @@
+{
+  "id": "13-twin-statues",
+  "name": "The Mirror Guards",
+  "chapter": 3,
+  "theme": "clockwork",
+  "abilities": {"nova":[],"ask":[]},
+  "hint": "Your statue moves when you walk from one mosaic tile to another, but in the opposite direction. If a wall stops only one of you, the distance between you changes. Use that.",
+  "tiles": [
+    "###########",
+    "####...####",
+    "####...####",
+    "#.........#",
+    "#%%%%.%%%%#",
+    "#%%##.%%%%#",
+    "#%#%#.%#%##",
+    "#%%%%.#%%%#",
+    "##%%%.%%%##",
+    "#####..####",
+    "#%%%%.%%%%#",
+    "##%#%.%#%%#",
+    "#%%%%.%%#%#",
+    "###%#.%%#%#",
+    "#%%%%.##%%#",
+    "#.........#",
+    "#####.#####",
+    "####...####",
+    "####EEE####",
+    "####EEE####",
+    "###########"
+  ],
+  "intro": [
+    {"who":"story","text":"Two stone guards stand on the mosaic. When Nova steps left, one of them steps right."},
+    {"who":"nova","text":"It is copying me. Backwards."},
+    {"who":"ask","text":"Mine too. Let us walk them onto their plates."}
+  ],
+  "outro": [
+    {"who":"nova","text":"I waved goodbye. It waved back with the wrong hand."},
+    {"who":"ask","text":"I think yours liked you."}
+  ],
+  "entities": [
+    {"type":"spawn","role":"nova","x":4,"y":1},
+    {"type":"spawn","role":"ask","x":6,"y":1},
+    {"type":"shard","x":1,"y":15},
+    {"type":"plate","x":8,"y":14,"out":"b"},
+    {"type":"golem","x":6,"y":10,"role":"ask","grp":"ga"},
+    {"type":"plate","x":4,"y":10,"out":"c"},
+    {"type":"golem","x":1,"y":14,"role":"nova","grp":"ga"},
+    {"type":"bell","x":6,"y":9,"grp":"ga"},
+    {"type":"door","x":5,"y":16,"needs":["b","c"],"latch":true},
+    {"type":"checkpoint","x":5,"y":3}
+  ]
+}

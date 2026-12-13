@@ -37,7 +37,7 @@ const FAIL = {
   bridge: 'No pit in front of you. Stand at the edge and face it.',
   magnet: 'No metal crate in the direction you face.',
 };
-const DEATH = { laser: 'got burned by a laser beam', sentry: 'got caught by a sentry', fall: 'fell into the darkness', shade: 'was swallowed by a Shade', boss: 'was struck down' };
+const DEATH = { laser: 'got burned by a laser beam', sentry: 'got caught by a sentry', fall: 'fell into the darkness', shade: 'was swallowed by a Shade', boss: 'was struck down', mist: 'stepped on a stone that was not there', spike: 'was caught by the spikes' };
 const WHO = { nova: 'Nova', ask: 'Ask', story: 'Narrator', vault: 'The Vault' };
 
 const app = {
@@ -108,15 +108,19 @@ async function loadCampaign() {
 // Kampanjen har fått nya salar mellan de gamla. Den som redan spelat behåller allt som var upplåst,
 // och de nya salarna märks NEW.
 function migrateProgress() {
-  if (store.get('campaignV', 1) >= 2) return;
+  const v = store.get('campaignV', 1);
+  if (v >= 3) return;
   const had = store.get('progress', 0);
-  if (had > 0) {
+  if (had > 0 && v < 2) {
     const old = app.campaign.filter((l) => /^\d/.test(l.id));
     const at = had < old.length ? old[had].index : app.campaign.length;
     store.set('fresh', app.campaign.filter((l) => l.index < at && !/^\d/.test(l.id)).map((l) => l.id));
     store.set('progress', at);
   }
-  store.set('campaignV', 2);
+  // Tolv salar byttes ut mot helt nya pussel: de man redan låst upp märks som nya
+  const replaced = /^(06|08|12|13|17|18|19|20|23|24|25|26)-/;
+  store.set('fresh', [...new Set([...store.get('fresh', []), ...app.campaign.filter((l) => l.index < progress() && replaced.test(l.id)).map((l) => l.id)])]);
+  store.set('campaignV', 3);
 }
 function cleared(index) {
   store.set('progress', Math.max(progress(), index + 1));
@@ -422,6 +426,16 @@ function handleEvents(evs) {
         if (e.p === me) toast(s.sim.has(s.player, 'link') ? 'Use Link to wake the terminal.' : 'The terminal can only be woken by Nova\'s Link.');
         break;
       case 'fail': if (e.p === me) { toast(FAIL[e.a]); sfx('fail'); } break;
+      case 'chime': renderer.addFx('ring', e.x, e.y, '#fff3cf'); sfx('chime' + (e.n || 0)); break;
+      case 'wrong': renderer.addFx('dust', e.x, e.y); sfx('wrong'); toast('Wrong stone. The melody starts over.'); break;
+      case 'solved': renderer.addFx('burst', e.x, e.y, '#ffd36b'); sfx('solved'); break;
+      case 'dial': case 'lamp': case 'bell': case 'gate': renderer.addFx('ring', e.x, e.y, '#ffe2a0'); sfx(e.t); break;
+      case 'bellBlocked': if (e.p === me) { toast('Someone is standing where the statue or the block belongs.'); sfx('fail'); } break;
+      case 'crack': renderer.addFx('dust', e.x, e.y); sfx('crack'); break;
+      case 'mend': sfx('mend'); toast('The floor mends itself. Cross every stone, but only once.'); break;
+      case 'golem': case 'veils': sfx(e.t); break;
+      case 'thud': renderer.addFx('dust', e.x, e.y); sfx('thud'); break;
+      case 'portal': renderer.addFx('ring', e.x, e.y, '#9fd0ff'); renderer.addFx('ring', e.x2, e.y2, '#9fd0ff'); sfx('portal'); break;
       case 'freeze': renderer.addFx('ring', e.x, e.y, COLORS.ice); sfx('freeze'); break;
       case 'link': renderer.addFx('ring', e.x, e.y, '#3dfc9a'); sfx('link'); break;
       case 'bridge': renderer.addFx('ring', e.x, e.y, COLORS.bridge); sfx('bridge'); break;
@@ -482,6 +496,16 @@ const TIPS = {
   shade: 'A Shade hunts the nearest of you. The Thread cuts right through it.',
   boss: 'Stand on opposite sides and keep the Thread through it until the ring is full.',
   shell: 'The Thread slides off the shell. Light the crystal with the same colour to break it.',
+  ice: 'A block slides on ice until something stops it. You can be that something. The bell puts it back.',
+  golem: 'The statue with your colour walks on mosaic when you do, but the opposite way. The bell puts it back.',
+  chime: 'Singing stones answer only to their own colour, amber for Nova and teal for Ask. The dots on the wall show the order.',
+  dial: 'Turn the dials to the signs on the wall. The dots show which sign belongs to which dial.',
+  lamp: 'A lamp also switches the lamps beside it. Light them all. Each of you can only touch your own colour.',
+  veil: 'Only Nova passes an amber veil, and only Ask passes a teal one. The levers swap the colours.',
+  crack: 'Cracked stones hold for one step only. Cross every one of them in a single walk.',
+  mist: 'Some stones in the mist are not there. Someone has to stand on the plate so that you can see them.',
+  portal: 'Two rings with the same letter belong together.',
+  spike: 'The spikes keep time. Their tips show just before they rise.',
   light: 'Every fall costs one light ✦. Memory shards give one back, and a beaten boss fills them all.',
 };
 let tipT = 0;
@@ -499,8 +523,11 @@ function showTips(s) {
     boss: () => has((e) => e.type === 'boss' && e.mode !== 'sleep' && e.mode !== 'dead'),
     shell: () => has((e) => e.type === 'boss' && e.shut && e.mode !== 'sleep' && e.mode !== 'dead'),
     gold: () => has((e) => e.latch && (e.type === 'crystal' || e.type === 'door')),
+    ice: () => has((e) => e.type === 'block' && sim.level.tiles.some((r) => r.includes('~'))),
+    golem: () => has((e) => e.type === 'golem' && e.role === p.role),
     light: () => !!sim.level.light,
   };
+  for (const k of ['chime', 'dial', 'lamp', 'veil', 'crack', 'mist', 'portal', 'spike']) test[k] = () => has((e) => e.type === k);
   for (const k of Object.keys(test)) {
     if (seen.includes(k) || !test[k]()) continue;
     store.set('tips', [...seen, k]);

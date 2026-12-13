@@ -1,0 +1,46 @@
+{
+  "id": "23-nine-lamps",
+  "name": "Nine Lamps",
+  "chapter": 5,
+  "theme": "engine",
+  "abilities": {"nova":[],"ask":[]},
+  "hint": "Touching a lamp also switches the lamps directly beside it. Touching the same lamp twice changes nothing, so every lamp needs at most one touch.",
+  "tiles": [
+    "####################",
+    "###.#.........######",
+    "###.#.........######",
+    "###............#####",
+    "#..............#.EE#",
+    "#................EE#",
+    "#..............#.EE#",
+    "###............#####",
+    "###.#.........######",
+    "###.#.........######",
+    "####################"
+  ],
+  "intro": [
+    {"who":"story","text":"Nine lamps guard the engine hall. They do not burn one by one."},
+    {"who":"ask","text":"I lit that one, and its neighbour went out."},
+    {"who":"nova","text":"They are tied together. Like us, then."}
+  ],
+  "outro": [
+    {"who":"nova","text":"All nine. I was sure the last one hated me."},
+    {"who":"vault","text":"THERE IS LIGHT IN THE ENGINE AGAIN."}
+  ],
+  "entities": [
+    {"type":"spawn","role":"nova","x":1,"y":4},
+    {"type":"spawn","role":"ask","x":1,"y":6},
+    {"type":"shard","x":11,"y":1},
+    {"type":"lamp","x":6,"y":2,"out":"a","on":true,"role":"nova"},
+    {"type":"lamp","x":6,"y":5,"out":"a","on":true,"role":"nova"},
+    {"type":"lamp","x":6,"y":8,"out":"a","on":true,"role":"ask"},
+    {"type":"lamp","x":9,"y":2,"out":"a","on":true,"role":"ask"},
+    {"type":"lamp","x":9,"y":5,"out":"a","on":true,"role":"ask"},
+    {"type":"lamp","x":9,"y":8,"out":"a","on":false,"role":"ask"},
+    {"type":"lamp","x":12,"y":2,"out":"a","on":true,"role":"nova"},
+    {"type":"lamp","x":12,"y":5,"out":"a","on":true,"role":"nova"},
+    {"type":"lamp","x":12,"y":8,"out":"a","on":false,"role":"ask"},
+    {"type":"door","x":15,"y":5,"needs":["a"],"latch":true},
+    {"type":"checkpoint","x":3,"y":5}
+  ]
+}
