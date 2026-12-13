@@ -16,6 +16,9 @@
   --safe-r: env(safe-area-inset-right, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* Ingen nyp- eller dubbeltryckszoom: iPhone struntar i user-scalable=no och fastnar annars inzoomad */
+html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, .btn, a, label { touch-action: manipulation; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 body { font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
 canvas#cv { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; }
@@ -44,7 +47,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 .row button { width: auto; flex: 0 0 auto; }
 .row.two > * { flex: 1; width: auto; }
 .field { display: block; color: var(--muted); font-size: 14px; margin: 8px 0 10px; }
-.field input { margin-top: 4px; color: var(--text); }
+.field input { margin-top: 4px; color: var(--text); font-size: 16px; } /* under 16 px zoomar iPhone in sidan */
 .status { color: var(--muted); min-height: 1.4em; font-size: 14px; margin: 8px 0; }
 .status.err { color: var(--danger); }
 h2 { margin: 4px 0 12px; font-size: 22px; }
@@ -112,7 +115,7 @@ h3 { margin: 16px 0 6px; font-size: 15px; color: var(--muted); text-transform: u
 
 /* Spelvyn */
 #hud { position: fixed; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 10; }
-#hud button { pointer-events: auto; }
+#hud button { pointer-events: auto; touch-action: none; }
 .hud-top {
   position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 8px;
   padding: calc(8px + var(--safe-t)) calc(10px + var(--safe-r)) 8px calc(10px + var(--safe-l));
@@ -376,8 +379,13 @@ button.bb.on { background: rgba(255, 200, 90, 0.4); }
 button.bb .cd { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
 .role-pick button.sel.nova { border-color: var(--nova); background: rgba(255, 181, 71, 0.22); color: #ffd89a; }
 .role-pick button.sel.ask { border-color: var(--ask); background: rgba(63, 214, 198, 0.2); color: #a9fff5; }
-@media (max-width: 420px) { button.bb { width: 44px; height: 44px; } #botbar { padding: 6px; } }
-@media (max-height: 500px) { #botbar { top: calc(54px + var(--safe-t)); } .bot-head { display: none; } button.bb { width: 42px; height: 42px; } }
+@media (max-width: 420px) { button.bb small { font-size: 8px; } button.bb { width: 44px; height: 44px; } #botbar { padding: 6px; } }
+@media (max-height: 500px) { #botbar { top: calc(54px + var(--safe-t)); } .bot-head { display: none; } button.bb { width: 42px; height: 42px; } button.bb small { font-size: 8px; } }
+/* Låg liggande skärm: botens knappar ligger i toppraden i stället för titeln, så att banan får höjden */
+@media (max-height: 420px) and (orientation: landscape) {
+  #botbar { top: calc(3px + var(--safe-t)); left: calc(60px + var(--safe-l)); padding: 4px; }
+  body.bot .hud-title { visibility: hidden; }
+}
 
 /* TV-läget: TV:n visar spelet, mobilerna är handkontroller */
 .tvlink { display: block; margin-top: 10px; text-align: center; font-size: 13px; color: var(--muted); }

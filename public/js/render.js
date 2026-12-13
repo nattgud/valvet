@@ -206,14 +206,20 @@ export class Renderer {
 
   // Tilestorlek och kamera. I helbildsläge (eller i editorn) syns hela banan.
   layout(sim, focus, opts = {}) {
-    const fit = Math.min((this.vw - (opts.padX || 0)) / sim.w, (this.vh - (opts.padY || 0)) / sim.h);
+    // inset = det som täcks av knappar på små skärmar. Banan får rullas förbi kanten så att spelaren aldrig göms där.
+    const { l = 0, r = 0, t = 0, b = 0 } = opts.inset || {};
+    const fit = Math.min((this.vw - l - r) / sim.w, (this.vh - t - b) / sim.h);
     const near = Math.min(64, Math.min(this.vw, this.vh) / 8.5);
     const ts = opts.fixedTs || (this.zoomAll || opts.editor ? fit : Math.max(fit, near));
     this.ts = Math.max(6, ts);
     const W = sim.w * this.ts, H = sim.h * this.ts;
     let tx = focus ? focus[0] * this.ts : W / 2, ty = focus ? focus[1] * this.ts : H / 2;
-    tx = W <= this.vw ? W / 2 : Math.max(this.vw / 2, Math.min(W - this.vw / 2, tx));
-    ty = H <= this.vh ? H / 2 : Math.max(this.vh / 2, Math.min(H - this.vh / 2, ty));
+    const clamp = (v, size, view, a, z) => {
+      const lo = view / 2 - a, hi = size - view / 2 + z;
+      return lo >= hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v + (z - a) / 2));
+    };
+    tx = clamp(tx, W, this.vw, l, r);
+    ty = clamp(ty, H, this.vh, t, b);
     if (opts.cam) { tx = opts.cam[0]; ty = opts.cam[1]; }
     if (!this.cam.init || opts.snap) { this.cam.x = tx; this.cam.y = ty; this.cam.init = true; }
     const k = 1 - Math.exp(-(opts.dt || 0.016) * 8);

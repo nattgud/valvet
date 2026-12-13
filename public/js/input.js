@@ -53,7 +53,7 @@ export class Input {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const touchLike = e.pointerType !== 'mouse';
     // Vänstra delen av skärmen styr. På högra delen ger ett långt tryck en ping.
-    if (!this.stick && (e.clientX < window.innerWidth * 0.6 || !touchLike)) {
+    if (!this.stick && (e.clientX < this.canvas.clientWidth * 0.6 || !touchLike)) {
       this.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 };
       this.joy.style.left = e.clientX + 'px';
       this.joy.style.top = e.clientY + 'px';

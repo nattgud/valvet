@@ -61,6 +61,7 @@ const SCREENS = ['menu', 'queue', 'lobby', 'solo', 'community', 'help', 'tv'];
 function screen(name) {
   for (const s of SCREENS) $('#scr-' + s).hidden = s !== name;
   $('#hud').hidden = !!name;
+  if (!name) resetPageZoom();
 }
 const overlayOpen = () => !$('#scr-pause').hidden || !$('#dlg').hidden || !$('#scr-wait').hidden;
 
@@ -251,6 +252,7 @@ function setupLevelUI() {
   if (s.watch) { app.pings = []; app.emotes = {}; app.abBtns = []; app.abList = []; $('#botbar').hidden = true; updateHud(true); return; }
   $('#btn-switch').hidden = !(s.local && app.test);
   $('#botbar').hidden = !s.bot;
+  document.body.classList.toggle('bot', !!s.bot);
   $('#btn-ping small').textContent = s.bot ? 'Come here' : 'Ping';
   if (s.bot) buildBotBar();
   $('#ps-editor').hidden = !app.test;
@@ -817,6 +819,36 @@ function handleBot(s) {
   }
 }
 
+// ---------- Små skärmar ----------
+// iPhone kan ändå zooma sidan med nyp. Stoppa gesten, och nollställ zoomen om den redan hänt.
+for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+function resetPageZoom() {
+  if (!window.visualViewport || visualViewport.scale < 1.02) return;
+  const m = $('meta[name=viewport]'), c = m.content;
+  m.content = c.replace('initial-scale=1', 'initial-scale=1.0001,minimum-scale=1');
+  setTimeout(() => { m.content = c; window.scrollTo(0, 0); }, 60);
+}
+window.addEventListener('orientationchange', () => setTimeout(resetPageZoom, 300));
+
+// Hur mycket av skärmen som täcks av knapparna (mäts sällan, eftersom det kostar att fråga sidan)
+let inset = {}, insetT = 0;
+function hudInset() {
+  const now = performance.now();
+  if (now < insetT) return inset;
+  insetT = now + 400;
+  const w = renderer.vw, h = renderer.vh;
+  if (Math.min(w, h) > 560) return (inset = {});
+  const box = (s) => { const el = $(s); return el && !el.hidden ? el.getBoundingClientRect() : null; };
+  const rows = [box('.hud-top'), box('#botbar')].filter(Boolean), ctl = box('#controls');
+  const side = w > h; // liggande: knapparna täcker högerkanten, stående: nederkanten
+  inset = {
+    t: Math.max(0, ...rows.map((b) => b.bottom)),
+    r: side && ctl ? w - ctl.left : 0,
+    b: !side && ctl ? h - ctl.top : 0,
+  };
+  return inset;
+}
+
 // ---------- Spelloopen ----------
 const AIM_COLORS = { freeze: COLORS.ice, link: '#3dfc9a', magnet: '#ff6fa8', interact: '#ffffff' };
 let last = performance.now();
@@ -916,7 +948,7 @@ function frame(now) {
     if (evs.length) handleEvents(evs);
     if (s.bot) handleBot(s);
     const sim = s.sim, p = s.player;
-    renderer.layout(sim, [p.x, p.y], { dt });
+    renderer.layout(sim, [p.x, p.y], { dt, inset: hudInset() });
     // Sikten för förmågorna visar vad som kommer att träffas
     const aims = [];
     app.targets = {};
