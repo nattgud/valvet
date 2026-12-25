@@ -38,6 +38,7 @@ shared/adventure.js  The journey: which hall, boss and powers belong to each sta
 shared/story.js      Worlds, bosses, dialogue, boss hints and the ending
 shared/rooms.js      The puzzle rooms that halls are built from, each with its own solution
 shared/trials.js     Rooms that need a certain power
+shared/duets.js      The signature room of each world, where both powers are needed together
 shared/arenas.js     The first boss halls
 shared/foes.js       The other twenty bosses: behaviour, hall and the bot's tactics
 shared/bosses.js     How each boss moves, attacks and is beaten

@@ -2,7 +2,8 @@
 import { ROOMS, usesOf } from '../shared/rooms.js';
 import { TRIALS, PASSAGES } from '../shared/trials.js';
 import { PUZZLES } from '../shared/puzzles.js';
-import { GIFTS, STEPS, DUETS, PAIRS } from '../shared/gifts.js';
+import { GIFTS, STEPS, PAIRS } from '../shared/gifts.js';
+import { DUETS } from '../shared/duets.js';
 import { ROLE_ABILITIES } from '../shared/sim.js';
 
 export const RELAYS = PAIRS.filter(Boolean).map(([n, a]) => `relay-${n}-${a}`);

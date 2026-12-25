@@ -20,7 +20,7 @@ This plan describes how Valvet grows from today's 40 halls into a full-size co-o
 - **The Thread** is the straight line of light between the players, at most 12 tiles long. Walls, closed doors, blocks and lasers break it, glass does not. It is the signature of the game and is visible in every hall.
 - **Crystals** light up when the Thread touches them. **Shades** hunt the nearest player and are cut by the Thread. **Bosses** are bound by holding the Thread through them; a coloured shell breaks when the crystal with the same colour is lit.
 - **Gold frame** = stays lit or open for good. No gold = goes back after a while.
-- **The journey (built):** 25 worlds of five halls and a boss, then the Beacon. Every world has its own look, its own pair of powers and its own boss. The last world walks through one room from each of the other 24, and the powers change at every door. The last boss wears five of the earlier bosses, each with its own hall and powers, before it shows its own form.
+- **The journey (built):** 25 worlds of five halls and a boss, then the Beacon. Every world has its own look, its own pair of powers, its own signature room that needs both powers together, and its own boss. The last world walks through one room from each of the other 24, and the powers change at every door. The last boss wears five of the earlier bosses, each with its own hall and powers, before it shows its own form.
 - **Powers are found on the way.** Every built hall needs at least one power from each player, and never one that has not been found yet.
 - The act tables below are the original plan and are kept as a source of ideas.
 

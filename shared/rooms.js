@@ -5,7 +5,8 @@
 import { fold } from './shape.js';
 import { PUZZLES, flood } from './puzzles.js';
 import { TRIALS, PASSAGES, USES } from './trials.js';
-import { GIFTS, STEPS, DUETS, relay } from './gifts.js';
+import { GIFTS, STEPS, relay } from './gifts.js';
+import { DUETS } from './duets.js';
 
 export function rngOf(seed) {
   let a = seed >>> 0;

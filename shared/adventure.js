@@ -6,6 +6,7 @@ import { rngOf, roomFloor, windingPath, usesOf } from './rooms.js';
 import { PUZZLES, flood } from './puzzles.js';
 import { STEPS, PAIRS } from './gifts.js';
 import { PASSAGES } from './trials.js';
+import { DUET_OF } from './duets.js';
 import { ARENAS } from './arenas.js';
 import { FOES } from './foes.js';
 import { fold, foldSolution } from './shape.js';
@@ -51,9 +52,10 @@ const LANDMARKS = {
   5: { 5: ['09-stopwatch', 'held-breath'] },
   18: { 5: ['10-the-archivist', '14-magnet-causeway'] },
 };
-// De fyra världarna före den sista har var sitt eget rum, där de två krafterna måste mötas i samma ögonblick
-const DUET = { 20: 'piston', 21: 'smuggle', 22: 'footman', 23: 'crucible' };
+// Varje värld har ett eget rum där de två krafterna måste mötas. Det är världens prov, i den femte salen.
+// Där den salen är handbyggd kommer rummet i den tredje, och i värld 21–24 i båda.
 const FINAL = WORLDS.length - 1;
+const duetIn = (k, h) => (h === 5 ? !LANDMARKS[k]?.[5] : h === 3 && (k >= 20 || !!LANDMARKS[k]?.[5]));
 // Varje krafts korta hinder, och dess pusselrum
 const PASS = {
   lantern: 'shadow', bridge: 'chasm', push: 'rubble', magnet: 'haul', freeze: 'sentinel', link: 'lock',
@@ -112,13 +114,12 @@ export function planFor(seed) {
         // Sista världen: ett rum från var och en av de andra 24, i samma ordning som man gick dem. Krafterna byts i varje dörr.
         walk = WORLDS.slice(0, FINAL).map((_, i) => i).slice((h - 1) * 5, h * 5);
         const big = new Set(rng.shuffle(walk).slice(0, 2));
-        picks = walk.map((i, n) => (DUET[i] ? DUET[i] : (big.has(i) ? trial : (a) => PASS[a])(PAIRS[i][(n + flip + h) % 2])));
+        picks = walk.map((i, n) => (i >= 20 || big.has(i) ? DUET_OF[i] : PASS[PAIRS[i][(n + flip + h) % 2]]));
       }
-      else if (DUET[k] && h === 3) picks = rng.shuffle([DUET[k], PASS[both[flip]]]);
-      else if (DUET[k] && h === 5) picks = rng.shuffle([[DUET[k]], task(both[1 - flip])]).flat();
+      else if (h === 3 && duetIn(k, h)) picks = rng.shuffle([DUET_OF[k], PASS[both[flip]]]);
+      else if (h === 5 && duetIn(k, h)) picks = rng.shuffle([[DUET_OF[k]], task(both[1 - flip])]).flat();
       else if (h === 1 || (h === 2 && marks[1])) picks = [...rng.shuffle(both.map((a) => PASS[a])), common(all)]; // lär ut båda krafterna
       else if (h === 4) picks = rng.shuffle([`relay-${nova}-${ask}`, common(all)]); // var sin bana, sida vid sida
-      else if (h === 5) picks = rng.shuffle([task(nova), task(ask)]).flat(); // världens prov
       else { const a = both[(h + flip) % 2], b = both[(h + flip + 1) % 2]; picks = rng.shuffle([task(a), [PASS[b]]]).flat(); }
       // Ingen väktare precis före skuggornas näste: den som flyr bakåt ska inte springa rakt in i den
       const s = picks.indexOf('sentinel');

@@ -8,7 +8,8 @@ import { fileURLToPath } from 'url';
 import { Sim } from '../shared/sim.js';
 import { roomFloor, rngOf } from '../shared/rooms.js';
 import { ALL_ROOMS, powersFor } from './pick-all.mjs';
-import { GIFTS, STEPS, DUETS } from '../shared/gifts.js';
+import { GIFTS, STEPS } from '../shared/gifts.js';
+import { DUETS } from '../shared/duets.js';
 import { split, mine } from './split.mjs';
 import { bossHall, faceHall, FACES, BOSS_KINDS } from '../shared/adventure.js';
 

@@ -2,7 +2,8 @@
 // man kommer in i (0, 4) och går ut i sista kolumnen. USES säger vilka krafter varje rum kräver.
 //   TRIALS    hela pusselrum byggda kring en kraft
 //   PASSAGES  korta hinder på vägen mellan rummen. De flesta saknar dörr: det är själva hindret som spärrar.
-import { GIFT_USES } from './gifts.js';
+import { GIFT_USES, PAIRS } from './gifts.js';
+import { DUET_OF } from './duets.js';
 
 const H = 9, MID = 4;
 const blank = (w) => Array.from({ length: H }, (_, y) => Array.from({ length: w }, (_, x) => (y === 0 || y === H - 1 || x === w - 1 ? '#' : '.')));
@@ -177,6 +178,6 @@ export const USES = {
   gloom: ['lantern'], moths: ['lantern'], gate: ['freeze'], airlock: ['link'], stepping: ['bridge'], beams: ['magnet'],
   shadow: ['lantern'], chasm: ['bridge'], rubble: ['push'], haul: ['magnet'], sentinel: ['freeze'], lock: ['link'],
   gaps: ['lantern', 'bridge'], spinner: ['freeze'], weights: ['push', 'link'], magnets: ['magnet', 'link'], patrol: ['freeze'], severed: ['push'], ice: ['push'],
-  piston: ['freeze', 'push'], smuggle: ['phase', 'carry'], footman: ['mask', 'dash'], crucible: ['prism', 'smash'],
+  ...Object.fromEntries(DUET_OF.map((r, i) => [r, PAIRS[i]])),
   ...Object.fromEntries(Object.entries(GIFT_USES).map(([r, a]) => [r, [a]])),
 };
