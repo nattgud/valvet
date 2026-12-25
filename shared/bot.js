@@ -255,7 +255,7 @@ export class Bot {
     for (const e of sim.ents) {
       if ((e.type !== 'shade' && e.type !== 'boss') || !sim.present(e) || sim.frozen(e)) continue;
       if (e.type === 'shade' ? !e.awake : e.mode === 'stun' || e.mode === 'sleep') continue;
-      if (BOSSES[e.kind] && !bossDanger(sim, e, bad)) continue;
+      if (BOSSES[e.kind] && !bossDanger(sim, e, bad, this.p)) continue;
       const R = e.type === 'boss' ? 2.1 : 1.35, n = Math.ceil(R);
       for (let dy = -n; dy <= n; dy++) for (let dx = -n; dx <= n; dx++) {
         const x = Math.floor(e.px) + dx, y = Math.floor(e.py) + dy;

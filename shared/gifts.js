@@ -122,6 +122,60 @@ export const STEPS = {
   },
 };
 
+// De fyra sista världarnas egna rum: här räcker ingen kraft ensam, de två måste mötas i samma ögonblick
+export const DUETS = {
+  // Stenen håller själv dörren öppen som den ska igenom. Nova fryser dörren, Ask knuffar.
+  piston({ rng, ch }) {
+    const w = 12, g = blank(w), p = ch(), q = ch(), grp = ch(), y = rng.int(2, 6), dx = rng.int(5, 6), qx = rng.int(dx + 2, 9), n = [dx - 2, y < 4 ? y + 1 : y - 1];
+    col(g, dx, '#'); g[y][dx] = '.';
+    return {
+      g, raw: true, door: { needs: [q], latch: true },
+      ents: [{ type: 'block', x: dx - 2, y, grp }, { type: 'plate', x: dx - 2, y, out: p, heavy: true }, { type: 'door', x: dx, y, needs: [p, q], mode: 'any', timer: 0.3 }, { type: 'plate', x: qx, y, out: q, heavy: true }, { type: 'bell', x: 1, y: y < 4 ? 7 : 1, grp }],
+      solve: [go(n, [dx - 3, y]), ready(0, 'freeze'), ['face', 0, 'r'], ['act', 0, 'freeze'], ['push', 1, 'r', qx - dx + 2], ['wait', 0.3]],
+    };
+  },
+  // Nova går genom glaset och öppnar inifrån. Ask bär in stenen som ska stå där.
+  smuggle({ rng, ch }) {
+    const w = 13, g = blank(w), a = ch(), b = ch(), m = rng() < 0.5, X = (x) => (m ? 12 - x : x), up = rng() < 0.5, Y = (y) => (up ? y : 8 - y), dx = rng.int(6, 7), px = rng.int(5, 6), sx = rng.int(1, 11), s = [sx, Y(7)];
+    for (let x = 4; x <= 9; x++) g[Y(3)][X(x)] = 'G';
+    for (const x of [4, 9]) for (const y of [1, 2]) g[Y(y)][X(x)] = 'G';
+    g[Y(3)][X(dx)] = '.';
+    return {
+      g, raw: true, door: { needs: [b], latch: true },
+      ents: [{ type: 'plate', x: X(5), y: Y(1), out: a }, { type: 'plate', x: X(8), y: Y(2), out: b, heavy: true }, { type: 'door', x: X(dx), y: Y(3), needs: [a, b], mode: 'any' }, { type: 'block', x: s[0], y: s[1], grp: ch() }],
+      solve: [go([X(px === dx ? 5 : px), 4], [s[0], Y(6)]), ...use(1, 'carry', up ? 'd' : 'u'), ...use(0, 'phase'), go([X(px === dx ? 5 : px), Y(2)]), go([X(5), Y(1)]), go(null, [X(dx), 4]), go(null, [X(7), Y(2)]), ...use(1, 'carry', m ? 'l' : 'r'), ['wait', 0.3], go(null, [X(dx), 4]), go([X(dx), 4], [X(dx) + 1, Y(5)])],
+    };
+  },
+  // Ask rusar över och håller skåpet öppet. Lampan där inne lyder bara Ask, så Nova lånar hans färg.
+  footman({ rng, ch }) {
+    const w = 13, g = blank(w), p = ch(), l = ch(), y = rng.pick([5, 7]), dy = 12 - y, lx = rng.int(1, 3), d = rng.int(1, 3), P = [rng.int(8, 10), rng.pick([1, 2, 6, 7])];
+    for (let x = 4; x <= 6; x++) { col(g, x, '_'); g[dy][x] = '.'; }
+    for (let x = 1; x <= 4; x++) g[3][x] = '#';
+    for (const q of [1, 2]) g[q][0] = g[q][4] = '#';
+    g[3][d] = '.';
+    return {
+      g, raw: true, door: null,
+      ents: [{ type: 'plate', x: P[0], y: P[1], out: p }, { type: 'door', x: d, y: 3, needs: [p] }, lamp('ask', lx, 1, l), { type: 'door', x: 5, y: dy, needs: [l], latch: true }],
+      solve: [go([1, 4], [3, y]), ...use(1, 'dash', 'r'), go(null, P), ['wait', 0.2], go([lx, 2]), ...use(0, 'mask'), ['face', 0, 'u'], ...touch(0), go([7, dy])],
+    };
+  },
+  // Ask slår upp schakten, sedan ger Ask ugnen ström och Nova vänder strålen in i dem
+  crucible({ rng, ch }) {
+    const w = 13, g = blank(w), p = ch(), a = ch(), b = ch(), x1 = rng.int(4, 6), x2 = rng.int(8, 9), up = rng() < 0.5, ents = [{ type: 'emitter', x: 1, y: MID, dir: 'r', needs: [p] }], solve = [go([1, 5], [3, up ? 6 : 2])], P = [rng.int(1, 2), up ? 7 : 1];
+    g[MID][1] = '.';
+    for (const [x, top, out] of [[x1, up, a], [x2, !up, b]]) {
+      const Y = (y) => (top ? y : 8 - y);
+      for (const q of [x - 1, x + 1]) for (const y of [1, 2]) g[Y(y)][q] = '#';
+      ents.push({ type: 'receiver', x, y: Y(1), out, charge: 1, latch: true }, { type: 'brittle', x, y: Y(2) });
+      solve.push(go(null, [x, Y(3)]), ...use(1, 'smash', top ? 'u' : 'd'));
+    }
+    return {
+      g, raw: true, door: { needs: [a, b], latch: true }, ents: [...ents, { type: 'plate', x: P[0], y: P[1], out: p }],
+      solve: [...solve, on(0, 'prism', true), go([x1, MID]), go(null, P), ['face', 0, up ? 'u' : 'd'], ['wait', 1.4], go([x2, MID]), ['face', 0, up ? 'd' : 'u'], ['wait', 1.4], go(null, [P[0], up ? 6 : 2]), on(0, 'prism', false)],
+    };
+  },
+};
+
 export const GIFTS = {
   // ---------- Eko ----------
   trio({ rng, ch }) {

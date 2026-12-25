@@ -2,11 +2,11 @@
 import { ROOMS, usesOf } from '../shared/rooms.js';
 import { TRIALS, PASSAGES } from '../shared/trials.js';
 import { PUZZLES } from '../shared/puzzles.js';
-import { GIFTS, STEPS, PAIRS } from '../shared/gifts.js';
+import { GIFTS, STEPS, DUETS, PAIRS } from '../shared/gifts.js';
 import { ROLE_ABILITIES } from '../shared/sim.js';
 
 export const RELAYS = PAIRS.filter(Boolean).map(([n, a]) => `relay-${n}-${a}`);
-export const ALL_ROOMS = [...Object.keys({ ...TRIALS, ...PASSAGES, ...GIFTS, ...STEPS, ...ROOMS, ...PUZZLES }), ...RELAYS];
+export const ALL_ROOMS = [...Object.keys({ ...TRIALS, ...PASSAGES, ...GIFTS, ...STEPS, ...DUETS, ...ROOMS, ...PUZZLES }), ...RELAYS];
 // Bara krafterna som rummet är byggt för: då syns det om de räcker
 export function powersFor(name) {
   const uses = usesOf(name);

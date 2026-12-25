@@ -3,15 +3,13 @@
 import { DIRS, distToLine } from './sim.js';
 import { BOSSES, HUB_R, HAND_R } from './bosses.js';
 import { pushPlan } from './push.js';
+import { FOES } from './foes.js';
+import { D4, STILL, key, cell, ready, to } from './tactics.js';
 
-const key = (x, y) => x + ',' + y;
-const D4 = Object.values(DIRS);
-const STILL = [0, 0];
-const cell = (p) => [Math.floor(p.x), Math.floor(p.y)];
-const ready = (bot, a) => (bot.p.cd[a] || 0) <= bot.sim.time && bot.sim.has(bot.p, a);
 
 // Rutor som är farliga på grund av bossens egna regler. Svarar true om bossens kropp också ska undvikas.
-export function bossDanger(sim, e, bad) {
+export function bossDanger(sim, e, bad, p) {
+  if (FOES[e.kind]) return FOES[e.kind].danger(sim, e, bad, p);
   if (e.kind === 'thorn') {
     if (e.mode === 'aim' || e.mode === 'dash') for (const [x, y] of e.zones) bad.add(key(x, y));
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) bad.add(key(e.x + dx, e.y + dy));
@@ -42,13 +40,6 @@ function handCells(sim, e) {
   return out;
 }
 
-// Gå till den närmaste rutan som duger. Står boten redan rätt står den still.
-function to(bot, ok, bad, stay = true) {
-  const here = cell(bot.p);
-  if (stay && ok(...here) && !bad.has(key(...here))) return bot.center(here);
-  const path = bot.search(ok, bad, 900);
-  return path && path.length > 1 ? bot.steer(path[1]) : STILL;
-}
 function aimAt(bot, want, find) {
   const p = bot.p, saved = p.dir;
   for (const d of D4) { p.dir = d; if (find() === want) return true; }
@@ -184,11 +175,7 @@ function sundered(bot, e, bad) {
   const h = human, here = cell(p), mine = both.find((q) => BOSSES.sundered.prey(q) === p.role), other = mine === e ? o : e;
   const off = (x, y) => both.reduce((s, q) => Math.max(s, distToLine([x, y, h.x, h.y], q.px, q.py)), 0), now = off(p.x, p.y), d = Math.hypot(mine.px - p.x, mine.py - p.y);
   const sees = (x, y) => Math.hypot(x - h.x, y - h.y) < 11.5 && sim.clearLine(x, y, h.x, h.y);
-  // Frys den halva som är för nära någon, eller båda linjens ändar när ni nästan står rätt
-  if (p.role === 'nova' && !both.some((q) => sim.frozen(q)) && Math.hypot(p.x - h.x, p.y - h.y) < 12) {
-    const close = both.find((q) => Math.min(Math.hypot(q.px - p.x, q.py - p.y), Math.hypot(q.px - h.x, q.py - h.y)) < 2.2);
-    if (close) freeze(bot, close);
-  }
+  if (p.role === 'nova' && !p.lantern) sim.action(bot.i, 'lantern'); // i ljuset kryper de
   if (now < 0.65 && sees(p.x, p.y) && d > 1.7 && !bad.has(key(...here))) return STILL;
   if (p.role === 'ask' && ready(bot, 'magnet')) {
     const saved = p.dir;
@@ -270,7 +257,7 @@ function unlit(bot, e, bad) {
 const PLANS = { thorn, rime, clock, sundered, unlit };
 // null = ingen särskild plan just nu, boten följer spelaren som vanligt
 export function duel(bot, e, bad) {
-  const plan = PLANS[e.kind];
+  const plan = PLANS[e.kind] || FOES[e.kind]?.plan;
   return plan ? plan(bot, e, bad) : null;
 }
 export { handCells };

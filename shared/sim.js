@@ -95,11 +95,11 @@ export const DYN = {
   block: ['x', 'y', 'removed'], crate: ['x', 'y', 'removed'], emitter: ['active'],
   mirror: ['orient', 'frozenUntil'], receiver: ['active', 'hitT'], sentry: ['px', 'py', 'frozenUntil'],
   crystal: ['active', 'hitT', 'until'], shade: ['px', 'py', 'awake', 'backAt', 'frozenUntil'],
-  boss: ['px', 'py', 'layer', 'bind', 'mode', 'modeT', 'tx', 'ty', 'shut', 'frozenUntil', 'ang', 'zones', 'yank'],
+  boss: ['px', 'py', 'layer', 'bind', 'mode', 'modeT', 'tx', 'ty', 'shut', 'frozenUntil', 'ang', 'zones', 'yank', 'shots', 'segs', 'face', 'gulp', 'one'],
   checkpoint: ['lit'], shard: ['taken'],
-  dial: ['sym'], glyph: ['seen'], chime: ['lit'], lamp: ['on'], veil: ['now'], portal: ['open'], golem: ['x', 'y'],
+  dial: ['sym'], glyph: ['seen'], chime: ['lit'], lamp: ['on'], veil: ['now', 'removed'], portal: ['open'], golem: ['x', 'y'],
   crack: ['gone', 'done', 'on'], mist: ['on', 'clear'], spike: ['safe'],
-  brittle: ['removed'], pillar: ['up'], brazier: ['active', 'until'],
+  brittle: ['removed'], pillar: ['up', 'removed'], brazier: ['active', 'until'],
 };
 
 const NEVER = 1e9;
@@ -150,6 +150,9 @@ export function normalizeLevel(raw) {
     outro: Array.isArray(raw.outro) ? raw.outro : [],
     hint: raw.hint || '',
     par: raw.par || 0,
+    // Banor där krafterna byts på vägen: zones säger vilken del varje ruta hör till, acts är salar som avlöser varandra
+    ...(raw.zones && Array.isArray(raw.zones.rows) ? { zones: raw.zones } : {}),
+    ...(Array.isArray(raw.acts) ? { acts: raw.acts.map(normalizeLevel) } : {}),
   };
 }
 
@@ -167,7 +170,7 @@ export function validateLevel(raw) {
     const t = L.tiles[s.y]?.[s.x];
     if (t === '#' || t === 'G' || t === '_' || t === ':' || t === undefined) errs.push(`The start point for ${s.role === 'nova' ? 'Nova' : 'Ask'} is ${t === undefined ? 'outside the level' : 'on ' + TILE_NAMES[t].toLowerCase()}.`);
   }
-  const outs = new Set(L.entities.filter((e) => e.out).map((e) => e.out));
+  const outs = new Set(L.entities.flatMap((e) => [...(e.out ? [e.out] : []), ...(e.outs || [])]));
   for (const e of L.entities) {
     for (const n of [...(e.needs || []), ...(e.off || [])]) if (!outs.has(n)) errs.push(`${ENTITY_NAMES[e.type]} at (${e.x},${e.y}) waits for signal "${n}" that nothing sends.`);
   }
@@ -193,12 +196,33 @@ export class Sim {
   }
 
   reset() {
-    const L = this.level;
+    this.time = 0;
+    this.act = 0; this.actT = 0;
+    this.players = null;
+    this.events = [];
+    this.stage(this.level.acts ? this.level.acts[0] : this.level);
+    this.complete = false;
+    this.shards = 0;
+    this.totalShards = this.ents.filter((e) => e.type === 'shard').length;
+    this.deaths = 0;
+    this.bridgeId = 0;
+  }
+
+  // Nästa sal i en strid med flera: rummet byts runt spelarna, men tiden och fallen räknas vidare
+  loadAct(n) {
+    this.act = n; this.actT = 0;
+    this.stage(this.level.acts[n]);
+    for (const p of this.players) p.safe = this.time + 2;
+  }
+  // Finns det fler salar kvar efter den här?
+  get more() { return !!this.level.acts && this.act < this.level.acts.length - 1; }
+
+  stage(L) {
+    this.scene = L; // den bana som syns just nu
     this.w = L.width; this.h = L.height;
     this.tiles = L.tiles.map((r) => r.split(''));
     this.rev = (this.rev || 0) + 1;
     this.epoch++;
-    this.time = 0;
     this.ents = [];
     const spawns = {};
     let id = 1;
@@ -211,23 +235,19 @@ export class Sim {
     }
     this.floorEnts = new Map();
     for (const e of this.ents) if (FLOOR_ENT.has(e.type)) this.floorEnts.set(e.y * this.w + e.x, e);
+    const old = this.players;
     this.players = ROLES.map((role, i) => {
       const s = spawns[role] || spawns[ROLES[1 - i]] || { x: 1, y: 1 };
       const x = s.x + 0.5, y = s.y + 0.5;
-      return { i, role, x, y, sx: x, sy: y, dir: [0, 1], mx: 0, my: 0, alive: true, respawnAt: 0, safe: 0, lantern: false, cd: {}, prism: false, shield: false, ghost: 0, mask: 0, mark: null, carry: 0, warp: 0, pushT: 0, hintT: 0, cell: null, gate: null };
+      const p = { i, role, x, y, sx: x, sy: y, dir: [0, 1], mx: 0, my: 0, alive: true, respawnAt: 0, safe: 0, lantern: false, cd: {}, prism: false, shield: false, ghost: 0, mask: 0, mark: null, carry: 0, warp: 0, pushT: 0, hintT: 0, cell: null, gate: null, zone: 0 };
+      return old ? Object.assign(old[i], p, { warp: old[i].warp + 1 }) : p; // boten och skärmen håller fast i samma spelare
     });
     this.bridges = [];
     this.echoes = [];
     this.signals = {};
     this.thread = null;
     this.beams = [];
-    this.events = [];
-    this.complete = false;
     this.boss = this.ents.find((e) => e.type === 'boss') || null;
-    this.shards = 0;
-    this.totalShards = this.ents.filter((e) => e.type === 'shard').length;
-    this.deaths = 0;
-    this.bridgeId = 0;
   }
 
   initEnt(e) {
@@ -255,13 +275,13 @@ export class Sim {
       }
       case 'plate': e.pressed = false; e.until = 0; break;
       case 'brittle': e.removed = false; break;
-      case 'pillar': e.up = !!e.up; break;
+      case 'pillar': e.up = !!e.up; e.removed = false; break;
       case 'brazier': e.active = false; e.until = 0; break;
       case 'crystal': e.active = false; e.hitT = 0; e.until = 0; break;
       case 'shade': e.px = e.x + 0.5; e.py = e.y + 0.5; e.awake = false; e.backAt = e.phase > 0 ? NEVER : 0; e.frozenUntil = 0; break;
       case 'boss':
         e.px = e.x + 0.5; e.py = e.y + 0.5; e.layer = 0; e.bind = 0; e.mode = 'sleep'; e.modeT = 0;
-        e.tx = e.px; e.ty = e.py; e.shut = e.kind === 'clock'; e.frozenUntil = 0; e.ang = e.ang || 0; e.zones = []; e.yank = 0;
+        e.tx = e.px; e.ty = e.py; e.shut = e.kind === 'clock'; e.frozenUntil = 0; e.ang = e.ang || 0; e.zones = []; e.yank = 0; e.shots = []; e.segs = []; e.face = 0; e.gulp = 0; e.one = false;
         break;
       case 'checkpoint': e.lit = false; break;
       case 'shard': e.taken = false; break;
@@ -270,7 +290,10 @@ export class Sim {
 
   ev(e) { this.events.push(e); }
   takeEvents() { return this.events.splice(0); }
-  has(p, a) { return this.level.abilities[p.role].includes(a); }
+  // Krafterna spelaren har just nu: de byts med salen i sista striden, och med rummet i den sista världen
+  zoneAt(p) { const r = this.scene.zones?.rows[Math.floor(p.y)]; return r ? Math.max(0, r.charCodeAt(Math.floor(p.x)) - 48) || 0 : 0; }
+  powers(p) { const z = this.scene.zones; return (z ? z.powers[this.zoneAt(p)] || this.scene.abilities : this.scene.abilities)[p.role]; }
+  has(p, a) { return this.powers(p).includes(a); }
   frozen(e) { return (e.frozenUntil || 0) > this.time; }
 
   // ---------- Rutor och kollision ----------
@@ -299,7 +322,7 @@ export class Sim {
   // Det som ligger i golvet på rutan: slöja, portal, sprucken sten, dimma, spjut eller sjungande sten
   floorEnt(x, y, type) {
     const e = this.floorEnts.get(y * this.w + x);
-    return e && (!type || e.type === type) ? e : null;
+    return e && !e.removed && (!type || e.type === type) ? e : null;
   }
   group(e) { return this.ents.filter((o) => o.type === e.type && o.out === e.out); }
   twin(e) { return this.ents.find((o) => o !== e && o.type === 'portal' && o.pair === e.pair) || null; }
@@ -389,10 +412,10 @@ export class Sim {
 
   // Skuggor och bossar söker sig mot en punkt: rakt fram om vägen är fri, annars runt hindren
   hunt(e, tx, ty, speed, dt) {
-    const boss = e.type === 'boss';
+    const boss = e.type === 'boss', kind = boss && BOSSES[e.kind];
     const free = (x, y) => {
       const t = this.tile(x, y);
-      if (t === '#' || (t === 'G' && !boss)) return false;
+      if (t === '#' || (t === 'G' && (!boss || kind?.heavy)) || kind?.shuns?.(this, e, x, y)) return false;
       const s = this.solidAt(x, y);
       return !s || (boss && s.type !== 'door');
     };
@@ -509,7 +532,7 @@ export class Sim {
   // ---------- Rörelse ----------
   movePlayer(p, mx, my, dt) {
     p.mx = mx; p.my = my;
-    if (!p.alive) return;
+    if (!p.alive || this.swallowed(p)) return;
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
     if (len > 0.25) p.dir = Math.abs(mx) > Math.abs(my) ? [Math.sign(mx), 0] : [0, Math.sign(my)];
@@ -565,10 +588,14 @@ export class Sim {
     }
   }
 
+  // Slukad av en boss: man sitter fast tills någon kraft tar en därifrån
+  swallowed(p) { return !!this.boss && this.boss.gulp === p.i + 1; }
+
   // Servern tar emot en position från klienten och godtar den om den går att nå.
   // Returnerar true om positionen fick rättas (klienten ska då hoppa till serverns läge).
   acceptPosition(p, nx, ny, maxDist) {
     if (!p.alive || !Number.isFinite(nx) || !Number.isFinite(ny)) return false;
+    if (this.swallowed(p)) return Math.hypot(p.x - nx, p.y - ny) > 0.35;
     let dx = nx - p.x, dy = ny - p.y;
     const d = Math.hypot(dx, dy);
     if (d > 2.5) return true;
@@ -781,7 +808,7 @@ export class Sim {
   stompTarget(p) {
     let best = null, bd = ABILITIES.stomp.range;
     for (const e of this.ents) {
-      if (e.type !== 'pillar') continue;
+      if (e.type !== 'pillar' || e.removed) continue;
       const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y);
       if (d < bd) { bd = d; best = e; }
     }
@@ -799,8 +826,12 @@ export class Sim {
     if (e) { e.x = e.ox; e.y = e.oy; e.removed = false; }
   }
 
+  // En boss som är öppen för just den här kraften
+  foeTakes(p, a) { const e = this.boss; return !!e && e.mode !== 'dead' && !!BOSSES[e.kind]?.takes?.(this, e, p, a); }
+
   // Det mål en förmåga skulle träffa just nu (för siktet på skärmen)
   aim(p, a) {
+    if (this.foeTakes(p, a)) return this.boss;
     if (a === 'swap') return this.threadLine() ? this.mate(p) : null;
     if (a === 'reel') return this.reelSpot(p) ? this.mate(p) : null;
     if (a === 'toss') return this.tossSpot(p);
@@ -830,6 +861,8 @@ export class Sim {
       return;
     }
     if ((p.cd[a] || 0) > this.time) return;
+    if (this.foeTakes(p, a)) { p.cd[a] = this.time + info.cooldown; BOSSES[this.boss.kind].power(this, this.boss); return; }
+    const was = this.players.map((q) => ({ x: q.x, y: q.y })), pts = a === 'spark' ? this.sparkPath(p) : null;
     let ok = false;
     if (a === 'freeze') {
       const e = this.freezeTarget(p);
@@ -866,7 +899,11 @@ export class Sim {
       }
     }
     else ok = this.gift(p, a, info);
-    if (ok) p.cd[a] = this.time + info.cooldown;
+    if (ok) {
+      p.cd[a] = this.time + info.cooldown;
+      const e = this.boss; // bossen svarar på det som just hände
+      if (e && e.mode !== 'dead' && e.mode !== 'sleep' && e.mode !== 'stun') BOSSES[e.kind]?.after?.(this, e, p, a, was, pts);
+    }
     else this.ev({ t: 'fail', p: i, a });
   }
 
@@ -980,6 +1017,8 @@ export class Sim {
     for (let n = 0; n < 300; n++) {
       x += dx; y += dy;
       if (this.tile(x, y) === '#') { pts.push([x + 0.5 - dx * 0.5, y + 0.5 - dy * 0.5]); break; }
+      const foe = this.boss, bulk = foe && foe.mode !== 'dead' && BOSSES[foe.kind]?.bulk;
+      if (bulk && Math.hypot(foe.px - x - 0.5, foe.py - y - 0.5) < bulk) { pts.push([x + 0.5, y + 0.5]); break; } // en boss i vägen stoppar strålen
       const s = this.solidAt(x, y);
       if (s) {
         if (s.type === 'mirror') {
@@ -1083,6 +1122,21 @@ export class Sim {
         this.ev({ t: 'respawn', p: p.i });
       }
     }
+    if (this.more && this.boss.mode === 'dead' && (this.actT += dt) > 2.4) {
+      this.loadAct(this.act + 1);
+      this.ev({ t: 'act', n: this.act });
+      return;
+    }
+    if (this.scene.zones) for (const p of this.players) {
+      const z = p.alive ? this.zoneAt(p) : p.zone;
+      if (z === p.zone) continue;
+      p.zone = z;
+      // Det man lånade i förra rummet blir kvar där
+      if (p.carry && !this.has(p, 'carry')) this.drop(p);
+      for (const a of ['lantern', 'prism', 'shield']) if (p[a] && !this.has(p, a)) p[a] = false;
+      if (!this.has(p, 'recall')) p.mark = null;
+      this.ev({ t: 'zone', p: p.i, z });
+    }
     this.updateFloor(dt);
     for (const p of this.players) this.checkPush(p, dt);
 
@@ -1124,7 +1178,10 @@ export class Sim {
           if (e.active && !e.latch && T >= e.until) { e.active = false; this.ev({ t: 'crystalOff' }); }
         }
       } else if (e.type === 'shade') this.updateShade(e, dt, line);
-      else if (e.type === 'boss') this.updateBoss(e, dt, line);
+      else if (e.type === 'boss') {
+        this.updateBoss(e, dt, line);
+        if (this.more) for (const v of this.events) if (v.t === 'bossDead') v.t = 'faceFall'; // bara ett ansikte som faller av
+      }
     }
 
     // Signaler från plattor, spakar, terminaler och mottagare
@@ -1147,7 +1204,7 @@ export class Sim {
         if (e.out in sig) continue;
         sig[e.out] = this.group(e).every((o) => (o.type === 'dial' ? o.sym === o.goal : o.type === 'lamp' ? o.on : o.lit || !o.n));
       } else if (e.type === 'shade' && e.out && e.backAt > T) sig[e.out] = true;
-      else if (e.type === 'boss' && e.mode === 'dead') sig[e.out] = true;
+      else if (e.type === 'boss') { if (e.mode === 'dead' && !this.more) sig[e.out] = true; for (const n of BOSSES[e.kind]?.signals?.(e) || []) sig[n] = true; }
     }
     this.signals = sig;
 
@@ -1195,6 +1252,7 @@ export class Sim {
     const hits = new Set();
     this.beams = [];
     for (const e of this.ents) if (e.type === 'emitter' && e.active) this.beams.push(this.traceBeam(e, hits));
+    if (this.boss && BOSSES[this.boss.kind]?.rays) for (const r of BOSSES[this.boss.kind].rays(this, this.boss)) this.beams.push(this.traceBeam(r, hits));
     for (const e of this.ents) {
       if (e.type !== 'receiver') continue;
       if (hits.has(e)) {
@@ -1263,6 +1321,7 @@ export class Sim {
     return {
       t: r3(this.time),
       ep: this.epoch,
+      ac: this.act || undefined,
       rev: this.rev,
       tiles: withTiles ? this.tiles.map((r) => r.join('')) : undefined,
       p: this.players.map((p) => ({ x: r3(p.x), y: r3(p.y), d: p.dir, a: p.alive, l: p.lantern, w: p.warp, cd: p.cd, fx: [p.prism ? 1 : 0, p.shield ? 1 : 0, r3(p.ghost), r3(p.mask), p.mark, p.carry] })),
@@ -1279,6 +1338,7 @@ export class Sim {
 
   // Används av klienten. Den egna spelarens position behålls (förutsägelse) om den inte ska rättas.
   applySnapshot(s, me) {
+    if (this.level.acts && (s.ac || 0) !== this.act) this.loadAct(s.ac || 0);
     if (s.tiles) this.tiles = s.tiles.map((r) => r.split(''));
     if (s.rev !== undefined) this.rev = s.rev;
     this.time = s.t;

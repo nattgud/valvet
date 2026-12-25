@@ -488,15 +488,17 @@ button.icon { width: var(--icon); height: var(--icon); flex: 0 0 auto; }
   .menu .row.two > * { font-size: 13px; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 }
 
-/* Äventyrets karta: fem världar med 25 salar var, fem lågor och Fyren */
+/* Äventyrets karta: 25 världar med fem salar och en boss var, 25 glöder och Fyren */
 .quest { display: grid; gap: 10px; }
 .q-top { text-align: center; display: grid; gap: 2px; }
 .q-top b { font-family: "Cinzel", serif; font-size: 18px; }
 .q-top small { color: var(--muted); }
 .q-top.won b { color: #ffe9b0; text-shadow: 0 0 18px rgba(255, 211, 107, 0.8); }
-.flames { display: flex; justify-content: center; gap: 14px; padding: 6px 0 4px; }
-.flame { width: 16px; height: 22px; flex: 0 0 auto; display: inline-block; border-radius: 50% 50% 50% 50% / 68% 68% 32% 32%; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.22); }
-.flame.lit { background: radial-gradient(circle at 50% 78%, #fff 0 14%, var(--c) 55%); border-color: transparent; box-shadow: 0 0 14px var(--c); animation: flick 1.7s ease-in-out infinite alternate; }
+.embers { display: grid; grid-template-columns: repeat(25, 9px); justify-content: center; gap: 3px; padding: 6px 0 4px; }
+.ember { width: 9px; height: 13px; display: inline-block; border-radius: 50% 50% 50% 50% / 68% 68% 32% 32%; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.22); box-sizing: border-box; }
+.ember.lit { background: radial-gradient(circle at 50% 78%, #fff 0 14%, var(--c) 55%); border-color: transparent; box-shadow: 0 0 8px var(--c); animation: flick 1.7s ease-in-out infinite alternate; }
+.ch-head .ember { width: 16px; height: 22px; flex: 0 0 auto; }
+@media (max-width: 380px) { .embers { grid-template-columns: repeat(13, 9px); } }
 @keyframes flick { from { transform: scale(1, 0.96); } to { transform: scale(0.95, 1.08); } }
 .chapter { border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 14px; padding: 10px 12px; background: rgba(8, 10, 24, 0.55); text-align: left; }
 .chapter.shut { opacity: 0.5; border-left-color: var(--line); }
@@ -508,9 +510,8 @@ button.icon { width: var(--icon); height: var(--icon); flex: 0 0 auto; }
 .quest button.ch-head { width: 100%; margin: 0; padding: 0; min-height: 44px; background: none; border: 0; box-shadow: none; text-align: left; color: inherit; font-weight: 400; opacity: 1; }
 .ch-head > div { flex: 1 1 auto; min-width: 0; }
 .ch-head > span { flex: 0 0 auto; font-size: 13px; color: var(--muted); }
-.part { padding: 8px 0 6px; border-top: 1px solid var(--line); }
-.part.shut { opacity: 0.45; }
-.pt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.pt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding-top: 4px; }
+.quest .foe { margin-top: 6px; color: var(--c); }
 .pt-head b { font-size: 14px; }
 .pt-head span { flex: 0 0 auto; display: flex; gap: 5px; }
 .pw { width: 26px; height: 26px; flex: 0 0 auto; padding: 4px; box-sizing: border-box; border-radius: 8px; display: inline-grid; place-items: center; background: rgba(255, 255, 255, 0.07); }
@@ -519,20 +520,23 @@ button.icon { width: var(--icon); height: var(--icon); flex: 0 0 auto; }
 .pw.ask { color: #3fd6c6; }
 .help ul.powers { list-style: none; padding: 0; display: grid; gap: 8px; }
 .help ul.powers li { display: flex; gap: 10px; align-items: flex-start; margin: 0; }
-.path { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-top: 6px; align-items: center; }
+.path { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin-top: 6px; align-items: center; }
 .quest .node { margin: 0; padding: 0; width: 100%; min-width: 0; min-height: 0; height: 34px; border-radius: 9px; font-size: 13px; font-weight: 700; display: grid; place-items: center; background: rgba(40, 46, 84, 0.7); border: 1px solid var(--line); }
 .quest .node.done { background: rgba(255, 255, 255, 0.12); border-color: var(--c); color: var(--c); }
 .quest .node.now { background: var(--c); color: #14101f; border-color: #fff; box-shadow: 0 0 14px var(--c); opacity: 1; }
 .quest .node.sel { outline: 2px solid #fff; outline-offset: 1px; }
-.quest .node.boss { height: 44px; border-radius: 22px; font-size: 17px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.quest .node.boss small { font-size: 13px; }
+.quest .node.boss { border-radius: 17px; font-size: 17px; }
+.chapter.shut { padding-top: 4px; padding-bottom: 4px; }
 .chapter.end { border-left-width: 1px; display: grid; justify-items: center; padding: 8px; }
 .quest .node.top { width: 54px; height: 44px; font-size: 22px; }
 @media (max-width: 430px) { .quest .node { height: 40px; } }
 
-/* Namnet på salen eller kapitlet när den börjar */
+/* Namnet på salen eller världen när den börjar */
 #title-card { position: fixed; left: 0; right: 0; top: 24%; z-index: 14; pointer-events: none; text-align: center; padding: 14px 16px; display: grid; gap: 4px; animation: card 3.6s ease both; text-shadow: 0 2px 12px #000, 0 0 4px #000; }
-#title-card[hidden] { display: none; }
+#title-card[hidden], #fade[hidden] { display: none; }
+/* Mörkret tar ett nytt ansikte: det blir svart precis när salen byts */
+#fade { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 13; pointer-events: none; background: #05030c; animation: fade 3.4s ease both; }
+@keyframes fade { 0%, 42% { opacity: 0; } 66%, 74% { opacity: 1; } 100% { opacity: 0; } }
 #title-card small { letter-spacing: 3px; text-transform: uppercase; font-size: 12px; color: #e9ebff; }
 #title-card b { font-family: "Cinzel", serif; font-size: clamp(20px, 5vmin, 30px); color: var(--c); }
 #title-card i { font-size: 15px; }
@@ -543,6 +547,6 @@ button.icon { width: var(--icon); height: var(--icon); flex: 0 0 auto; }
 @keyframes card { 0% { opacity: 0; transform: translateY(10px); } 14%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 #dlg-text.hint { white-space: pre-line; font-size: 15px; max-height: 46vh; overflow: auto; }
 #dlg-stats { flex-wrap: wrap; }
-#dlg-stats .flames { flex: 1 0 100%; padding: 4px 0 8px; background: none; border: 0; }
+#dlg-stats .embers { flex: 1 0 100%; padding: 4px 0 8px; background: none; border: 0; }
 .toast.tip { animation-duration: 7.5s; border-color: rgba(255, 211, 107, 0.6); max-width: 440px; }
 .toast.boss { font-family: "Cinzel", serif; font-size: 24px; font-weight: 800; color: #ffe9b0; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; text-shadow: 0 2px 14px #000, 0 0 24px rgba(140, 90, 255, 0.9); }

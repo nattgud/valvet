@@ -1,11 +1,14 @@
 // Äventyrets bossar. Var och en följer sina egna regler och kräver sin egen taktik:
+// De som är byggda kring en världs två krafter ligger i foes.js. Här är de första fem:
 //   thorn    Mother Thorn       rotad i marken. Knuffa stenar över hennes källor (Force), hitta vägen dit med lyktan.
 //   rime     The Rime King      går inte att skada när han är mjuk. Frys honom och dra en järnlåda genom honom.
 //   clock    The Great Hand     en svepande visare. Länka rätt terminal, bygg bron till navet, vrid om nyckeln.
 //   sundered The Sundered       två halvor som jagar var sin spelare. Tråden måste gå genom båda samtidigt.
-//   unlit    The Unlit          fyra skepnader efter varandra: lyktan, isen, lasern och altaret.
+//   unlit    The Unlit          bär fem gamla fienders ansikten, ett i taget, med deras salar och krafter (finale() i adventure.js).
+//                               Sedan står mörkret självt kvar: elden, och altaret där Tråden tänder alla glöder.
 // Den gamla sorten ('warden') finns kvar för baneditorn och ligger i sim.js.
 import { distToLine, DIRS, ROLES } from './sim.js';
+import { FOES } from './foes.js';
 
 export const HUB_R = 1.9;   // så nära mitten når visaren inte
 export const HAND_R = 8.7;  // så långt ut når den
@@ -29,8 +32,8 @@ function wake(sim, e) {
   e.mode = 'chase'; e.modeT = 0;
   sim.ev({ t: 'bossWake', x: e.px, y: e.py });
 }
-const bind = (sim, e, on, dt, loss = 0.05) => {
-  e.bind = on ? e.bind + dt / e.hold : Math.max(0, e.bind - dt * loss);
+const bind = (sim, e, on, dt, loss = 0.05, hold = e.hold) => {
+  e.bind = on ? e.bind + dt / hold : Math.max(0, e.bind - dt * loss);
   if (e.bind >= 1) { strike(sim, e); return true; }
   return false;
 };
@@ -54,6 +57,7 @@ function ram(sim, e) {
 }
 
 export const BOSSES = {
+  ...FOES,
   thorn: {
     freeze: 0,
     update(sim, e, dt) {
@@ -157,8 +161,9 @@ export const BOSSES = {
   },
 
   // Två objekt av typen boss: den första leder striden, den andra (half) följer med
+  // I lyktans sken kryper de
   sundered: {
-    freeze: 3.5,
+    freeze: 0,
     update(sim, e, dt) {
       const lead = sim.boss, other = sim.ents.find((o) => o.type === 'boss' && o.half);
       if (e === lead && e.mode === 'sleep') { wake(sim, e); if (e.mode === 'sleep') return; other.mode = 'chase'; other.modeT = 0; }
@@ -176,7 +181,7 @@ export const BOSSES = {
         const t = sim.players[ROLES.indexOf(BOSSES.sundered.prey(e))], o = e === lead ? other : lead, gap = Math.hypot(o.px - e.px, o.py - e.py);
         // Möts de på väg mot var sitt byte fastnar de i varandra: då är chansen där
         if (gap < 2.4) sim.hunt(e, e.px + ((e.px - o.px) / (gap || 1)) * 2 + 0.01, e.py + ((e.py - o.py) / (gap || 1)) * 2, 1.2, dt);
-        else if (t.alive && !(t.safe > sim.time) && Math.hypot(t.x - e.x - 0.5, t.y - e.y - 0.5) < e.range) sim.hunt(e, t.x, t.y, ph.speed * (lead.held ? 0.45 : 1), dt);
+        else if (t.alive && !(t.safe > sim.time) && Math.hypot(t.x - e.x - 0.5, t.y - e.y - 0.5) < e.range) sim.hunt(e, t.x, t.y, ph.speed * (lead.held ? 0.45 : sim.lit(Math.floor(e.px), Math.floor(e.py)) ? 0.35 : 1), dt);
         else sim.hunt(e, ...hub(e), ph.speed, dt);
       }
       if (e !== lead) return;
@@ -207,7 +212,7 @@ export const BOSSES = {
         e.shut = !inLight;
         if (e.mode === 'stun' && e.modeT > 1.5) { e.mode = 'chase'; e.modeT = 0; }
         if (Math.hypot(e.px - ax - 0.5, e.py - ay - 0.5) > 0.05) sim.hunt(e, ax + 0.5, ay + 0.5, 7, dt);
-        else if (e.mode !== 'stun') bind(sim, e, L && inLight && distToLine(L, e.px, e.py) < 0.8, dt);
+        else if (e.mode !== 'stun') bind(sim, e, L && inLight && distToLine(L, e.px, e.py) < 0.8, dt, 0.02, ph.hold);
         return;
       }
       if (ph.form === 'ice' && e.mode !== 'stun' && ram(sim, e)) return;

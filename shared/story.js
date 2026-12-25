@@ -1,46 +1,198 @@
-// Äventyrets berättelse: fem världar med fem kapitel var, en boss efter varje värld och ett slut uppe vid Fyren.
-// Varje kapitel har sina egna två krafter, en för Nova och en för Ask. beats visas i kapitlets salar 1–5.
+// Äventyrets berättelse: 25 världar med fem salar och en egen väktare var, och ett slut uppe vid Fyren.
+// Varje värld har sina egna två krafter, en för Nova och en för Ask. beats visas i världens salar 1–5.
 // BANTER delas ut i övriga salar och blandas om för varje resa.
 import { PAIRS } from './gifts.js';
 
 const N = (text) => ({ who: 'nova', text }), A = (text) => ({ who: 'ask', text }), S = (text) => ({ who: 'story', text }), V = (text) => ({ who: 'vault', text });
 
-export const WORLDS = [
+// Väktaren i slutet av varje värld, i samma ordning som världarna. Var och en håller en av fyrens glöder.
+// Striden är byggd kring världens två krafter. tip visas när väktaren vaknar, hint är hela taktiken.
+const GUARDS = [
   {
-    name: 'The Drowned Garden', theme: 'garden', flame: 'Green', color: '#8fe36b', boss: 'thorn', bossName: 'Mother Thorn', bossPowers: { nova: ['lantern'], ask: ['push'] },
-    bossIntro: [S('The first flame glows inside an enormous thorned heart. Every root in the garden ends here.'), S('On the last pedestal lie two old friends: the lantern and the stone-mover’s gloves.'), N('She drinks from three wells. Look, the water runs straight to her.'), A('Then let us close the bar.')],
-    bossOutro: [S('Mother Thorn folds her branches, and the green flame floats free.'), A('She was only thirsty, I think.'), N('One flame. The air smells like spring already.')],
+    boss: 'thorn', color: '#8fe36b', bossName: 'Mother Thorn',
+    bossIntro: [S('The first ember glows inside an enormous thorned heart. Every root in the garden ends here.'), N('She drinks from three wells. Look, the water runs straight to her.'), A('Then let us close the bar.')],
+    bossOutro: [S('Mother Thorn folds her branches, and the ember floats free.'), A('She was only thirsty, I think.'), N('One ember. The air smells like spring already.')],
+    tip: 'Three wells feed the roots. Cover them.',
+    hint: 'Her roots drink from three wells. Ask: push a stone block onto each well. Nova: light the shadow floor on the way. When the floor cracks, step off the cracks. Once she has wilted, pull the Thread through her heart. The bell puts stuck blocks back.',
   },
   {
-    name: 'The Frozen Archive', theme: 'frost', flame: 'Blue', color: '#8fd8ff', boss: 'rime', bossName: 'The Rime King', bossPowers: { nova: ['freeze'], ask: ['magnet'] },
-    bossIntro: [V('THE KING DOES NOT WISH TO BE DISTURBED.'), S('The splinter of still time and the iron ring wait beside his throne. He is fog and frost, and the Thread goes straight through him.'), N('We cannot hurt him while he is made of snow. But if he were solid...'), A('Iron against ice. Freeze him, and I will bring the hammer.')],
-    bossOutro: [S('The king breaks like a window in spring. Behind him, pages begin to turn.'), N('The blue flame is cold, and it still burns.'), A('Two. And I can feel my ears again.')],
+    boss: 'magpie', color: '#ff8fa3', bossName: 'The Magpie Queen',
+    bossIntro: [S('On an island in the middle of a pit lies one golden apple, and on the apple sits a very large bird.'), A('She has two of everything.'), N('Then she will want another one of me.')],
+    bossOutro: [S('The apple splits in two, and there is an ember where the seeds should be.'), A('Do birds hold grudges?'), N('For ever. Walk faster.')],
+    tip: 'She cannot resist an Echo. Somebody could borrow her apple meanwhile.',
+    hint: 'She dives where you stood when she took aim, so keep moving. Nova: leave an Echo far from the island, and the Queen flies off to peck at it. Ask: stand at the edge, straight in line with the apple. Bridge across while she is away and hold on to the apple.',
   },
   {
-    name: 'The Clockwork Deep', theme: 'clockwork', flame: 'Golden', color: '#ffd35a', boss: 'clock', bossName: 'The Great Hand', bossPowers: { nova: ['freeze', 'link'], ask: ['bridge'] },
-    bossIntro: [S('One hand sweeps around the hall, sharp as a scythe. In the middle, a key sits inside a shut casing.'), S('The Vault has laid out the thimble, the splinter and the bracelet, polished and ticking.'), N('The casing has a colour. If I wake the terminal with the same one, it should open.'), A('And I can bridge to the hub. The hand cannot reach the middle.')],
+    boss: 'toad', color: '#ffb84d', bossName: 'Old Gulp',
+    bossIntro: [S('What looked like a hill between the lilies opens one yellow eye.'), N('It ate the ember. I can see it glowing in there.'), A('It eats everything. Have you seen the size of that mouth?')],
+    bossOutro: [S('The toad burps. A cloud of fireflies comes out, and one ember.'), A('Bless you.')],
+    tip: 'It swallows whatever lies in front of it. A stone would be hard to chew.',
+    hint: 'Its tongue follows the red line, so step aside. Ask: carry a stone from the corner and put it down close to the toad. It gulps the stone and gets it stuck, with its mouth wide open. Nova: stand in line and send a Spark right in.',
+  },
+  {
+    boss: 'bull', color: '#7fe3c4', bossName: 'The Glass Bull',
+    bossIntro: [S('Hooves on tiles. Something heavy is walking between the display cases, very carefully.'), A('A bull. In a glasshouse.'), N('I know. Do not say it.')],
+    bossOutro: [S('The last shell cracks, and a small, embarrassed calf trots away through the ferns.'), N('It left the ember on the floor.'), A('And it did not break a single pot.')],
+    tip: 'It charges at Nova, and glass is thicker than it looks.',
+    hint: 'Nova: Phase into one of the glass cases and wait there. The bull charges at you and gets its horns stuck in the glass. Ask: run up to it and Smash its shell before it pulls loose.',
+  },
+  {
+    boss: 'duke', color: '#b6d94c', bossName: 'Duke Bramble',
+    bossIntro: [S('A hedge clipped into the shape of a duke turns its head. The leaves rustle like silk.'), V('THE DUKE RECEIVES ONLY GUESTS IN AMBER.'), N('Receives?'), A('I do not think he means tea.')],
+    bossOutro: [S('The crown of leaves falls apart. Inside sits a wren, on a nest, on an ember.'), N('Five embers. The garden is behind us.'), A('Leave the nest. Take the light.')],
+    tip: 'He only sees amber. What if there is none?',
+    hint: 'The Duke hunts amber. When Nova wears the Mask he loses her and stands still. Get close together, straight in line with him, and put on the Mask. Then Ask faces him and Tosses Nova right over his head. She steals a piece of the crown each time.',
+  },
+  {
+    boss: 'rime', color: '#8fd8ff', bossName: 'The Rime King',
+    bossIntro: [V('THE KING DOES NOT WISH TO BE DISTURBED.'), S('He is fog and frost, and the Thread goes straight through him.'), N('We cannot hurt him while he is made of snow. But if he were solid...'), A('Iron against ice. Freeze him, and I will bring the hammer.')],
+    bossOutro: [S('The king breaks like a window in spring. Behind him, pages begin to turn.'), N('This ember is cold, and it still burns.'), A('Six. And I can feel my ears again.')],
+    tip: 'The Thread goes right through snow. Ice would be another matter, and there is iron in this hall.',
+    hint: 'The Thread goes right through him. Lure him onto the mosaic lines. Nova freezes him there, and Ask stands on the far side and pulls an iron crate straight through him.',
+  },
+  {
+    boss: 'worm', color: '#e0a868', bossName: 'The Bookworm',
+    bossIntro: [S('Something long has eaten its way through nine hundred books. It is still hungry.'), N('It is reading my footprints.'), A('Then close the book.')],
+    bossOutro: [S('The worm curls up on a shelf and starts over, from page one.'), A('Is it a good book?'), N('It ends with an ember. Come on.')],
+    tip: 'It follows Nova, word for word. What if she turned back a page?',
+    hint: 'It crawls after Nova, and its whole trail hurts. Nova: leave a Recall mark, walk far away from it and let the worm come close. Then Recall. The worm has lost its page and lies dizzy. Ask: stand in line and Dash straight through its head.',
+  },
+  {
+    boss: 'librarian', color: '#b9a2ff', bossName: 'The Head Librarian',
+    bossIntro: [V('THE HEAD LIBRARIAN HAS ASKED FOR SILENCE. TWICE.'), S('She sits behind a ring of tall shelves and has not looked up in a hundred years.'), A('I have very loud boots.'), N('And I have a very bright idea.')],
+    bossOutro: [S('She takes off her glasses, and puts an ember on the counter with a small stamped card.'), N('Due back: never.'), A('She does have a sense of humour.')],
+    tip: 'Her shelves keep the light out. They would not survive a good Stomp.',
+    hint: 'One laser is lit at a time. Nova: with Prism on, step into it right in line with her, and face her. Ask: Stomp, and the shelves sink so that the light gets in. She throws books at Ask then, so hide behind the pillars that came up.',
+  },
+  {
+    boss: 'yeti', color: '#cfeaff', bossName: 'The Big Cold',
+    bossIntro: [S('A glass wall splits the hall in two. High up on it sits something white, and it is looking at Nova.'), N('Why always me?'), A('You look warm. I have an idea, but you will not like it.')],
+    bossOutro: [S('It rubs its head, sniffs, and hands them the ember like a snowball.'), A('My stone is broken.'), N('You are not. I counted that as a win.')],
+    tip: 'It leaps at Nova. It never checks who is standing there when it lands.',
+    hint: 'You are on different sides of the glass. Ask: lift a stone and hold it. The shadow on the floor follows Nova, and turns red when the leap is decided. Nova: Swap right then. The Big Cold lands on Ask’s stone, head first.',
+  },
+  {
+    boss: 'angler', color: '#ffd86b', bossName: 'The Ink Angler',
+    bossIntro: [S('A lake of ink, four short piers, and one little lamp that swings above the surface.'), N('What a cosy light.'), A('Nova. Look what the light is fastened to.')],
+    bossOutro: [S('The ink runs out, and at the bottom lies a dry fish, a dry lamp and ten years of lost pencils.'), N('Ten embers. The library is behind us.'), A('I am keeping one pencil.')],
+    tip: 'It only comes up for bait. Ask has a reel.',
+    hint: 'Nova: walk out on a pier. Ask: stand on land in line with the same pier. When the Angler rises, Reel Nova in before it bites. It lands dry on the pier. Nova: send a Spark into its lamp.',
+  },
+  {
+    boss: 'clock', color: '#ffd35a', bossName: 'The Great Hand',
+    bossIntro: [S('One hand sweeps around the hall, sharp as a scythe. In the middle, a key sits inside a shut casing.'), N('The casing has a colour. If I wake the terminal with the same one, it should open.'), A('And I can bridge to the hub. The hand cannot reach the middle.')],
     bossOutro: [S('The key turns a third time. The hand stops, and for the first time in a hundred years it is quiet.'), A('What time is it?'), N('Ours.')],
+    tip: 'Only the right colour opens the casing. The key sits in the middle, where the hand cannot reach.',
+    hint: 'Keep walking ahead of the hand. Nova: Link the terminal with the same colour as the casing. Ask: bridge to the hub while it is open and stand by the key.',
   },
   {
-    name: 'The Bound Cathedral', theme: 'bound', flame: 'Violet', color: '#c99bff', boss: 'sundered', bossName: 'Sorrow and Scorn', bossPowers: { nova: ['freeze'], ask: ['magnet'] },
+    boss: 'maestro', color: '#ffc27a', bossName: 'The Maestro',
+    bossIntro: [S('A spotlight goes on. In the middle of the stage a brass figure raises its baton.'), V('TONIGHT’S PIECE IS FOR THREE.'), A('There are two of us.'), N('You are forgetting my echo.')],
+    bossOutro: [S('The Maestro bows. Somewhere in the dark, one pair of brass hands claps politely.'), A('Do we bow too?'), N('Take the ember, bow, and run.')],
+    tip: 'Two marks on the floor, and somebody has to stop the spotlight. Count yourselves again.',
+    hint: 'The spotlight burns and follows Nova. Two plates glow in each verse. Nova: leave an Echo on one and stand on the other. Ask: raise the Shield and stand in the beam, right in front of the Maestro. The light bounces back into the brass.',
+  },
+  {
+    boss: 'jack', color: '#ff9ecb', bossName: 'Jack Overwound',
+    bossIntro: [S('Four boxes. Two stand on islands, two behind thick glass. One of them is giggling.'), N('I will get it.'), A('Over or through?'), N('Depends on where it pops up.')],
+    bossOutro: [S('The spring goes slack, and Jack sinks into the last box with a long, happy sigh.'), A('I think it only wanted to be caught.')],
+    tip: 'It is only open right after it has popped. Nova has to reach it, over or through.',
+    hint: 'When Jack pops up, sparks fly in every direction. After that the lid stays open for a moment. On an island: Ask Tosses Nova across the pit. Behind glass: Nova uses Phase and walks in. Touch Jack to push the spring down.',
+  },
+  {
+    boss: 'judge', color: '#d8b4ff', bossName: 'The Two-Faced Judge',
+    bossIntro: [S('A clock with two faces leans over its desk. One is amber, one is teal.'), V('THE COURT LIKES ONLY ITS OWN KIND.'), A('We are two different kinds.'), N('Not for three seconds.')],
+    bossOutro: [S('Both faces crack, and there is only a plain clock behind them. It is right twice a day.'), A('Not guilty!'), N('Of breaking a clock? Very guilty.')],
+    tip: 'It bows when you both wear the colour of its face.',
+    hint: 'The Judge hunts whoever has the wrong colour. When its face is teal, let it come close to Ask, and Nova puts on the Mask. Now you both match, and the Judge bows. Ask: Smash the casing before the Mask runs out.',
+  },
+  {
+    boss: 'fencer', color: '#ff9a5c', bossName: 'The Second Hand',
+    bossIntro: [S('A thin figure salutes with a blade as long as a clock hand. It looks only at Ask.'), A('Its back is open. I just never get to see it.'), N('I am standing right behind it. Do you want my place?')],
+    bossOutro: [S('The blade falls, and ticks on the floor three times, and stops.'), N('Fifteen embers. No more clocks.'), A('We were never late. We were just quick.')],
+    tip: 'The blade always points at Ask. Its back is always towards somebody else.',
+    hint: 'It parries everything from the front, and always turns to Ask. Nova: stand behind its back, a couple of steps away. Then Swap. Now Ask is the one behind it, and it is confused for a moment. Ask: Dash straight through it.',
+  },
+  {
+    boss: 'sundered', color: '#c99bff', bossName: 'Sorrow and Scorn',
     bossIntro: [S('Two masks rise from the floor. One weeps, one sneers. Between them hangs a thread that no longer holds.'), N('Each of them hunts its own. They cannot stand to be near each other.'), A('Then we put one Thread through both. At the same time.')],
     bossOutro: [S('The masks crack. Underneath are two tired faces, and they look at each other for the first time in a century.'), V('TIED AGAIN.'), N('Go home. We will carry it from here.')],
+    tip: 'One Thread through both of them, at the same time.',
+    hint: 'Each half hunts one of you, and they block each other’s way. Get both of them between you, so that the Thread goes through both at the same time. They crawl in Nova’s lantern light, and Ask can drag one of them with the Magnet.',
   },
   {
-    name: 'The Ember Engine', theme: 'engine', flame: 'Red', color: '#ff7a4a', boss: 'unlit', bossName: 'The Unlit', bossPowers: { nova: ['lantern', 'freeze', 'link'], ask: ['push', 'bridge', 'magnet'] },
-    bossIntro: [S('The last keeper turns around. There is no face, only a darkness in the shape of a person.'), V('EVERYTHING YOU HAVE LEARNED. NOW.'), N('It changes shape. We have to change with it.'), A('Light, ice, fire. And then we finish it together.')],
-    bossOutro: [S('The darkness thins out, and a very old person sits on the altar, blinking at the light.'), N('You do not have to watch it alone any more.'), S('All five flames are free. One long stair leads up.'), A('Up, then. All the way up.')],
+    boss: 'rose', color: '#ff7fb0', bossName: 'The Weeping Rose',
+    bossIntro: [S('A round window wanders along the wall, and its light burns a line across the floor.'), N('It cries glass.'), A('I will catch the tears. You turn the light.')],
+    bossOutro: [S('The window comes to rest where it once belonged, and the whole floor turns to colours.'), A('It is beautiful when it is not trying to kill us.')],
+    tip: 'Its own light would mend the coloured panes, if somebody turned it.',
+    hint: 'One pane glows in the side walls. Nova: with Prism on, step into the light in line with that pane, and face it. The Rose throws splinters at your back while you aim. Ask: raise the Shield and stand right behind Nova.',
+  },
+  {
+    boss: 'mimic', color: '#d9c089', bossName: 'The Reliquary',
+    bossIntro: [S('A golden chest on short legs. It opens, and there are far too many teeth.'), N('The lock is on the inside.'), A('No.'), N('It has a sign on the lid that shows how to get out.'), A('Still no. ...Hold on to the Thread.')],
+    bossOutro: [S('The last lock clicks. The chest sits down, tame as a footstool, with an ember in its open mouth.'), A('Never do that again.'), N('Four times was plenty.')],
+    tip: 'The lock is on the inside. The sign on the lid shows the way out.',
+    hint: 'When it opens its mouth, Nova walks in and gets swallowed. The sign on the lid tells how she must get out. A bookmark: Nova uses Recall, so leave a mark far away first. A reel: Ask uses Reel. The wrong way out does not hurt the lock, and four seconds inside is too long.',
+  },
+  {
+    boss: 'cantor', color: '#9fe8e0', bossName: 'The Blind Cantor',
+    bossIntro: [S('The singer has no eyes, and an iron plate over the heart. The head turns at every step you take.'), N('Stand still.'), A('I am standing still.'), N('Stand still more quietly.')],
+    bossOutro: [S('The last plate falls with a clang, and the song under it is warm and very old.'), N('Listen. The choir is answering.')],
+    tip: 'It hears every step, and every bell. It wears iron.',
+    hint: 'The Cantor walks towards sound. Stand still and it does not know where you are. Nova: Link a bell, and it hurries there to sing along. The same bell never works twice in a row. Ask: stand in a straight line and tear off an iron plate with the Magnet.',
+  },
+  {
+    boss: 'candle', color: '#ffe08a', bossName: 'The Last Candle',
+    bossIntro: [S('A tall candle walks among the pillars, and carefully steps around every one that has sunk into the floor.'), A('It knows what I am up to.'), N('It would follow another candle, though. Or somebody praying.')],
+    bossOutro: [S('A breath of smoke, a smell of honey, and an ember where the wick was.'), V('TWENTY. NOBODY HAS CARRIED TWENTY.'), A('Somebody counts for us now.')],
+    tip: 'It never steps on a sunken pillar, unless somebody is praying there.',
+    hint: 'Nova: leave an Echo in the middle of a ring of sunken pillars, and get away. The Candle comes to kneel beside it. Ask: Stomp when it stands there. The pillars rise under it, and that ring breaks.',
+  },
+  {
+    boss: 'train', color: '#ff7a4a', bossName: 'The Night Express',
+    bossIntro: [S('The rails go round and round, and so does the engine. There has not been a driver for a very long time.'), A('I will put a stone on the track.'), N('It sees stones. It simply rams them.'), A('Not if it is not looking.')],
+    bossOutro: [S('A long hiss of steam, and the Express finally stands at a platform.'), N('This is our stop.'), A('Mind the gap.')],
+    tip: 'It crushes any stone it sees coming. While it is frozen it sees nothing.',
+    hint: 'Ask: stand ready beside a stone block. Nova: Freeze the engine when Ask is in place. Ask: push the stone onto the rails while the engine is frozen, and get off the track. It thaws, drives on and crashes into the stone.',
+  },
+  {
+    boss: 'kiln', color: '#ffa08a', bossName: 'The Hungry Kiln',
+    bossIntro: [S('In a glass chamber sits an oven with a face. It breathes in here, and breathes out over there.'), A('So we hold its nose.'), N('And then I go in and blow out the candle. Lovely.')],
+    bossOutro: [S('The Kiln lets out one last warm breath, and falls asleep like a cat on a stove.'), A('I could sleep right here.'), N('Three left. Come on.')],
+    tip: 'It breathes through the vents in the floor.',
+    hint: 'Glowing vents blow fire in all directions, so watch the beat. Ask: carry stones and put one on each glowing vent. When all are blocked the Kiln gasps for air. Nova: Phase through the glass and stand close to it until the fire goes down.',
+  },
+  {
+    boss: 'drake', color: '#ff5f6d', bossName: 'The Slag Drake',
+    bossIntro: [S('It crawls out of the river and shakes off the slag. Two hearts beat, but not in its chest. They lie in the walls.'), N('One behind a teal veil. One across the pit.'), A('Mask and shoes. It is almost as if somebody planned this.')],
+    bossOutro: [S('Both hearts stop at the same beat, and the drake melts back into the river, with a wave of its tail.'), A('Was that a goodbye?'), N('I am going to wave back. To be safe.')],
+    tip: 'It has two hearts. Hold only one, and the other keeps it alive.',
+    hint: 'Two hearts glow in the side rooms. Nova: put on the Mask and go through the teal veil to hers. Ask: Dash across the pit to the other one. Stand on both at the same time until they stop. Then it wakes the next pair.',
+  },
+  {
+    boss: 'smith', color: '#fff1c4', bossName: 'The White Smith',
+    bossIntro: [S('A giant of black iron hammers at an empty anvil. The hammer has never made a mark on that skin.'), A('Mine will not either. Not cold.'), N('Then I shall warm it up for you.')],
+    bossOutro: [S('Three blows, and the iron rings like a bell. An ember rolls out over the anvil.'), N('Twenty-four. They are humming.'), A('In tune?'), N('Almost.')],
+    tip: 'Cold iron does not break. There is plenty of light in here.',
+    hint: 'Nova: with Prism on, step into a laser and face the Smith, and keep the light there until it glows white. Ask: run up and Smash it while it glows. Nova must turn the light away, or let it go, when Ask runs in.',
+  },
+  {
+    boss: 'unlit', color: '#ff9d3c', bossName: 'The Unlit',
+    bossIntro: [S('The last keeper turns around. There is no face there. Then there is one, and it is one you know.'), V('YOU BEAT THEM ONE BY ONE. BEAT THEM ALL.'), N('It wears the ones we have already met.'), A('Then we already know how this goes.')],
+    bossOutro: [S('The darkness thins out, and a very old person sits on the altar, blinking at the light.'), N('You do not have to watch it alone any more.'), S('All twenty-five embers are free. One long stair leads up.'), A('Up, then. All the way up.')],
+    tip: 'No faces left. Lure it into a laser that Nova wakes with Link, then freeze it there.',
+    hint: 'First it is fire: Ask lures it into the path of a laser, Nova wakes the laser with Link and freezes it in the beam. Then it sits down at the altar: Ask bridges the moat, Nova brings the lantern, and the Thread through its heart lights all twenty-five embers.',
   },
 ];
 
-// Kapitlen i ordning, fem per värld. theme = kapitlets eget utseende i themes.js.
-export const CHAPTERS = [
-  // ---------- Trädgården ----------
+// Världarna i ordning. theme = världens eget utseende i themes.js.
+export const WORLDS = [
+  // ---------- Trädgården: värld 1–5 ----------
   {
     name: 'The First Stair', theme: 'garden', blurb: 'Light for the shadows, gloves for the stones.',
     halls: ['Where Moss Remembers', 'The Root Cellar', 'The Gardener’s Gate', 'Under the Willow', 'The Rain Well'],
     beats: {
-      1: [S('The beacon on the mountain has gone out, and every night the dark comes closer to the village.'), S('Its fire was split into five flames, long ago, and hidden in the Vault below. Something down there has taken them.'), N('Five flames. Five thieves. Two of us.'), A('I have carried worse odds up a steeper hill.'), V('TWO MAY ENTER. ONE ALONE MAY NOT.')],
+      1: [S('The beacon on the mountain has gone out, and every night the dark comes closer to the village.'), S('Its fire was split into twenty-five embers, long ago, and hidden in the Vault below. Something in every world down there has taken one.'), N('Twenty-five embers. Twenty-five thieves. Two of us.'), A('I have carried worse odds up a steeper hill.'), V('TWO MAY ENTER. ONE ALONE MAY NOT.')],
       2: [S('On two pedestals lie an old lantern and a pair of stone-mover’s gloves.'), N('Where I shine, shadow turns into floor. Stay close to me.'), A('And nothing made of stone gets to say no to me.'), V('I LEND. I DO NOT GIVE.')],
     },
   },
@@ -164,7 +316,7 @@ export const CHAPTERS = [
     halls: ['Two Empty Pews', 'The Shadow Aisle', 'Nails of the Old Door', 'Stained Silence', 'The First Promise'],
     beats: {
       1: [S('A cathedral without a roof. Torn threads hang from every pillar, some amber, some teal.'), N('Those are our colours.'), A('No. Theirs.'), S('On the altar lie the lantern and the iron ring.')],
-      4: [S('Two names are carved into a bench, with a deep scratch in between.'), A('They got this far. Three flames, just like us.'), N('And then they let go.')],
+      4: [S('Two names are carved into a bench, with a deep scratch in between.'), A('They got this far. Fifteen embers, just like us.'), N('And then they let go.')],
     },
   },
   {
@@ -229,20 +381,23 @@ export const CHAPTERS = [
     halls: ['Breath of the Boiler', 'The Bent Fire', 'The Cracked Kiln', 'The Black Chimney', 'The Last Lever'],
     beats: {
       1: [S('The crystal glows white, and the hammer is too hot to hold by the head.'), N('I point.'), A('I hit.')],
-      4: [N('Four flames. They are humming.'), A('In tune?'), N('Almost.')],
+      4: [A('Is it me, or is the light singing?'), N('It is the embers. They know we are close.')],
     },
   },
   {
-    name: 'Everything You Learned', theme: 'cinder', blurb: 'All six of the first powers. All at once.',
-    halls: ['Beneath the Beacon', 'All Hands', 'The Six Pedestals', 'The Old Masters', 'The Door to the Dark'],
+    name: 'Everything You Learned', theme: 'cinder', every: true, blurb: 'Every world you walked, one last time. At each door the room changes, and so do your powers.',
+    halls: ['Moss, Once More', 'Pages, Once More', 'Brass, Once More', 'Vows, Once More', 'Fire, Once More'],
     beats: {
-      1: [S('Six pedestals stand in a ring. The lantern, the splinter, the thimble. The gloves, the bracelet, the iron ring.'), V('TAKE THEM. ALL OF THEM.'), A('It has never been this generous.'), N('I do not think that is a good sign.')],
-      5: [S('Four flames burn in Nova’s lantern. The fifth is behind this door.'), A('Ready?'), N('Not at all. You?'), A('Same. Let us go.')],
+      1: [S('No pedestals this time. Only a door, and behind it the smell of wet moss.'), N('This is the garden. This is where we started.'), V('WALK IT AGAIN. ALL OF IT. SHOW ME WHAT YOU KEPT.'), A('Look at your hands. They change with every door.')],
+      2: [A('The library. It is still cold.')],
+      3: [N('I missed the ticking.'), A('I did not.')],
+      4: [N('These rooms nearly split us, once.'), A('Nearly.')],
+      5: [S('Twenty-four embers burn in Nova’s lantern. The last one is behind this door.'), A('Ready?'), N('Not at all. You?'), A('Same. Let us go.')],
     },
   },
-].map((c, i) => ({ ...c, world: Math.floor(i / 5), color: WORLDS[Math.floor(i / 5)].color, powers: PAIRS[i] ? { nova: [PAIRS[i][0]], ask: [PAIRS[i][1]] } : WORLDS[4].bossPowers }));
+].map((w, i) => ({ ...w, ...GUARDS[i], region: Math.floor(i / 5), powers: PAIRS[i] ? { nova: [PAIRS[i][0]], ask: [PAIRS[i][1]] } : { nova: [...new Set(PAIRS.filter(Boolean).map((p) => p[0]))], ask: [...new Set(PAIRS.filter(Boolean).map((p) => p[1]))] } }));
 
-// Små samtal mellan salarna: [värld, repliker]
+// Små samtal mellan salarna: [trakt, repliker]. En trakt är fem världar: trädgården, arkivet, urverket, katedralen, glöden.
 export const BANTER = [
   [0, [A('Was that flower looking at us?'), N('Do not wave at it.')]],
   [0, [N('My boots are full of water.'), A('Mine are full of frogs.')]],
@@ -291,8 +446,8 @@ export const BANTER = [
 
 export const EPILOGUE = {
   name: 'The Beacon', theme: 'beacon',
-  hint: 'Stretch the Thread through each of the five crystals to give the fire back to the beacon.',
-  intro: [S('Up through fire, brass, ice and roots, and out into the cold night air.'), S('The great lamp stands dark in the middle of the tower. Around it wait five empty crystals.'), N('Five flames. One Thread.'), A('Together, then. One last time.')],
+  hint: 'Stretch the Thread through each of the five crystals to give the embers back to the beacon.',
+  intro: [S('Up through fire, brass, ice and roots, and out into the cold night air.'), S('The great lamp stands dark in the middle of the tower. Around it wait five empty crystals.'), N('Five embers in each. One Thread.'), A('Together, then. One last time.')],
   outro: [
     S('The beacon takes a breath, and the whole sky turns gold.'), S('Far below, doors open in the village. Someone starts to sing.'), A('So. That was that.'), N('Someone has to keep it burning.'), A('Not alone, though.'), N('No. Never alone.'),
     V('THANK YOU. BOTH OF YOU.'), S('The end. But they say the Vault moves its halls around every night, for whoever comes next.'),
@@ -301,6 +456,10 @@ export const EPILOGUE = {
 
 // Tips som visas med hjälpknappen, ett för varje sorts rum
 export const HINTS = {
+  piston: 'The stone is holding the door open, and it has to go through that door. Nova freezes the open door, and Ask pushes.',
+  smuggle: 'Nova walks through the glass and opens the door from inside. Ask carries the stone in to the plate that is left.',
+  footman: 'Ask dashes over the pit and holds the closet open from the other side. The lamp in there only knows Ask’s colour, so Nova borrows it.',
+  crucible: 'Ask breaks the cracked walls first, then stands on the plate to feed the laser. Nova bends the beam up one shaft and down the other.',
   gloom: 'Nova walks on her side of the glass and lights the shadow path for Ask. Ask’s lever opens Nova’s door.',
   moths: 'One plate each, on either side of the path. Nova’s light must reach both of you, so do not wander off.',
   gate: 'The door closes faster than you can run. One of you opens it from the plate. Nova slips through and freezes it open.',
@@ -377,18 +536,6 @@ export const HINTS = {
   spikerun: 'These spikes never sink on their own. Dash over them and pull the lever.',
   relay: 'Each of you has a lane and an obstacle made for your power. The lever at the end of one lane opens the other.',
 };
-// Det man får veta när bossen vaknar. Resten får man lista ut, eller läsa under Show hint.
-export const BOSS_TIPS = {
-  thorn: 'Three wells feed the roots. Cover them.',
-  rime: 'The Thread goes right through snow. Ice would be another matter, and there is iron in this hall.',
-  clock: 'Only the right colour opens the casing. The key sits in the middle, where the hand cannot reach.',
-  sundered: 'One Thread through both of them, at the same time.',
-  unlit: 'It hides from light, then turns to ice, then to fire. Use what you have learned.',
-};
-export const BOSS_HINTS = {
-  thorn: 'Her roots drink from three wells. Ask: push a stone block onto each well. Nova: light the shadow floor on the way. When the floor cracks, step off the cracks. Once she has wilted, pull the Thread through her heart. The bell puts stuck blocks back.',
-  rime: 'The Thread goes right through him. Lure him onto the mosaic lines. Nova freezes him there, and Ask stands on the far side and pulls an iron crate straight through him.',
-  clock: 'Keep walking ahead of the hand. Nova: Link the terminal with the same colour as the casing. Ask: bridge to the hub while it is open and stand by the key. Freeze stops the hand for a short moment.',
-  sundered: 'Each half hunts one of you, and they block each other’s way. Get both of them between you, so that the Thread goes through both at the same time. Nova can freeze one, Ask can drag one with the Magnet.',
-  unlit: 'It changes shape. Shadow: the Thread only burns it inside Nova’s lantern light. Ice: freeze it and pull a crate through it. Fire: lure it into a laser that Nova wakes with Link. Altar: bridge the moat, bring the lantern, and end it with the Thread.',
-};
+// Det man får veta när väktaren vaknar. Resten får man lista ut, eller läsa under Show hint.
+export const BOSS_TIPS = Object.fromEntries(GUARDS.map((g) => [g.boss, g.tip]));
+export const BOSS_HINTS = Object.fromEntries(GUARDS.map((g) => [g.boss, g.hint]));

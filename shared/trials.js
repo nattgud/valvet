@@ -177,5 +177,6 @@ export const USES = {
   gloom: ['lantern'], moths: ['lantern'], gate: ['freeze'], airlock: ['link'], stepping: ['bridge'], beams: ['magnet'],
   shadow: ['lantern'], chasm: ['bridge'], rubble: ['push'], haul: ['magnet'], sentinel: ['freeze'], lock: ['link'],
   gaps: ['lantern', 'bridge'], spinner: ['freeze'], weights: ['push', 'link'], magnets: ['magnet', 'link'], patrol: ['freeze'], severed: ['push'], ice: ['push'],
+  piston: ['freeze', 'push'], smuggle: ['phase', 'carry'], footman: ['mask', 'dash'], crucible: ['prism', 'smash'],
   ...Object.fromEntries(Object.entries(GIFT_USES).map(([r, a]) => [r, [a]])),
 };

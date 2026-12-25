@@ -1,6 +1,6 @@
 # Valvet
 
-A top-down real-time puzzle adventure for two players online. Nova and Ask have different abilities and must work together to relight five stolen flames and climb to the Beacon. The journey is five worlds of 25 halls and a boss, plus an epilogue. Each world has five chapters, and each chapter lends the players its own pair of powers. Every journey is built from its own seed, so a replay has other halls. You can also play the whole adventure with a bot partner.
+A top-down real-time puzzle adventure for two players online. Nova and Ask have different abilities and must work together to win back twenty-five stolen embers and climb to the Beacon. The journey is 25 worlds of five halls and a boss, plus an epilogue. Every world has its own look, lends the players its own pair of powers, and ends with a boss that only those two powers can beat. The last world walks through one room from each of the other 24, and the powers change at every door. The last boss wears five of the earlier bosses, each with its own hall and powers, before it shows its own form. Every journey is built from its own seed, so a replay has other halls. You can also play the whole adventure with a bot partner.
 
 - **Roadmap:** [ROADMAP.md](ROADMAP.md)
 
@@ -35,10 +35,11 @@ When a TV is connected, each player chooses *Play on the TV* (the phone becomes 
 ```
 shared/sim.js        The game simulation (runs on the server, in the client and in the editor)
 shared/adventure.js  The journey: which hall, boss and powers belong to each stage of a seed
-shared/story.js      Chapters, dialogue, boss hints and the ending
+shared/story.js      Worlds, bosses, dialogue, boss hints and the ending
 shared/rooms.js      The puzzle rooms that halls are built from, each with its own solution
 shared/trials.js     Rooms that need a certain power
-shared/arenas.js     The boss halls
+shared/arenas.js     The first boss halls
+shared/foes.js       The other twenty bosses: behaviour, hall and the bot's tactics
 shared/bosses.js     How each boss moves, attacks and is beaten
 shared/duel.js       How the bot fights each boss
 shared/bot.js        The bot partner

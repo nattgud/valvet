@@ -4,7 +4,7 @@ import { Input } from './input.js';
 import { sfx, unlockAudio, isMuted, setMuted, isMusicOn, setMusicOn, setMusicMood, setMusicDucked } from './audio.js';
 import { NetSession, LocalSession, WatchSession, connect, call } from './session.js';
 import { Sim, ABILITIES, ROLE_ABILITIES, ROLE_NAMES } from '../shared/sim.js';
-import { makeStage, markFor, stageInfo, stageOf, powersAt, migrateRun, WORLDS, CHAPTERS, HALLS, PARTS, PER, LAST, STAGES } from '../shared/adventure.js';
+import { makeStage, markFor, stageInfo, powersAt, migrateRun, WORLDS, HALLS, PER, LAST, STAGES } from '../shared/adventure.js';
 import { BOSS_TIPS } from '../shared/story.js';
 import { VERSION } from './config.js';
 import { watchUpdates, checkUpdate, applyUpdate, updateReady, canReload, reloadNow } from './update.js';
@@ -64,7 +64,11 @@ const FAIL = {
   stomp: 'No pillars close enough to feel it.',
 };
 const DEATH = { laser: 'got burned by a laser beam', sentry: 'got caught by a sentry', fall: 'fell into the darkness', shade: 'was swallowed by a Shade', boss: 'was struck down', mist: 'stepped on a stone that was not there', spike: 'was caught by the spikes' };
-const BOSS_DEATH = { thorn: 'was caught by the roots', rime: 'was touched by the frost', clock: 'was struck by the hand', sundered: 'was caught by a mask', unlit: 'was swallowed by the dark' };
+const BOSS_DEATH = { thorn: 'was caught by the roots', rime: 'was touched by the frost', clock: 'was struck by the hand', sundered: 'was caught by a mask', unlit: 'was swallowed by the dark',
+  magpie: 'was pecked by the Queen', toad: 'met the tongue', bull: 'was run down', duke: 'was caught by the Duke', worm: 'was read to pieces', librarian: 'was hit by a heavy book', yeti: 'was sat on',
+  angler: 'became bait', maestro: 'stood in the spotlight', jack: 'was caught by the sparks', judge: 'was found guilty', fencer: 'met the blade', rose: 'was hit by a splinter', mimic: 'was bitten',
+  cantor: 'was heard', candle: 'was burned by wax', train: 'was on the track', kiln: 'was scorched', drake: 'was singed', smith: 'was under the hammer' };
+const POWERS_ALL = 3; // fler än så ryms inte i en rad: då är det den sista världen
 const bossOf = (sim) => sim.ents.find((x) => x.type === 'boss');
 const WHO = { nova: 'Nova', ask: 'Ask', story: 'Narrator', vault: 'The Vault' };
 
@@ -127,7 +131,7 @@ async function loadStage(ref) {
 }
 
 // Spelarens resa: fröet bestämmer salarna, stage är nästa etapp. Den sparas i webbläsaren.
-const newRun = () => ({ v: 2, seed: 1 + Math.floor(Math.random() * 1e9), stage: 0, time: 0, falls: 0, shards: 0 });
+const newRun = () => ({ v: 3, seed: 1 + Math.floor(Math.random() * 1e9), stage: 0, time: 0, falls: 0, shards: 0 });
 function run() {
   const old = store.get('run', null);
   let r = migrateRun(old);
@@ -147,14 +151,14 @@ function cleared(ref, stats) {
   saveRun({ ...r, seed: ref.seed, stage: ref.stage + 1, time: r.time + stats.time, falls: r.falls + stats.deaths, shards: r.shards + stats.shards });
   if (ref.stage === LAST) store.set('finished', store.get('finished', 0) + 1);
 }
-const flame = (c, lit) => `<i class="flame${lit ? ' lit' : ''}" style="--c:${c.color}" title="The ${c.flame} Flame"></i>`;
-const flames = (stage) => `<div class="flames">${WORLDS.map((c, i) => flame(c, stage > i * PER + HALLS)).join('')}</div>`;
-const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+// Glöderna: en för varje boss, i världens färg
+const ember = (c, lit) => `<i class="ember${lit ? ' lit' : ''}" style="--c:${c.color}"></i>`;
+const embers = (stage) => `<div class="embers">${WORLDS.map((c, i) => ember(c, stage > i * PER + HALLS)).join('')}</div>`;
 const openWorlds = new Set(); // världar som är utfällda på kartan
-// Kapitlets krafter: Novas i bärnsten, Asks i turkost
-const powerIcons = (own) => ['nova', 'ask'].map((r) => own[r].map((a) => `<i class="pw ${r}" title="${ABILITIES[a].name}: ${esc(ABILITIES[a].desc)}">${ICONS[a]}</i>`).join('')).join('');
+// Världens krafter: Novas i bärnsten, Asks i turkost
+const powerIcons = (own) => (own.nova.length > POWERS_ALL ? '' : ['nova', 'ask'].map((r) => own[r].map((a) => `<i class="pw ${r}" title="${ABILITIES[a].name}: ${esc(ABILITIES[a].desc)}">${ICONS[a]}</i>`).join('')).join(''));
 
-// Kartan: fem världar med fem kapitel om fem salar och en boss var, och Fyren längst ner. Bara världen man är i är utfälld.
+// Kartan: 25 världar med fem salar och en boss var, och Fyren längst ner. Bara världen man är i är utfälld.
 function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled }) {
   const done = r.stage > LAST, at = Math.min(r.stage, LAST), info = stageInfo(at), pick = selected ?? -1;
   el.innerHTML = '';
@@ -167,7 +171,7 @@ function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled
     b.onclick = () => onPick(stage);
     return b;
   };
-  add('div', 'q-top' + (done ? ' won' : ''), `${flames(r.stage)}<b>${done ? 'The beacon is burning' : info.end ? 'The Beacon' : info.boss ? WORLDS[info.world].bossName : CHAPTERS[info.chapter].name}</b><small>${done ? 'Start again, and the Vault has moved all its halls.' : info.label}</small>`);
+  add('div', 'q-top' + (done ? ' won' : ''), `${embers(r.stage)}<b>${done ? 'The beacon is burning' : info.end ? 'The Beacon' : WORLDS[info.world].name}</b><small>${done ? 'Start again, and the Vault has moved all its halls.' : info.label}</small>`);
   if (onGo) {
     const b = add('button', 'primary', done ? 'New journey' : r.stage ? goLabel || 'Continue' : 'Begin the journey');
     b.onclick = () => (done ? onNew() : onGo(at));
@@ -181,7 +185,7 @@ function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled
     head.className = 'ch-head';
     head.disabled = !open;
     head.setAttribute('aria-expanded', full);
-    head.innerHTML = `${flame(w, r.stage > from + HALLS)}<div><small>World ${ROMAN[i]}</small><b>${open ? w.name : '? ? ?'}</b></div><span>${open ? `${Math.max(0, Math.min(PER, r.stage - from))}/${PER}` : '🔒'}</span>`;
+    head.innerHTML = `${ember(w, r.stage > from + HALLS)}<div><small>World ${i + 1}</small><b>${open ? w.name : '? ? ?'}</b></div><span>${open ? `${Math.max(0, Math.min(PER, r.stage - from))}/${PER}` : '🔒'}</span>`;
     head.onclick = () => {
       const k = i === show ? -i - 1 : i;
       if (openWorlds.has(k)) openWorlds.delete(k); else openWorlds.add(k);
@@ -189,17 +193,14 @@ function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled
     };
     d.appendChild(head);
     if (!full) return;
-    for (let k = i * PARTS; k < (i + 1) * PARTS; k++) {
-      const c = CHAPTERS[k], first = stageOf(k), known = r.stage >= first, part = document.createElement('div');
-      part.className = 'part' + (known ? '' : ' shut');
-      part.innerHTML = `<div class="pt-head"><b>${k + 1}. ${known ? c.name : '? ? ?'}</b><span>${known ? powerIcons(c.powers) : ''}</span></div>`;
-      const row = document.createElement('div');
-      row.className = 'path';
-      for (let h = 0; h < PARTS; h++) row.appendChild(node(first + h, '', String((first % PER) + h + 1), known ? `Hall ${(first % PER) + h + 1}` : 'Locked'));
-      part.appendChild(row);
-      d.appendChild(part);
-    }
-    d.appendChild(node(from + HALLS, 'boss', `☠ <small>${r.stage >= from + HALLS ? w.bossName : 'Hall of the ' + w.flame + ' Flame'}</small>`, w.bossName));
+    const row = document.createElement('div');
+    row.className = 'path';
+    for (let h = 0; h < HALLS; h++) row.appendChild(node(from + h, '', String(h + 1), `Hall ${h + 1}`));
+    const met = r.stage >= from + HALLS;
+    row.appendChild(node(from + HALLS, 'boss', '☠', met ? w.bossName : 'The boss'));
+    d.insertAdjacentHTML('beforeend', `<div class="pt-head"><p>${esc(w.blurb)}</p><span>${powerIcons(w.powers)}</span></div>`);
+    d.appendChild(row);
+    d.insertAdjacentHTML('beforeend', `<p class="foe">☠ ${met ? esc(w.bossName) : 'Someone is waiting behind the last door'}</p>`);
   });
   const end = add('div', 'chapter end' + (r.stage >= LAST ? '' : ' shut'));
   end.style.setProperty('--c', '#ffe9a8');
@@ -308,27 +309,28 @@ function startNet(d) {
   else { closeDialog(); titleCard(); }
 }
 
-// När en sal börjar visas dess namn, och ett helt kapitelkort i kapitlets första sal.
+// När en sal börjar visas dess namn, och ett helt världskort i världens första sal.
 // Den som just hittat en ny kraft får veta vad den gör.
 function titleCard() {
   const ref = app.ref, el = $('#title-card'), s = app.session;
   if (ref?.type !== 'quest' || !s) return;
-  const i = stageInfo(ref.stage), w = WORLDS[i.world], c = CHAPTERS[i.chapter], first = i.h === 1, big = first || i.boss || i.end;
+  const i = stageInfo(ref.stage), w = WORLDS[i.world], first = i.h === 1, big = first || i.boss || i.end;
   const own = powersAt(ref.stage), role = s.watch ? null : s.player.role;
   el.className = big ? 'big' : '';
   el.style.setProperty('--c', w?.color || '#ffe9a8');
   el.innerHTML = i.end ? '<small>Epilogue</small><b>The Beacon</b>'
-    : first ? `<small>${i.n === 1 ? `World ${ROMAN[i.world]} · ${esc(w.name)}` : `Chapter ${i.chapter + 1}`}</small><b>${esc(c.name)}</b><i>${esc(c.blurb)}</i><div class="pws">${powerIcons(own)}</div>`
-    : i.boss ? `<small>World ${ROMAN[i.world]} · The ${w.flame} Flame</small><b>${esc(w.bossName)}</b><div class="pws">${powerIcons(own)}</div>`
-    : `<small>Hall ${i.n} of ${HALLS}</small><b>${esc(s.sim.level.name)}</b>`;
+    : first ? `<small>World ${i.world + 1} of ${WORLDS.length}</small><b>${esc(w.name)}</b><i>${esc(w.blurb)}</i><div class="pws">${powerIcons(own)}</div>`
+    : i.boss ? `<small>World ${i.world + 1} · Boss</small><b>${esc(w.bossName)}</b>${w.every ? '<i>Five old faces, and then its own.</i>' : `<div class="pws">${powerIcons(own)}</div>`}`
+    : `<small>Hall ${i.h} of ${HALLS}</small><b>${esc(s.sim.level.name)}</b>`;
   el.hidden = true; void el.offsetWidth; el.hidden = false;
   clearTimeout(app.cardT);
   app.cardT = setTimeout(() => { el.hidden = true; }, 3600);
-  // Kapitlets krafter förklaras när det börjar, var och en för den som bär den
+  // Världens krafter förklaras när den börjar, var och en för den som bär den
   if (!big || i.end || i.boss) return; // bossen har ett eget tips, och kortet visar krafternas ikoner
   if (ref.stage > 0) sfx('relic');
   const mine = role ? own[role] : [];
-  if (mine.length === 1) toast(`Your power here: ${ABILITIES[mine[0]].name}. ${ABILITIES[mine[0]].desc}`, 'tip');
+  if (mine.length > POWERS_ALL) toast('Your power changes at every door. Keep an eye on your button.', 'tip');
+  else if (mine.length === 1) toast(`Your power here: ${ABILITIES[mine[0]].name}. ${ABILITIES[mine[0]].desc}`, 'tip');
   else if (mine.length) toast(`Your powers here: ${mine.map((a) => ABILITIES[a].name).join(', ')}.`, 'tip');
 }
 
@@ -373,7 +375,7 @@ async function nextLocal() {
 
 // Laddar den nya versionen och fortsätter i samma sal efteråt
 function updateAndResume(ref) {
-  try { sessionStorage.setItem('valvet.resume', JSON.stringify({ ...ref, v: 2 })); } catch {}
+  try { sessionStorage.setItem('valvet.resume', JSON.stringify({ ...ref, v: 3 })); } catch {}
   reloadNow();
 }
 function takeSession(k) {
@@ -387,6 +389,7 @@ function setupLevelUI() {
   $('#toasts').textContent = ''; // råd från förra salen gäller inte här
   const s = app.session;
   app.bossFalls = 0;
+  app.rooms = new Set([0]);
   setMusicMood(s.sim.ents.some((e) => e.type === 'boss') ? 'boss' : s.sim.level.dark ? 'dark' : 'play', [...(s.sim.level.name || '')].reduce((a, c) => a + c.charCodeAt(0), 0));
   $('#hud-level').textContent = s.sim.level.name;
   if (s.watch) { app.pings = []; app.emotes = {}; app.abBtns = []; app.abList = []; $('#botbar').hidden = true; updateHud(true); return; }
@@ -404,6 +407,32 @@ function setupLevelUI() {
   updateHud(true);
 }
 
+// Vilka krafter som gäller just nu: salen i sista striden, och rummet i den sista världen
+const kitOf = (s) => `${s.sim.act}:${s.sim.zoneAt(s.player)}:${s.bot ? s.sim.zoneAt(s.sim.players[s.bot.i]) : 0}`;
+function newKit(s) {
+  const was = (app.kit || '').split(':'), now = kitOf(s).split(':'), z = s.sim.scene.zones, i = +now[1];
+  buildAbilities();
+  if (s.bot) buildBotBar();
+  if (!z || was[1] === now[1]) return;
+  sfx('relic');
+  if (app.rooms.has(i)) return; // ett rum presenteras bara en gång
+  app.rooms.add(i);
+  const w = WORLDS[z.worlds[i]], a = s.sim.powers(s.player)[0];
+  toast(`${w.name}. ${ABILITIES[a].name}: ${ABILITIES[a].desc}`, 'tip');
+}
+// Det mörka tar ett nytt ansikte: nytt rum, nya krafter
+function newAct(s) {
+  const sim = s.sim, b = sim.boss, last = !sim.more, el = $('#title-card');
+  renderer.newScene();
+  if (!s.watch) { buildAbilities(); if (s.bot) buildBotBar(); }
+  const w = WORLDS.find((q) => q.boss === b.kind);
+  el.className = 'big';
+  el.style.setProperty('--c', last ? '#c9b8ff' : w.color);
+  el.innerHTML = `<small>${last ? 'No faces left' : `Face ${sim.act + 1} of ${sim.level.acts.length - 1}`}</small><b>${esc(w.bossName)}</b><div class="pws">${powerIcons(sim.scene.abilities)}</div>`;
+  el.hidden = true; void el.offsetWidth; el.hidden = false;
+  clearTimeout(app.cardT);
+  app.cardT = setTimeout(() => { el.hidden = true; }, 3600);
+}
 function buildAbilities() {
   const s = app.session;
   const p = s.player;
@@ -411,7 +440,8 @@ function buildAbilities() {
   el.innerHTML = '';
   app.abBtns = [];
   app.abList = [];
-  for (const a of s.sim.level.abilities[p.role]) {
+  app.kit = kitOf(s);
+  for (const a of s.sim.powers(p)) {
     const info = ABILITIES[a];
     if (info.passive) {
       const tag = document.createElement('div');
@@ -454,6 +484,7 @@ function updateHud(force) {
     shardChip(sim);
     return;
   }
+  if (app.kit !== kitOf(s)) newKit(s);
   for (const ab of app.abBtns) {
     const info = ABILITIES[ab.a];
     const left = Math.max(0, (p.cd[ab.a] || 0) - sim.time);
@@ -499,7 +530,7 @@ function handleEvents(evs) {
         sfx('die');
         toast(`${name(e.p)} ${(e.why === 'boss' && BOSS_DEATH[bossOf(s.sim)?.kind]) || DEATH[e.why] || 'fell'}.`, 'warn');
         // Den som kämpar länge med en boss får hela taktiken förklarad
-        if (e.why === 'boss' && ++app.bossFalls % 5 === 3 && s.sim.level.hint) toast(s.sim.level.hint, 'tip');
+        if (e.why === 'boss' && ++app.bossFalls % 5 === 3 && s.sim.scene.hint) toast(s.sim.scene.hint, 'tip');
         if (e.p === me) navigator.vibrate?.(120);
         break;
       case 'respawn':
@@ -574,7 +605,25 @@ function handleEvents(evs) {
       case 'shatter': renderer.addFx('burst', e.x, e.y, '#dff6ff'); renderer.addFx('burst', e.x, e.y, '#8fd8ff'); sfx('shatter'); break;
       case 'clang': renderer.addFx('dust', e.x, e.y); sfx('clang'); toast('The crate goes straight through. Nova has to freeze it first.'); break;
       case 'sear': renderer.addFx('dust', e.x, e.y); if (performance.now() - (app.searT || 0) > 180) { app.searT = performance.now(); sfx('sear'); } break;
+      case 'foeOpen': renderer.addFx('ring', e.x, e.y, '#ffe27a'); sfx('foeOpen'); break;
+      case 'foeNo':
+        renderer.addFx('dust', e.x, e.y);
+        if (performance.now() - (app.noT || 0) > 900) { app.noT = performance.now(); sfx('clang'); toast('That did nothing. It has to be open first.'); }
+        break;
+      case 'chip': renderer.addFx(e.g ? 'ring' : 'dust', e.x, e.y, COLORS.ask); sfx(e.g ? 'clang' : 'chip'); break;
+      case 'slam': renderer.addFx('dust', e.x, e.y); renderer.addFx('ring', e.x, e.y, '#d9d2c0'); sfx('stomp'); break;
+      case 'lock': renderer.addFx('ring', e.x, e.y, '#ff5f6d'); sfx('lock'); break;
+      case 'gulp': renderer.addFx('dust', e.x, e.y); sfx('gulp'); break;
+      case 'face': renderer.addFx('ring', e.x, e.y, e.f ? COLORS.ask : COLORS.nova); sfx('veils'); break;
       case 'home': renderer.addFx('ring', e.x, e.y, '#ff6fa8'); sfx('home'); break;
+      case 'faceFall':
+        for (const [dx, dy] of [[0, 0], [-0.6, 0.3], [0.6, -0.3]]) renderer.addFx('burst', e.x + dx, e.y + dy, '#a98bff');
+        renderer.addFx('ring', e.x, e.y, '#a98bff');
+        sfx('sever'); navigator.vibrate?.([60, 40, 120]);
+        toast(s.sim.act === s.sim.level.acts.length - 2 ? 'The last face breaks.' : 'The face breaks.', 'boss');
+        { const f = $('#fade'); f.hidden = true; void f.offsetWidth; f.hidden = false; clearTimeout(app.fadeT); app.fadeT = setTimeout(() => { f.hidden = true; }, 3400); }
+        break;
+      case 'act': newAct(s); sfx('bossWake'); break;
       case 'bossDead':
         for (const [dx, dy] of [[0, 0], [-0.7, 0.3], [0.7, -0.3], [0, -0.8]]) renderer.addFx('burst', e.x + dx, e.y + dy, '#ffe9b0');
         renderer.addFx('ring', e.x, e.y, '#ffd36b');
@@ -582,7 +631,7 @@ function handleEvents(evs) {
         toast('The way is open.', 'boss');
         break;
       default:
-        if (['crystalOff', 'wake', 'bossAim', 'lantern', 'lever', 'mirror', 'plateOn', 'plateOff', 'doorOpen', 'doorClose', 'bridgeEnd', 'echoEnd'].includes(e.t)) sfx(e.t);
+        if (['bolt', 'crystalOff', 'wake', 'bossAim', 'lantern', 'lever', 'mirror', 'plateOn', 'plateOff', 'doorOpen', 'doorClose', 'bridgeEnd', 'echoEnd'].includes(e.t)) sfx(e.t);
     }
   }
 }
@@ -683,13 +732,12 @@ function renderDialog() {
     $('#dlg-text').className = line.who === 'vault' ? 'vault' : '';
   } else {
     $('#dlg-avatar').className = 'avatar vault';
-    const left = q && !q.end ? PARTS - q.h : 0, w = q && WORLDS[q.world], next = q && CHAPTERS[q.chapter + 1];
-    $('#dlg-who').textContent = d.kind === 'hint' ? 'Hint' : q ? `Hall ${q.n} of ${HALLS} cleared` : 'Level complete';
+    const left = q && !q.end ? HALLS - q.h : 0, w = q && WORLDS[q.world];
+    $('#dlg-who').textContent = d.kind === 'hint' ? 'Hint' : q ? `Hall ${q.h} of ${HALLS} cleared` : 'Level complete';
     $('#dlg-text').textContent = d.kind === 'hint' ? d.text
       : !q ? 'Well done, you made it through the hall together!'
-      : left ? `${left} ${left > 1 ? 'halls' : 'hall'} left in ${CHAPTERS[q.chapter].name}.`
-      : q.n === HALLS ? `Only one door left. Behind it waits ${w.bossName}.`
-      : `${CHAPTERS[q.chapter].name} is behind you. The Vault takes its powers back and lends you two new ones for ${next.name}.`;
+      : left ? `${left} ${left > 1 ? 'halls' : 'hall'} left in ${w.name}.`
+      : `Only one door left. Behind it waits ${w.bossName}.`;
     $('#dlg-text').className = d.kind === 'hint' ? 'hint' : '';
   }
   $('#dlg-step').textContent = d.lines.length > 1 ? `${d.i + 1} / ${d.lines.length}` : '';
@@ -697,8 +745,8 @@ function renderDialog() {
   if (showStats) {
     const st = d.stats, all = q?.end && !app.tv ? run() : null;
     if (all && !d.sung) { d.sung = true; sfx('finale'); }
-    $('#dlg-stats').innerHTML = all ? `${flames(STAGES)}<div><b>${fmtTime(all.time)}</b><small>Whole journey</small></div><div><b>${all.falls}</b><small>Falls</small></div><div><b>${all.shards}</b><small>Shards</small></div>` :
-      (q?.boss || q?.end ? flames(app.ref.stage + 1) : '') + `<div><b>${fmtTime(st.time)}</b><small>Time</small></div><div><b>${st.deaths}</b><small>Falls</small></div>` +
+    $('#dlg-stats').innerHTML = all ? `${embers(STAGES)}<div><b>${fmtTime(all.time)}</b><small>Whole journey</small></div><div><b>${all.falls}</b><small>Falls</small></div><div><b>${all.shards}</b><small>Shards</small></div>` :
+      (q?.boss || q?.end ? embers(app.ref.stage + 1) : '') + `<div><b>${fmtTime(st.time)}</b><small>Time</small></div><div><b>${st.deaths}</b><small>Falls</small></div>` +
       (st.total ? `<div><b>${st.shards}/${st.total}</b><small>Shards</small></div>` : '');
   }
   const btn = $('#dlg-next');
@@ -706,7 +754,7 @@ function renderDialog() {
   if (!atEnd) btn.textContent = 'Continue';
   else if (d.kind === 'intro') btn.textContent = 'We are ready!';
   else if (d.kind === 'hint') btn.textContent = 'Close';
-  else btn.textContent = d.hasNext ? (q?.boss ? (q.world < WORLDS.length - 1 ? 'Next world' : 'Climb to the beacon') : q?.n === HALLS ? 'Face the boss' : q?.h === PARTS ? 'Next chapter' : 'Next hall') : app.test ? 'To the editor' : q?.end ? 'The end' : 'Done';
+  else btn.textContent = d.hasNext ? (q?.boss ? (q.world < WORLDS.length - 1 ? 'Next world' : 'Climb to the beacon') : q?.h === HALLS ? 'Face the boss' : 'Next hall') : app.test ? 'To the editor' : q?.end ? 'The end' : 'Done';
   status('#dlg-wait', '');
   if (atEnd && d.waiting) waitingText();
   if (app.tv) {
@@ -787,7 +835,7 @@ function updateLobby() {
   const q = r.ref.type === 'quest';
   // Rollkorten visar krafterna i kapitlet som är valt
   const own = q ? powersAt(r.ref.stage) : null;
-  for (const role of ['nova', 'ask']) $('#lb-pw-' + role).textContent = own ? own[role].map((a) => ABILITIES[a].name).join(' · ') : '';
+  for (const role of ['nova', 'ask']) $('#lb-pw-' + role).textContent = !own ? '' : own[role].length > POWERS_ALL ? 'A new power at every door' : own[role].map((a) => ABILITIES[a].name).join(' · ');
   // Värden väljer på sin egen karta. Medspelaren ser var resan börjar.
   questMap($('#lb-levels'), {
     run: r.host || !q ? run() : { ...r.ref },
@@ -974,7 +1022,7 @@ $('#ps-update').onclick = () => updateAndResume(app.ref);
 $('#ps-resume').onclick = () => { $('#scr-pause').hidden = true; };
 $('#ps-hint').onclick = () => {
   $('#scr-pause').hidden = true;
-  const h = app.session?.sim.level.hint;
+  const s = app.session, z = s?.sim.scene.zones, h = (z && s.player && z.hints[s.sim.zoneAt(s.player)]) || s?.sim.scene.hint;
   showStory([], 'hint', { text: h || 'No hint for this level. Talk to each other and experiment!' });
 };
 $('#ps-restart').onclick = () => {
@@ -1039,7 +1087,7 @@ function buildBotBar() {
   const el = $('#bot-abs');
   el.innerHTML = '';
   app.botAbs = [];
-  for (const a of s.sim.level.abilities[role]) {
+  for (const a of s.sim.powers(s.sim.players[bot.i])) {
     const info = ABILITIES[a];
     if (info.passive) continue;
     const b = document.createElement('button');
@@ -1252,7 +1300,7 @@ function frame(now) {
     if (p.alive && playing) {
       const it = sim.interactTarget(p);
       if (it) aims.push({ x: it.x + 0.5, y: it.y + 0.5, color: AIM_COLORS.interact });
-      for (const a of sim.level.abilities[p.role]) {
+      for (const a of sim.powers(p)) {
         const ready = (p.cd[a] || 0) <= sim.time;
         if (a === 'bridge') { const t = sim.bridgeTiles(p); if (ready && t.length) { bridgePreview = t; app.targets.bridge = true; } continue; }
         if (!AIM_COLORS[a] || !ready) continue;

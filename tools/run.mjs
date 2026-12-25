@@ -120,7 +120,7 @@ export function run(sim, cmds, log) {
           v = bots[0].approach(Math.floor(asleep.px), Math.floor(asleep.py));
         }
         step(sim, { 0: v, 1: bots[1].update(DT) });
-        if ((t += DT) > 300) throw new Error('The fight never ended (' + log() + ')' + (sim.boss ? ' boss ' + sim.boss.mode + ' layer ' + sim.boss.layer : ''));
+        if ((t += DT) > 300 * (sim.level.acts?.length || 1)) throw new Error('The fight never ended (' + log() + ')' + (sim.boss ? ' boss ' + sim.boss.mode + sim.boss.kind + ' layer ' + sim.boss.layer : ''));
       }
     } else throw new Error('Unknown command ' + op);
   }

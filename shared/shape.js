@@ -63,6 +63,7 @@ export function fold(strip, bends = [], { flipX = false, flipY = false, transpos
     if (e.dir) r.dir = dir(e.x, e.dir);
     if (e.orient) r.orient = or(e.x, e.orient);
     if (e.altar) r.altar = pt(...e.altar);
+    if (e.spots) r.spots = e.spots.map(([a, b, ...rest]) => [...pt(a, b), ...rest]);
     if (e.to) r.to = pt(e.to[0], e.to[1], seg(e.x));
     return r;
   };

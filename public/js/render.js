@@ -2,6 +2,7 @@
 import { LANTERN_R, PLAYER_R, ABILITIES } from '../shared/sim.js';
 import { BOSSES } from '../shared/bosses.js';
 import { drawAdventureBoss, drawWell } from './bossart.js';
+import { drawVent, drawHeart, drawChime } from './foeart.js';
 import { themeOf } from './themes.js';
 
 // Äldre webbläsare (t.ex. på Chromecast) saknar roundRect. Utan den kraschar ritningen.
@@ -244,6 +245,9 @@ export class Renderer {
   }
 
   // Tilestorlek och kamera. I helbildsläge (eller i editorn) syns hela banan.
+  // En ny sal i sista striden: allt som gled mjukt från en plats till en annan börjar om
+  newScene() { this.disp.clear(); this.walk?.clear(); this.cam.init = false; this.parts = []; }
+
   layout(sim, focus, opts = {}) {
     // inset = det som täcks av knappar på små skärmar. Banan får rullas förbi kanten så att spelaren aldrig göms där.
     const { l = 0, r = 0, t = 0, b = 0, soft } = opts.inset || {};
@@ -420,7 +424,7 @@ export class Renderer {
   // ---------- Statiskt lager (rutor) ----------
   buildStatic(sim) {
     const ts = this.ts * this.dpr;
-    const key = `${sim.rev}:${sim.w}x${sim.h}:${ts.toFixed(2)}:${sim.tiles.length}`;
+    const key = `${sim.act || 0}:${sim.rev}:${sim.w}x${sim.h}:${ts.toFixed(2)}:${sim.tiles.length}`;
     // Ny simulering (t.ex. efter en ändring i editorn) ritas alltid om, även om rev råkar vara samma
     if (key === this.staticKey && this.staticSim === sim) return;
     this.staticKey = key;
@@ -433,13 +437,19 @@ export class Renderer {
     c.width = Math.ceil(sim.w * ts);
     c.height = Math.ceil(sim.h * ts);
     const g = c.getContext('2d');
-    const T = this.theme = themeOf(sim.level);
+    const L = sim.scene || sim.level, T = themeOf(L), rooms = L.zones && L.zones.themes.map((theme, i) => themeOf({ theme, name: L.name + i }));
+    this.track = L.entities?.some((e) => e.kind === 'train');
     g.fillStyle = T.bg;
     g.fillRect(0, 0, c.width, c.height);
-    for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) this.drawTile(g, sim, x, y, ts);
+    // I den sista världen har varje rum golv och murar från sin egen värld
+    for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) {
+      this.theme = rooms ? rooms[L.zones.rows[y][x]] || T : T;
+      this.drawTile(g, sim, x, y, ts);
+    }
+    this.theme = T;
     // Facklor på murar som vetter mot golv (inte på mörka banor, där ljuset är en del av pusslet)
     this.torches = [];
-    if (!sim.level.dark) {
+    if (!(sim.scene || sim.level).dark) {
       for (let y = 0; y < sim.h - 1; y++) for (let x = 1; x < sim.w - 1; x++) {
         if (sim.tile(x, y) !== '#' || sim.tile(x, y + 1) !== '.' || (x + y * 2) % 5 !== 2 || hash(x * 3, y * 5) > 0.55) continue;
         if (this.torches.some((t) => Math.abs(t.x - x) < 3 && t.y === y)) continue;
@@ -477,7 +487,7 @@ export class Renderer {
     const ts = this.ts;
     const lim = 4096; // största texturen äldre grafikkretsar klarar
     const px = Math.min(Math.min(2, window.devicePixelRatio || 1) * ts, lim / sim.w, lim / sim.h);
-    const key = `${sim.rev}:${sim.w}x${sim.h}:${px.toFixed(2)}:${ts.toFixed(2)}:${sim.tiles.length}`;
+    const key = `${sim.act || 0}:${sim.rev}:${sim.w}x${sim.h}:${px.toFixed(2)}:${ts.toFixed(2)}:${sim.tiles.length}`;
     if (key === this.layerKey && this.layerSim === sim) return;
     this.layerKey = key; this.layerSim = sim;
     const [a, b] = this.layers;
@@ -640,6 +650,16 @@ export class Renderer {
       if (dry(x + 1, y)) g.fillRect(px + ts - e, py, e, S);
       if (dry(x, y - 1)) g.fillRect(px, py, S, e);
       if (dry(x, y + 1)) g.fillRect(px, py + ts - e, S, e);
+    } else if (t === '%' && this.track) {
+      // Nattågets räls: slipers tvärs under två skenor
+      const R = (a, b) => sim.tile(a, b) === '%', h = R(x - 1, y) || R(x + 1, y), u = R(x, y - 1) || R(x, y + 1), box = (a, b, w, l) => g.fillRect(px + ts * a, py + ts * b, ts * w, ts * l);
+      g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(px, py, S, S);
+      g.fillStyle = '#5b3f28';
+      for (const q of [0.06, 0.39, 0.72]) { if (u && !h) box(0.08, q, 0.84, 0.2); else box(q, 0.08, 0.2, 0.84); }
+      g.fillStyle = '#b9c2d6';
+      const l = R(x - 1, y) ? 0 : 0.22, r = R(x + 1, y) ? 1 : 0.78, a = R(x, y - 1) ? 0 : 0.22, b = R(x, y + 1) ? 1 : 0.78;
+      if (h) for (const q of [0.22, 0.7]) box(l, q, r - l + 0.02, 0.08);
+      if (u) for (const q of [0.22, 0.7]) box(q, a, 0.08, b - a + 0.02);
     } else if (t === '%') {
       // Mosaik: rutmönster som tydligt skiljer sig från vanligt golv
       g.fillStyle = (x + y) % 2 ? '#6d4690' : '#49306c'; g.fillRect(px, py, S, S);
@@ -993,7 +1013,7 @@ export class Renderer {
     if (o.editor) for (const s of o.spawns || []) this.drawPlayer(ctx, { role: s.role, x: s.x + 0.5, y: s.y + 0.5, dir: [0, 1], alive: true, lantern: false }, 0, false);
 
     // Tråden mellan spelarna
-    if (!o.editor && !sim.level.dark) this.drawThread(ctx, sim, o, dt);
+    if (!o.editor && !(sim.scene || sim.level).dark) this.drawThread(ctx, sim, o, dt);
 
     // Laser
     for (const b of sim.beams) this.drawBeam(ctx, b.pts);
@@ -1001,7 +1021,7 @@ export class Renderer {
     // Spelare
     if (!o.editor) {
       sim.players.forEach((p, i) => {
-        if (!p.alive) return;
+        if (!p.alive || sim.swallowed?.(p)) return; // i magen på en reliklåda syns ingen
         const pos = i === o.me ? { x: p.x, y: p.y } : this.smooth('p' + i, p.x, p.y, dt, o.smoothRate || 22);
         this.drawPlayer(ctx, { ...p, x: pos.x, y: pos.y, faded: p.ghost > sim.time, masked: p.mask > sim.time, load: p.carry && sim.ents.find((e) => e.id === p.carry) }, i, i === o.me);
         const left = Math.max(p.ghost || 0, p.mask || 0) - sim.time;
@@ -1013,11 +1033,11 @@ export class Renderer {
 
     for (const a of o.aims || []) this.drawAim(ctx, a.x, a.y, a.color, a.path);
 
-    if (sim.level.dark && !o.editor) { this.drawDark(ctx, sim, o); this.drawThread(ctx, sim, o, dt); }
+    if ((sim.scene || sim.level).dark && !o.editor) { this.drawDark(ctx, sim, o); this.drawThread(ctx, sim, o, dt); }
     this.drawFx(ctx, dt);
     if (!o.editor) {
       if (!this.lite) this.drawGlow(ctx, sim, o);
-      if (!o.noMotes) this.drawMotes(ctx, sim, dt, sim.level.dark);
+      if (!o.noMotes) this.drawMotes(ctx, sim, dt, (sim.scene || sim.level).dark);
       if (!o.noVignette) this.drawVignette(ctx);
     }
     if (o.editor && o.drawEditor) o.drawEditor(ctx, this);
@@ -1126,6 +1146,8 @@ export class Renderer {
     switch (e.type) {
       case 'plate': {
         if (e.well) { drawWell(this, ctx, e, cx, cy); break; }
+        if (e.vent) { drawVent(this, ctx, e, cx, cy); break; }
+        if (e.heart) { drawHeart(this, ctx, e, cx, cy); break; }
         const col = channelColor(e.out);
         const down = e.pressed ? ts * 0.03 : 0;
         S(`plate:${e.pressed ? 1 : 0}:${e.out}:${e.heavy ? 1 : 0}`, (ctx, sx, sy, ts, cx, cy) => {
@@ -1437,6 +1459,7 @@ export class Renderer {
         break;
       }
       case 'terminal': {
+        if (e.chime) { drawChime(this, ctx, e, cx, cy, sim.boss?.face === e.id); break; }
         S(`term:${e.on ? 1 : 0}`, (ctx, sx, sy, ts, cx, cy) => {
           // Konsol med skärm, scanlines och blinkande text
           ctx.fillStyle = 'rgba(0,0,10,0.4)';
@@ -1488,6 +1511,22 @@ export class Renderer {
         break;
       case 'pillar': { // uppe: en hög pelare som stänger vägen, nere: en platta i golvet med samma märke
         const k = Math.round(this.smooth('pi' + e.id, e.up ? 1 : 0, 0, dt, 14).x * 5);
+        if (e.shelf) { // i bibliotekariens sal är pelarna bokhyllor som sjunker ner i golvet
+          S(`shelf:${k}:${e.x % 3}`, (g, sx, sy, ts) => {
+            const lift = (k / 5) * ts * 0.45, x0 = sx + ts * 0.04, w = ts * 0.92, y0 = sy + ts * 0.42 - lift, h = ts * 0.52 + lift;
+            g.fillStyle = 'rgba(0,0,10,0.45)'; g.fillRect(x0, sy + ts * 0.06, w, ts * 0.9);
+            g.fillStyle = '#7a5230'; g.fillRect(x0, y0 - ts * 0.2, w, ts * 0.24);
+            if (!k) return;
+            g.fillStyle = '#3d2614'; g.fillRect(x0, y0, w, h);
+            for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) {
+              const q = hash(e.x * 3 + i, r * 7 + e.x), bh = h * (0.3 + q * 0.1);
+              g.fillStyle = ['#a8483f', '#d9b25a', '#4c7f8f', '#7d5a9e', '#5c8a55'][Math.floor(q * 5)];
+              g.fillRect(x0 + w * (0.06 + i * 0.15), y0 + h * (0.46 + r * 0.48) - bh, w * 0.12, bh);
+            }
+            g.fillStyle = '#7a5230'; g.fillRect(x0, y0 + h * 0.46, w, ts * 0.05);
+          });
+          break;
+        }
         S(`pillar:${k}`, (g, sx, sy, ts, cx) => {
           const lift = (k / 5) * ts * 0.42, a = ['#e6dfcb', '#a99f86', '#6f6753'];
           if (!k) { g.fillStyle = 'rgba(0,0,10,0.45)'; g.beginPath(); g.roundRect(sx + ts * 0.05, sy + ts * 0.05, ts * 0.9, ts * 0.9, ts * 0.1); g.fill(); }
@@ -2009,7 +2048,7 @@ export class Renderer {
   // Additivt ljus från lysande saker (ritas ovanpå mörkret så att det ser ut att lysa)
   drawGlow(ctx, sim, o) {
     const ts = this.ts;
-    const dark = sim.level.dark;
+    const dark = (sim.scene || sim.level).dark;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const glow = (x, y, rad, rgb, a) => {

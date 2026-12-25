@@ -8,9 +8,9 @@ import { fileURLToPath } from 'url';
 import { Sim } from '../shared/sim.js';
 import { roomFloor, rngOf } from '../shared/rooms.js';
 import { ALL_ROOMS, powersFor } from './pick-all.mjs';
-import { GIFTS, STEPS } from '../shared/gifts.js';
+import { GIFTS, STEPS, DUETS } from '../shared/gifts.js';
 import { split, mine } from './split.mjs';
-import { bossHall, BOSS_KINDS } from '../shared/adventure.js';
+import { bossHall, faceHall, FACES, BOSS_KINDS } from '../shared/adventure.js';
 
 await split(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,7 +20,7 @@ const SOLID = new Set(['lever', 'terminal', 'emitter', 'mirror', 'receiver', 'cr
 // Knappar vars kanal inget lyssnar på
 function idle(sim) {
   const heard = new Set(sim.ents.flatMap((e) => [...(e.needs || []), ...(e.off || []), ...(e.shield || []), ...(e.phases || []).flatMap((p) => p.shield || [])]));
-  return sim.ents.filter((e) => ['plate', 'lever', 'terminal', 'dial', 'lamp', 'chime', 'crystal', 'receiver', 'brazier'].includes(e.type) && !e.well && e.out && !heard.has(e.out));
+  return sim.ents.filter((e) => ['plate', 'lever', 'terminal', 'dial', 'lamp', 'chime', 'crystal', 'receiver', 'brazier'].includes(e.type) && !e.well && !(e.type === 'terminal' && e.chime) && e.out && !heard.has(e.out));
 }
 
 function shortcut(sim) {
@@ -108,7 +108,7 @@ for (const [k, name] of ALL_ROOMS.entries()) for (let i = 0; i < count && mine(k
   const was = bad, sim = new Sim({ tiles: r.g.map((x) => x.join('')), entities: [spawn('nova', r.spawn[0]), spawn('ask', r.spawn[1]), ...r.ents], abilities: powersFor(name) });
   sim.update(1 / 60);
   tell(`${name} #${i}`, sim);
-  if (name !== 'lifeline' && (GIFTS[name] || STEPS[name] || name.startsWith('relay-')) && powerless(sim)) { bad++; console.log(`POWERLESS ${name} #${i}\n${r.g.map((q) => q.join('')).join('\n')}`); }
+  if (name !== 'lifeline' && (GIFTS[name] || STEPS[name] || DUETS[name] || name.startsWith('relay-')) && powerless(sim)) { bad++; console.log(`POWERLESS ${name} #${i}\n${r.g.map((q) => q.join('')).join('\n')}`); }
   if (bad > was) break; // ett exempel per rum räcker
 }
 for (const f of fs.readdirSync(path.join(ROOT, 'shared/levels'))) {
@@ -117,6 +117,7 @@ for (const f of fs.readdirSync(path.join(ROOT, 'shared/levels'))) {
   const sim = new Sim(L); sim.update(1 / 60);
   tell(L.id || f, sim);
 }
-if (mine(0)) for (const kind of BOSS_KINDS) { const L = bossHall(kind, 7919), sim = new Sim(L); tell('boss ' + kind, { ...sim, ents: sim.ents.filter((e) => e.type !== 'block' && e.type !== 'crate') }); }
+const LAIRS = [...BOSS_KINDS.filter((k) => k !== 'unlit').map((k) => [k, bossHall(k, 7919)]), ...FACES.flat().map((k) => ['face ' + k, faceHall(k, 7919)]), ['unlit', bossHall('unlit', 7919).acts[5]]];
+if (mine(0)) for (const [kind, L] of LAIRS) { const sim = new Sim(L); tell('boss ' + kind, { ...sim, ents: sim.ents.filter((e) => e.type !== 'block' && e.type !== 'crate') }); }
 if (bad || mine(0)) console.log(bad ? `${bad} things have no purpose` : 'Everything in every hall has a purpose');
 process.exit(bad ? 1 : 0);

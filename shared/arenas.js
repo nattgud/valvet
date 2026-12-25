@@ -2,7 +2,7 @@
 // N och K = start, P = viloplats, Z = dörren ut, B = bossen, E = utgång.
 import { pushPlan } from './push.js';
 
-const parse = (rows) => {
+export const parse = (rows) => {
   const at = {}, exits = [];
   const g = rows.map((row, y) => [...row].map((c, x) => {
     if (c === 'E') exits.push([x, y]);
@@ -12,7 +12,7 @@ const parse = (rows) => {
   }));
   return { g, at, exits };
 };
-const finish = (a, ents, boss) => {
+export const finish = (a, ents, boss) => {
   const [zx, zy] = a.at.Z[0], [px, py] = a.at.P[0], [bx, by] = a.at.B[0];
   return {
     g: a.g, bends: [], spawn: [a.at.N[0], a.at.K[0]],
@@ -85,8 +85,8 @@ export const ARENAS = {
     const [bx, by] = a.at.B[0];
     for (const [x, y] of rng.pick([[[5, 3], [14, 3], [5, 9], [14, 9]], [[5, 6], [14, 6]], [[7, 2], [12, 10], [7, 10], [12, 2]]])) a.g[y][x] = rng.pick(['#', 'G']);
     a.at.B[0] = [bx + 1, by - 3];
-    return finish(a, [{ type: 'boss', kind: 'sundered', half: true, out: 'z', name: 'Scorn', x: bx + 1, y: by + 3, range: 14, hold: 1.4, phases: [{}, {}, {}] }],
-      { kind: 'sundered', name: 'Sorrow and Scorn', range: 14, hold: 1.4, phases: [{ speed: 1.5 }, { speed: 1.8 }, { speed: 2.15 }] });
+    return finish(a, [{ type: 'boss', kind: 'sundered', half: true, out: 'z', name: 'Scorn', x: bx + 1, y: by + 3, range: 14, hold: 0.9, phases: [{}, {}, {}] }],
+      { kind: 'sundered', name: 'Sorrow and Scorn', range: 14, hold: 0.9, phases: [{ speed: 1.5 }, { speed: 1.8 }, { speed: 2.15 }] });
   },
 
   unlit({ rng }) {
@@ -94,13 +94,14 @@ export const ARENAS = {
       '########################', '####...%...#############', '###....%....############', '##.....%.....__________#', '#......%......_________#', '#......%......__.....__#', '#......%......__.....__#', '#%%%%%%B%%%%%%__.....__#', '#......%......__.....__#',
       '#......%......__.....__#', '#......%......_________#', '##.....%.....__________#', '###....%....############', '####...%...#############', '#####.###Z##############', '####N.K#...#############', '####.P.#E#E#############', '########################',
     ]);
-    const ents = [[7, 1], [1, 7], [7, 13]].map(([x, y]) => ({ type: 'crate', x, y }));
+    const ents = [];
     for (const [x, y] of rng.pick([[[4, 5], [10, 9]], [[10, 5], [4, 9]], [[4, 5], [10, 5]]])) a.g[y][x] = '#';
     ents.push({ type: 'emitter', x: 0, y: 4, dir: 'r', needs: ['p'] }, { type: 'terminal', x: 13, y: 2, out: 'p' }, { type: 'emitter', x: 0, y: 10, dir: 'r', needs: ['q'] }, { type: 'terminal', x: 13, y: 12, out: 'q' });
-    ents.push({ type: 'shade', x: 3, y: 3, phase: 3, speed: 1.4, respawn: 10 }, { type: 'shade', x: 11, y: 11, phase: 3, speed: 1.4, respawn: 10 });
+    ents.push({ type: 'shade', x: 3, y: 3, phase: 1, speed: 1.4, respawn: 10 }, { type: 'shade', x: 11, y: 11, phase: 1, speed: 1.4, respawn: 10 });
     return finish(a, ents, {
       kind: 'unlit', name: 'The Unlit', range: 14, hold: 1.8, altar: [18, 7],
-      phases: rng.pick([['light', 'ice', 'beam'], ['light', 'beam', 'ice']]).map((form, i) => ({ form, speed: 1.5 + i * 0.2, ...(form === 'ice' ? { dash: 6 } : {}) })).concat([{ form: 'altar' }]),
+      // De gamla ansiktena är borta: kvar är bara elden, och till sist den som sitter vid altaret
+      phases: [{ form: 'beam', speed: 1.7 }, { form: 'altar', hold: 5 }],
     });
   },
 };

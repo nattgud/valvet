@@ -1,54 +1,59 @@
-// Äventyret: fem världar med 25 salar och en boss var, och till sist Fyren. 131 etapper med ett slut.
-// Varje värld har fem kapitel om fem salar, och varje kapitel har sina egna två krafter: en för Nova och en för Ask.
+// Äventyret: 25 världar med fem salar och en egen boss var, och till sist Fyren. 151 etapper med ett slut.
+// Varje värld har sitt eget utseende och sina egna två krafter: en för Nova och en för Ask.
 // Ett frö bestämmer hela resan: vilka salar man möter och hur de ser ut.
 // Samma frö och etapp ger alltid samma bana, så servern och båda spelarna bygger likadant.
 import { rngOf, roomFloor, windingPath, usesOf } from './rooms.js';
 import { PUZZLES, flood } from './puzzles.js';
-import { STEPS } from './gifts.js';
+import { STEPS, PAIRS } from './gifts.js';
 import { PASSAGES } from './trials.js';
 import { ARENAS } from './arenas.js';
+import { FOES } from './foes.js';
 import { fold, foldSolution } from './shape.js';
 import { normalizeLevel, ABILITIES } from './sim.js';
-import { WORLDS, CHAPTERS, BANTER, EPILOGUE, HINTS, BOSS_HINTS } from './story.js';
+import { WORLDS, BANTER, EPILOGUE, HINTS, BOSS_HINTS } from './story.js';
 
-export { WORLDS, CHAPTERS };
-export const HALLS = 25; // salar före varje boss
-export const PARTS = 5; // salar i varje kapitel
+export { WORLDS };
+export const HALLS = 5; // salar i varje värld, före bossen
 export const PER = HALLS + 1;
 export const LAST = WORLDS.length * PER; // etappen uppe vid Fyren
 export const STAGES = LAST + 1;
 export const BOSS_KINDS = WORLDS.map((c) => c.boss);
 
-// Var i äventyret är vi? n = salens nummer i världen 1–25 (26 = bossen), h = salens nummer i kapitlet 1–5
+// Var i äventyret är vi? h = salens nummer i världen 1–5 (0 = bossen)
 export function stageInfo(stage) {
-  if (stage >= LAST) return { world: WORLDS.length, chapter: CHAPTERS.length, n: 0, h: 0, end: true, boss: false, label: 'The Beacon' };
-  const world = Math.floor(stage / PER), n = (stage % PER) + 1, boss = n === PER, chapter = world * PARTS + Math.min(PARTS - 1, Math.floor((n - 1) / PARTS)), h = boss ? 0 : ((n - 1) % PARTS) + 1;
-  return { world, chapter, n, h, boss, end: false, label: boss ? `World ${world + 1} · ${WORLDS[world].bossName}` : `Chapter ${chapter + 1} · Hall ${n} of ${HALLS}` };
-}
-export const stageOf = (chapter, h = 1) => Math.floor(chapter / PARTS) * PER + (chapter % PARTS) * PARTS + h - 1;
-
-// Krafterna man har i en etapp. Valvet lånar ut dem: när ett kapitel är slut byts de mot två nya.
-export function powersAt(stage) {
-  const i = stageInfo(stage);
-  return i.end ? WORLDS[WORLDS.length - 1].bossPowers : i.boss ? WORLDS[i.world].bossPowers : CHAPTERS[i.chapter].powers;
+  if (stage >= LAST) return { world: WORLDS.length, h: 0, end: true, boss: false, label: 'The Beacon' };
+  const world = Math.floor(stage / PER), n = (stage % PER) + 1, boss = n === PER;
+  return { world, h: boss ? 0 : n, boss, end: false, label: `World ${world + 1} · ${boss ? WORLDS[world].bossName : `Hall ${n} of ${HALLS}`}` };
 }
 
-// En sparad resa från tiden då äventyret hade fem kapitel med tio salar (56 etapper) flyttas till samma plats i det nya
+// Krafterna man har i en etapp. Valvet lånar ut dem: när en värld är slut byts de mot två nya.
+const SIX = { nova: ['lantern', 'freeze', 'link'], ask: ['push', 'bridge', 'magnet'] };
+export const powersAt = (stage) => (stageInfo(stage).end ? SIX : WORLDS[stageInfo(stage).world].powers);
+
+// Sparade resor från tidigare upplägg flyttas till samma plats i det nya. Kapitlen har samma ordning som världarna nu.
 export function migrateRun(r) {
-  if (!r || r.v === 2) return r;
-  const old = r.stage | 0, k = Math.floor(old / 11), n = old % 11;
-  const stage = old >= 56 ? STAGES : old >= 55 ? LAST : k * PER + (n === 10 ? HALLS : Math.floor(n / 2) * PARTS); // alltid till ett kapitels början
-  return { ...r, v: 2, stage };
+  if (!r || r.v === 3) return r;
+  const old = r.stage | 0;
+  let stage;
+  if (r.v === 2) { // fem världar med fem kapitel om fem salar och en boss: 131 etapper
+    const w = Math.floor(old / 26), n = old % 26;
+    stage = old >= 131 ? STAGES : old >= 130 ? LAST : n === 25 ? (w * 5 + 4) * PER + HALLS : (w * 5 + Math.floor(n / 5)) * PER + (n % 5);
+  } else { // fem kapitel med tio salar och en boss: 56 etapper
+    const w = Math.floor(old / 11), n = old % 11;
+    stage = old >= 56 ? STAGES : old >= 55 ? LAST : n === 10 ? (w * 5 + 4) * PER + HALLS : (w * 5 + Math.floor(n / 2)) * PER;
+  }
+  return { ...r, v: 3, stage };
 }
 
-// Handbyggda salar: kapitel -> { sal i kapitlet: valbara banor }
+// Handbyggda salar: värld -> { sal: valbara banor }
 const LANDMARKS = {
   0: { 1: ['01-awakening', 'the-thread'], 5: ['02-corridor-of-darkness', 'red-line'] },
   5: { 5: ['09-stopwatch', 'held-breath'] },
   18: { 5: ['10-the-archivist', '14-magnet-causeway'] },
-  20: { 5: ['11-clockwork-mirrors'] },
-  24: { 1: ['07-lantern-bearer', '21-tethered'], 2: ['15-lights-out', '03-hall-of-mirrors'], 3: ['16-the-mainspring', '22-the-bound-heart'], 5: ['28-the-twin-engines', '04-the-heart'] },
 };
+// De fyra världarna före den sista har var sitt eget rum, där de två krafterna måste mötas i samma ögonblick
+const DUET = { 20: 'piston', 21: 'smuggle', 22: 'footman', 23: 'crucible' };
+const FINAL = WORLDS.length - 1;
 // Varje krafts korta hinder, och dess pusselrum
 const PASS = {
   lantern: 'shadow', bridge: 'chasm', push: 'rubble', magnet: 'haul', freeze: 'sentinel', link: 'lock',
@@ -69,7 +74,7 @@ const plans = new Map();
 export function planFor(seed) {
   if (plans.has(seed)) return plans.get(seed);
   const rng = rngOf(Math.imul((seed >>> 0) + 11, 2246822519)), plan = [], used = new Set(), decks = {};
-  const talk = WORLDS.map((_, w) => rng.shuffle(BANTER.filter(([q]) => q === w)));
+  const talk = [0, 1, 2, 3, 4].map((t) => rng.shuffle(BANTER.filter(([q]) => q === t)));
   let deck = [], last = [];
   // Mekanismerna delas ut som en kortlek, och de sju senaste kommer aldrig tillbaka direkt
   const common = (powers) => {
@@ -87,14 +92,14 @@ export function planFor(seed) {
     decks[a].push(r);
     return r;
   };
-  CHAPTERS.forEach((c, k) => {
+  WORLDS.forEach((c, k) => {
     const marks = LANDMARKS[k] || {}, names = rng.shuffle(c.halls), nova = c.powers.nova[0], ask = c.powers.ask[0], both = [nova, ask], all = both.concat(c.powers.nova, c.powers.ask);
     const flip = rng.int(0, 1), done = new Set();
-    // Ett pusselrum för kraften som inte redan varit med i kapitlet, annars dess hinder och en mekanism
+    // Ett pusselrum för kraften som inte redan varit med i världen, annars dess hinder och en mekanism
     const task = (a) => { const r = trial(a); if (done.has(r)) return [PASS[a], common(all)]; done.add(r); return [r]; };
-    for (let h = 1; h <= PARTS; h++) {
+    for (let h = 1; h <= HALLS; h++) {
       const quiet = [...plan].reverse().findIndex((p) => p.intro?.length);
-      const intro = c.beats[h] || (quiet !== 0 && rng() < 0.6 && talk[c.world].length ? talk[c.world].pop()[1] : []);
+      const intro = c.beats[h] || (quiet !== 0 && rng() < 0.6 && talk[c.region].length ? talk[c.region].pop()[1] : []);
       if (marks[h]) {
         const id = rng.pick(marks[h].filter((i) => !used.has(i)));
         used.add(id);
@@ -102,17 +107,25 @@ export function planFor(seed) {
         continue;
       }
       let picks;
-      if (k === CHAPTERS.length - 1) picks = rng.shuffle(['weights', 'magnets', 'gaps']);
+      let walk;
+      if (k === FINAL) {
+        // Sista världen: ett rum från var och en av de andra 24, i samma ordning som man gick dem. Krafterna byts i varje dörr.
+        walk = WORLDS.slice(0, FINAL).map((_, i) => i).slice((h - 1) * 5, h * 5);
+        const big = new Set(rng.shuffle(walk).slice(0, 2));
+        picks = walk.map((i, n) => (DUET[i] ? DUET[i] : (big.has(i) ? trial : (a) => PASS[a])(PAIRS[i][(n + flip + h) % 2])));
+      }
+      else if (DUET[k] && h === 3) picks = rng.shuffle([DUET[k], PASS[both[flip]]]);
+      else if (DUET[k] && h === 5) picks = rng.shuffle([[DUET[k]], task(both[1 - flip])]).flat();
       else if (h === 1 || (h === 2 && marks[1])) picks = [...rng.shuffle(both.map((a) => PASS[a])), common(all)]; // lär ut båda krafterna
       else if (h === 4) picks = rng.shuffle([`relay-${nova}-${ask}`, common(all)]); // var sin bana, sida vid sida
-      else if (h === 5) picks = rng.shuffle([task(nova), task(ask)]).flat(); // kapitlets prov
+      else if (h === 5) picks = rng.shuffle([task(nova), task(ask)]).flat(); // världens prov
       else { const a = both[(h + flip) % 2], b = both[(h + flip + 1) % 2]; picks = rng.shuffle([task(a), [PASS[b]]]).flat(); }
       // Ingen väktare precis före skuggornas näste: den som flyr bakåt ska inte springa rakt in i den
       const s = picks.indexOf('sentinel');
       if (s >= 0 && picks[s + 1] === 'nest') { picks[s] = 'nest'; picks[s + 1] = 'sentinel'; }
-      plan.push({ picks, name: names.pop(), intro, rng: rng.int(1, 1e9) });
+      plan.push({ picks, walk, name: walk ? c.halls[h - 1] : names.pop(), intro, rng: rng.int(1, 1e9) });
     }
-    if (k % PARTS === PARTS - 1) plan.push({ boss: WORLDS[c.world].boss, rng: rng.int(1, 1e9) });
+    plan.push({ boss: c.boss, rng: rng.int(1, 1e9) });
   });
   plan.push({ end: true, rng: rng.int(1, 1e9) });
   if (plans.size > 200) plans.clear();
@@ -126,15 +139,27 @@ export const markFor = (seed, stage) => planFor(seed)[stage]?.mark || null;
 const hintFor = (q) => (q.startsWith('relay-') ? [HINTS.relay, ...usesOf(q).map((a) => `${ABILITIES[a].name}: ${ABILITIES[a].desc}`)].join('\n') : HINTS[q]);
 
 const spawns = (a, b) => [{ type: 'spawn', role: 'nova', x: a[0], y: a[1] }, { type: 'spawn', role: 'ask', x: b[0], y: b[1] }];
-const ALL = WORLDS[WORLDS.length - 1].bossPowers;
 const SOLID = ['block', 'crate', 'lever', 'terminal', 'emitter', 'mirror', 'receiver', 'crystal', 'dial', 'lamp', 'golem', 'bell', 'brittle', 'brazier', 'pillar'];
 
-export function bossHall(kind, seed) {
-  const rng = rngOf(seed), r = ARENAS[kind]({ rng });
+// Ansiktena The Unlit kan ta på sig: de bossar vars sal fungerar med ett enda lager, ett från varje del av resan
+export const FACES = [['magpie', 'toad', 'bull', 'duke'], ['rime', 'worm', 'yeti', 'angler'], ['judge', 'fencer'], ['sundered', 'mimic', 'cantor', 'candle'], ['train', 'kiln', 'smith']];
+// Finalen: fem gamla fiender efter varandra, med deras salar och krafter, och sedan mörkret självt
+function finale(seed) {
+  const rng = rngOf(seed), acts = FACES.map((f) => faceHall(rng.pick(f), rng.int(1, 1e9))), last = lair('unlit', rng.int(1, 1e9));
+  return { ...acts[0], id: last.id, name: last.name, theme: last.theme, abilities: last.abilities, intro: last.intro, outro: last.outro, hint: last.hint, acts: [...acts, last], solution: last.solution };
+}
+export function faceHall(kind, seed) {
+  const L = lair(kind, seed), n = kind === 'kiln' ? 2 : 1; // ugnen behöver alla tre galler
+  return { ...L, intro: [], outro: [], entities: L.entities.map((e) => (e.type === 'boss' ? { ...e, phases: [e.phases[n]] } : e)) };
+}
+export const bossHall = (kind, seed) => (kind === 'unlit' ? finale(seed) : lair(kind, seed));
+
+function lair(kind, seed) {
+  const rng = rngOf(seed), r = (ARENAS[kind] || FOES[kind].arena)({ rng });
   const sh = fold(r.g, [], { flipX: rng() < 0.5, flipY: rng() < 0.5, transpose: rng() < 0.5 && r.g[0].length <= 22 });
   const i = BOSS_KINDS.indexOf(kind), c = WORLDS[i];
   return {
-    id: `boss-${kind}-${seed}`, name: c.bossName, theme: c.theme, tiles: sh.g.map((x) => x.join('')), abilities: c.bossPowers, hint: BOSS_HINTS[kind], intro: c.bossIntro, outro: c.bossOutro,
+    id: `boss-${kind}-${seed}`, name: c.bossName, theme: c.theme, tiles: sh.g.map((x) => x.join('')), abilities: kind === 'unlit' ? { nova: ['lantern', 'freeze', 'link'], ask: ['bridge'] } : c.powers, hint: BOSS_HINTS[kind], intro: c.bossIntro, outro: c.bossOutro,
     entities: [...spawns(...r.spawn.map((p) => sh.pt(...p))), ...r.ents.map(sh.ent)], solution: foldSolution(r.solution, sh, r.spawn),
   };
 }
@@ -150,19 +175,33 @@ function builtHall(seed, stage, p, c, info) {
   let n = 0;
   const ch = () => 'abcdefghijklmnopqrstuvwxy'[n++ % 25];
   ch.back = (k) => { n -= k; };
-  const r = roomFloor(1 + info.chapter + Math.floor(info.h / 2), rng, ch, p.picks);
+  const r = roomFloor(1 + info.world + Math.floor(info.h / 2), rng, ch, p.picks, 9, p.walk ? 99 : 44);
   const sh = windingPath(r, rng), mid = (r.g.length - 1) / 2;
   const path = new Set(r.g[0].map((_, x) => String(sh.pt(x, mid)))), ents = r.ents.map(sh.ent), spawn = r.spawn.map((q) => sh.pt(...q));
   // Ett minnesfragment vid sidan av vägen
   const taken = new Set([...ents.map((e) => e.x + ',' + e.y), ...spawn.map(String)]), solid = new Set(ents.filter((e) => SOLID.includes(e.type)).map((e) => e.x + ',' + e.y));
   const spots = [...flood(sh.g, ...spawn[0], solid)].map((k) => k.split(',').map(Number)).filter(([x, y]) => sh.g[y][x] === '.' && !path.has(x + ',' + y) && !taken.has(x + ',' + y));
   if (spots.length) { const [x, y] = rng.pick(spots); ents.push({ type: 'shard', x, y }); }
+  const zones = p.walk && zonesOf(r, sh, p.walk);
   const tips = p.picks.filter((q) => info.h < 3 || !(STEPS[q] || PASSAGES[q])); // de korta hindren förklaras bara när kraften är ny
   return {
     id: `hall-${seed}-${stage}`, name: p.name, theme: c.theme, tiles: sh.g.map((x) => x.join('')), entities: [...spawns(...spawn), ...ents], abilities: powersAt(stage),
-    dark: info.chapter > 2 && c.powers.nova.includes('lantern') && !p.picks.some((q) => PUZZLES[q]), // de finurligaste rummen måste gå att se
-    hint: tips.map(hintFor).filter(Boolean).join('\n'), intro: p.intro, outro: [], rooms: p.picks, solution: foldSolution(r.solution, sh, r.spawn),
+    dark: !p.walk && info.world > 2 && c.powers.nova.includes('lantern') && !p.picks.some((q) => PUZZLES[q]), // de finurligaste rummen måste gå att se
+    hint: tips.map(hintFor).filter(Boolean).join('\n'), intro: p.intro, outro: [], rooms: p.picks, ...(zones ? { zones } : {}), solution: foldSolution(r.solution, sh, r.spawn),
   };
+}
+
+// Vilket rum varje ruta hör till i den sista världen. Ett nytt rum börjar i dörren till det.
+function zonesOf(r, sh, walk) {
+  const h = sh.g.length, w = sh.g[0].length, rows = Array.from({ length: h }, () => Array(w).fill(null)), q = [];
+  r.g.forEach((row, y) => row.forEach((_, x) => {
+    const [a, b] = sh.pt(x, y);
+    if (!rows[b] || a < 0 || a >= w) return;
+    rows[b][a] = Math.min(walk.length - 1, r.doors.filter((d) => x >= d - 1).length);
+    q.push([a, b]);
+  }));
+  for (const [x, y] of q) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (rows[y + j]?.[x + i] === null) { rows[y + j][x + i] = rows[y][x]; q.push([x + i, y + j]); }
+  return { rows: rows.map((v) => v.map((c) => c || 0).join('')), worlds: walk, powers: walk.map((i) => WORLDS[i].powers), themes: walk.map((i) => WORLDS[i].theme), hints: r.picks.map((q) => hintFor(q) || '') };
 }
 
 // Fyren: fem kristaller runt den stora lampan. Tråden ger tillbaka lågorna, en efter en.
@@ -181,7 +220,7 @@ function beacon(p) {
   for (const x of [c - 1, c, c + 1]) g[y + 1][x] = x === c ? '.' : 'E';
   solution.push(['go', { 0: [c - 1, y + 1], 1: [c + 1, y + 1] }]);
   const tiles = g.slice(0, y + 3).map((r) => r.join(''));
-  return { id: `beacon-${p.rng}`, name: EPILOGUE.name, theme: EPILOGUE.theme, hint: EPILOGUE.hint, intro: EPILOGUE.intro, outro: EPILOGUE.outro, tiles, entities: [...spawns([c - 1, c + 7], [c + 1, c + 7]), ...ents], abilities: ALL, solution };
+  return { id: `beacon-${p.rng}`, name: EPILOGUE.name, theme: EPILOGUE.theme, hint: EPILOGUE.hint, intro: EPILOGUE.intro, outro: EPILOGUE.outro, tiles, entities: [...spawns([c - 1, c + 7], [c + 1, c + 7]), ...ents], abilities: SIX, solution };
 }
 
 // raw = banfilen från markFor(), när etappen är en handbyggd sal
@@ -190,6 +229,6 @@ export function makeStage(seed, stage, raw = null) {
   if (!p) return null;
   if (p.end) return beacon(p);
   if (p.boss) return bossHall(p.boss, p.rng);
-  if (p.mark) return raw && markHall(raw, p, CHAPTERS[info.chapter], stage);
-  return builtHall(seed, stage, p, CHAPTERS[info.chapter], info);
+  if (p.mark) return raw && markHall(raw, p, WORLDS[info.world], stage);
+  return builtHall(seed, stage, p, WORLDS[info.world], info);
 }

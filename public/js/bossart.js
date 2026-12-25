@@ -2,41 +2,60 @@
 // rötter från källorna, is och kyla, visare och nyckel, två masker, och ett mörker som byter skepnad.
 import { ABILITIES } from '../shared/sim.js';
 import { HUB_R, HAND_R } from '../shared/bosses.js';
+import { WORLDS } from '../shared/story.js';
+import { FOE_ART, foeUnder, foeOver } from './foeart.js';
 
 const TAU = Math.PI * 2;
-const ICE = '#9fe8ff', GOLD = '#ffd36b', NOVA = '#ffb547', ASK = '#3fd6c6';
-const poly = (g, pts, close = true) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (close) g.closePath(); };
-const eyes = (g, r, col, dx = 0.3, y = -0.15, w = 0.12, h = 0.19, tilt = 0.25) => {
+export const ICE = '#9fe8ff', GOLD = '#ffd36b', NOVA = '#ffb547', ASK = '#3fd6c6';
+export const poly = (g, pts, close = true) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (close) g.closePath(); };
+export const eyes = (g, r, col, dx = 0.3, y = -0.15, w = 0.12, h = 0.19, tilt = 0.25) => {
   g.fillStyle = col; g.shadowColor = col; g.shadowBlur = r * 0.35;
   for (const k of [-1, 1]) { g.beginPath(); g.ellipse(k * r * dx, r * y, r * w, r * h, k * tilt, 0, TAU); g.fill(); }
   g.shadowBlur = 0;
 };
 
+// De här slår mot en punkt, eller inte alls: ingen bana på golvet
+const NO_LANE = new Set(['thorn', 'magpie', 'yeti', 'angler', 'jack', 'mimic', 'maestro']);
 export function drawAdventureBoss(R, ctx, sim, e, o, dt, frozen) {
   if (e.mode === 'dead') return;
   const ts = R.ts, p = R.smooth('e' + e.id, e.px, e.py, dt, 20), [x, y] = R.toScreen(p.x, p.y);
-  const s = { R, ctx, sim, e, dt, frozen, ts, x, y, t: R.t, asleep: e.mode === 'sleep', stun: e.mode === 'stun', angry: e.mode === 'aim' || e.mode === 'dash', ph: e.phases[Math.min(e.layer, e.phases.length - 1)] || {} };
+  const s = { R, ctx, sim, e, dt, frozen, ts, x, y, t: R.t, asleep: e.mode === 'sleep', stun: e.mode === 'stun', open: e.mode === 'stuck', angry: e.mode === 'aim' || e.mode === 'dash', ph: e.phases[Math.min(e.layer, e.phases.length - 1)] || {} };
+  // The Unlit bär ett gammalt ansikte: samma varelse, men av mörker
+  s.worn = !!sim.level?.acts && e.kind !== 'unlit';
+  if (s.worn) for (let i = 0; i < 7; i++) {
+    const a = s.t * (0.5 + i * 0.06) + i * 0.9, q = ts * (1.1 + 0.2 * Math.sin(s.t * 3 + i * 2));
+    ctx.fillStyle = 'rgba(10,4,26,0.45)'; ctx.beginPath(); ctx.arc(x + Math.cos(a) * q * 0.8, y + Math.sin(a) * q * 0.65, ts * 0.5, 0, TAU); ctx.fill();
+    if (Math.random() < dt * 1.5) R.part(e.px + Math.cos(a) * 0.8, e.py + Math.sin(a) * 0.7, 0, -0.7, 1, '#8a5cff', 0.045, -0.3, true);
+  }
+  foeUnder(s);
   // Varning: banan den tänker kasta sig längs
-  if (s.angry && e.kind !== 'thorn') {
+  if (s.angry && !NO_LANE.has(e.kind)) {
     const [tx, ty] = R.toScreen(e.tx, e.ty);
     ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(255,70,90,${0.16 + 0.12 * Math.sin(s.t * 24)})`; ctx.lineWidth = ts * 1.7;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke(); ctx.lineCap = 'butt';
   }
-  const top = ART[e.kind](s);
+  const top = (ART[e.kind] || FOE_ART[e.kind])(s);
+  s.x = x; s.y = y;
+  foeOver(s);
   if (e.bind > 0.01) R.timerArc(ctx, x, y, ts * (e.kind === 'sundered' ? 0.85 : 1.15), e.bind, '#fff3cf');
   // Ett ljus per lager som är kvar
-  if (!s.asleep && !e.half) for (let i = 0; i < e.phases.length; i++) {
-    ctx.fillStyle = i < e.phases.length - e.layer ? GOLD : 'rgba(255,255,255,0.15)';
-    const px = x + (i - (e.phases.length - 1) / 2) * ts * 0.28, py = y - ts * top;
+  const acts = sim.level?.acts, all = acts ? acts.length - 1 + acts[acts.length - 1].entities.find((q) => q.type === 'boss').phases.length : e.phases.length;
+  if (!s.asleep && !e.half) for (let i = 0; i < all; i++) {
+    ctx.fillStyle = i < all - (acts ? sim.act : 0) - e.layer ? GOLD : 'rgba(255,255,255,0.15)';
+    const px = x + (i - (all - 1) / 2) * ts * 0.28, py = y - ts * top;
     poly(ctx, [[px, py - ts * 0.12], [px + ts * 0.09, py], [px, py + ts * 0.12], [px - ts * 0.09, py]]); ctx.fill();
   }
   if (frozen) R.timerArc(ctx, x, y, ts * 1.25, (e.frozenUntil - sim.time) / ABILITIES.freeze.duration, ICE);
 }
 
-const body = (s, key, size, paint, { bob = 0.06, alpha = 1, shadow = 1.7, sx = 1, rot = 0 } = {}) => {
+export const body = (s, key, size, paint, { bob = 0.06, alpha = 1, shadow = 1.7, sx = 1, rot = 0 } = {}) => {
   const { R, ctx, ts, x, y, e } = s;
   if (shadow) R.put(ctx, R.shadowSprite(0.45), 'shadow:0.45', x, y + ts * 0.85, ts * shadow, ts * 0.42);
   const shake = e.mode === 'aim' ? Math.sin(s.t * 60) * ts * 0.05 : 0, up = s.frozen ? 0 : Math.sin(s.t * 2.2 + (e.half ? 2 : 0)) * ts * bob;
+  if (s.worn) {
+    const own = paint; key += ':worn';
+    paint = (g, u) => { own(g, u); g.shadowBlur = 0; g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(26,8,64,0.6)'; g.fillRect(-u * size, -u * size, u * size * 2, u * size * 2); g.globalCompositeOperation = 'source-over'; };
+  }
   R.put(ctx, R.sprite(key, size, size, paint), key, x + shake, y + up, ts * size, ts * size, rot, sx, s.frozen ? 1 : 1 + Math.sin(s.t * 3) * 0.02, 0, 0, s.stun ? 0.6 : alpha);
 };
 
@@ -206,7 +225,10 @@ const ART = {
     const { R, ctx, ts, x, y, t, e, dt, frozen } = s, form = s.ph.form, [ax, ay] = e.altar ? R.toScreen(e.altar[0] + 0.5, e.altar[1] + 0.5) : [x, y];
     // Altaret med de fem lågorna
     ctx.strokeStyle = 'rgba(255,211,107,0.5)'; ctx.lineWidth = ts * 0.06; ctx.beginPath(); ctx.ellipse(ax, ay + ts * 0.3, ts * 1.2, ts * 0.8, 0, 0, TAU); ctx.stroke();
-    ['#8fe36b', '#8fd8ff', '#ffd35a', '#c99bff', '#ff7a4a'].forEach((c, i) => { const a = (i / 5) * TAU + t * 0.15; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(ax + Math.cos(a) * ts * 1.2, ay + ts * 0.3 + Math.sin(a) * ts * 0.8, ts * (0.1 + 0.02 * Math.sin(t * 6 + i)), 0, TAU); ctx.fill(); });
+    // De tjugofyra glöderna tänds en efter en medan Tråden brinner. Den tjugofemte är den själv.
+    const lit = form === 'altar' ? Math.round(e.bind * 24) : 0;
+    WORLDS.slice(0, 24).forEach((w, i) => { const a = (i / 24) * TAU + t * 0.15, on = i < lit; ctx.fillStyle = w.color; ctx.globalAlpha = on ? 1 : 0.35; ctx.beginPath(); ctx.arc(ax + Math.cos(a) * ts * 1.45, ay + ts * 0.25 + Math.sin(a) * ts * 1.05, ts * (on ? 0.13 + 0.03 * Math.sin(t * 9 + i) : 0.07), 0, TAU); ctx.fill(); });
+    ctx.globalAlpha = 1;
     const edge = frozen || form === 'ice' ? '#8fe3ff' : form === 'beam' ? '#ff7a3a' : form === 'altar' ? '#d7c4ff' : '#9a6bff', rim = e.shut && !s.stun && !s.asleep;
     for (let i = 0; i < 7; i++) {
       const a = t * (0.6 + i * 0.05) + i * 0.9, q = ts * (1 + 0.16 * Math.sin(t * 3 + i * 2));

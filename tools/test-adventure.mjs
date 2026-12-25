@@ -4,8 +4,8 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { Sim, validateLevel } from '../shared/sim.js';
-import { makeStage, markFor, planFor, powersAt, stageInfo, STAGES } from '../shared/adventure.js';
+import { Sim, validateLevel, ROLE_ABILITIES } from '../shared/sim.js';
+import { makeStage, markFor, planFor, powersAt, stageInfo, STAGES, WORLDS } from '../shared/adventure.js';
 import { usesOf } from '../shared/rooms.js';
 import { split, mine } from './split.mjs';
 import { foldSolution } from '../shared/shape.js';
@@ -34,8 +34,11 @@ for (let s = first; s < first + seeds; s++) {
         // Varje byggd sal ska kräva minst en kraft från var och en, och aldrig en kraft som inte är hittad
         const uses = plan.picks.flatMap((p) => usesOf(p));
         for (const a of uses) used[a] = (used[a] || 0) + 1;
-        for (const role of ['nova', 'ask']) if (!uses.some((a) => own[role].includes(a))) throw new Error(`${role} has nothing to do in ${plan.picks}`);
-        if (uses.some((a) => !own.nova.includes(a) && !own.ask.includes(a))) throw new Error(`Needs a power that is not found yet: ${plan.picks}`);
+        // I den sista världen gäller varje rum de krafter som man har just där
+        if (plan.walk) plan.picks.forEach((p, i) => { const W = WORLDS[plan.walk[i]].powers; for (const a of usesOf(p)) if (!W.nova.includes(a) && !W.ask.includes(a)) throw new Error(`${p} needs ${a}, which world ${plan.walk[i] + 1} does not give`); });
+        const both = plan.walk ? { nova: uses.filter((a) => ROLE_ABILITIES.nova.includes(a)), ask: uses.filter((a) => ROLE_ABILITIES.ask.includes(a)) } : own;
+        for (const role of ['nova', 'ask']) if (!uses.some((a) => both[role].includes(a))) throw new Error(`${role} has nothing to do in ${plan.picks}`);
+        if (!plan.walk && uses.some((a) => !own.nova.includes(a) && !own.ask.includes(a))) throw new Error(`Needs a power that is not found yet: ${plan.picks}`);
       } else if (mark) for (const [op, i, a] of SOLUTIONS[mark] || []) if ((op === 'lantern' && !own.nova.includes('lantern')) || (op === 'push' && !own.ask.includes('push')) || (op === 'act' && a !== 'interact' && !own[['nova', 'ask'][i]].includes(a))) throw new Error('Needs a power that is not found yet: ' + mark);
       let sol = L.solution;
       if (mark) {

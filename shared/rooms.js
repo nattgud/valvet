@@ -5,7 +5,7 @@
 import { fold } from './shape.js';
 import { PUZZLES, flood } from './puzzles.js';
 import { TRIALS, PASSAGES, USES } from './trials.js';
-import { GIFTS, STEPS, relay } from './gifts.js';
+import { GIFTS, STEPS, DUETS, relay } from './gifts.js';
 
 export function rngOf(seed) {
   let a = seed >>> 0;
@@ -256,20 +256,20 @@ function carve(r, solve, style) {
 // Rummet med det namnet. Stafetten heter 'relay-kraft-kraft'.
 export function roomOf(name) {
   if (name.startsWith('relay-')) return relay(...name.split('-').slice(1));
-  return PUZZLES[name] || ROOMS[name] || TRIALS[name] || GIFTS[name] || PASSAGES[name] || STEPS[name];
+  return PUZZLES[name] || ROOMS[name] || TRIALS[name] || GIFTS[name] || PASSAGES[name] || STEPS[name] || DUETS[name];
 }
 
 export const usesOf = (name) => (name.startsWith('relay-') ? name.split('-').slice(1) : USES[name] || []);
 
 // picks: rummens namn, eller [namn, inställningar] för kampanjens salar (tools/halls.mjs)
-export function roomFloor(f, rng, ch, picks, H = 9) {
+export function roomFloor(f, rng, ch, picks, H = 9, most = 44) {
   const MID = (H - 1) / 2;
   const g = Array.from({ length: H }, () => ['#']);
   const ents = [], solution = [], doors = [];
   // Starten: två rutor före det första rummet
   for (const [y, row] of g.entries()) row.push(...(y === 0 || y === H - 1 ? '##' : Math.abs(y - MID) < 2 ? '..' : '##'));
   for (const pick of picks) {
-    if (g[0].length > 44 && H === 9) break; // banan får vara högst 64 rutor innan den viks
+    if (g[0].length > most && H === 9) break; // banan får vara högst 64 rutor innan den viks
     const [name, opts] = Array.isArray(pick) ? pick : [pick, {}];
     const ox = g[0].length, flip = rng() < 0.5, fy = (y) => (flip ? H - 1 - y : y);
     const r = roomOf(name)({ rng, ch, lvl: f, h: H, ...opts });
@@ -299,8 +299,9 @@ export function roomFloor(f, rng, ch, picks, H = 9) {
 // Viker våningen så att rummen ligger efter en slingrande väg i stället för på rad
 export function windingPath(r, rng) {
   if (!r.doors) return fold(r.g, [], { flipX: rng() < 0.5, flipY: rng() < 0.5 });
-  for (let tries = 0; tries < 60; tries++) {
-    const bends = r.doors.filter(() => rng() < 0.75).map((at) => ({ at, turn: rng() < 0.5 ? 'cw' : 'ccw', profile: r.g.map((_, y) => (y === (r.g.length - 1) / 2 ? '.' : '#')) }));
+  const long = r.g[0].length > 60; // den sista världens långa vandringar måste vikas ofta
+  for (let tries = 0; tries < (long ? 400 : 60); tries++) {
+    const bends = r.doors.filter(() => rng() < (long ? 0.9 : 0.75)).map((at) => ({ at, turn: rng() < 0.5 ? 'cw' : 'ccw', profile: r.g.map((_, y) => (y === (r.g.length - 1) / 2 ? '.' : '#')) }));
     const sh = fold(r.g, bends, { flipX: rng() < 0.5, flipY: rng() < 0.5, transpose: rng() < 0.4, max: 52 });
     if (bends.length && sh) return sh;
   }
