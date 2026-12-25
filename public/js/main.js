@@ -3,8 +3,8 @@ import { Renderer, COLORS } from './render.js';
 import { Input } from './input.js';
 import { sfx, unlockAudio, isMuted, setMuted, isMusicOn, setMusicOn, setMusicMood, setMusicDucked } from './audio.js';
 import { NetSession, LocalSession, WatchSession, connect, call } from './session.js';
-import { Sim, ABILITIES, ROLE_NAMES } from '../shared/sim.js';
-import { makeStage, markFor, stageInfo, powersAt, CHAPTERS, POWERS, HALLS, PER, LAST, STAGES } from '../shared/adventure.js';
+import { Sim, ABILITIES, ROLE_ABILITIES, ROLE_NAMES } from '../shared/sim.js';
+import { makeStage, markFor, stageInfo, stageOf, powersAt, migrateRun, WORLDS, CHAPTERS, HALLS, PARTS, PER, LAST, STAGES } from '../shared/adventure.js';
 import { BOSS_TIPS } from '../shared/story.js';
 import { VERSION } from './config.js';
 import { watchUpdates, checkUpdate, applyUpdate, updateReady, canReload, reloadNow } from './update.js';
@@ -32,12 +32,36 @@ const ICONS = {
   link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="18" r="2" fill="currentColor"/><path d="M10 14a5.5 5.5 0 0 1 0-7.8M14 18a9.5 9.5 0 0 0 0-13.4M18 21.5a14 14 0 0 0 0-19.8"/></svg>',
   bridge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 9h20M2 15h20"/><path d="M5 9v6M9.5 9v6M14.5 9v6M19 9v6"/></svg>',
   magnet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3v9a7 7 0 0 0 14 0V3h-4v9a3 3 0 0 1-6 0V3z"/><path d="M5 7h4M15 7h4"/></svg>',
+  push: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="7" width="9" height="10" rx="1.5"/><path d="M2 12h7M6 8.5 9.5 12 6 15.5"/></svg>',
+  swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14.5 4.5 18 8l-3.5 3.5M20 16H6M9.5 12.5 6 16l3.5 3.5"/></svg>',
+  echo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-7a4 4 0 0 1 8 0v7z" fill="currentColor"/><path d="M13 9.5a4 4 0 0 1 3 3.9V20M16 6a7 7 0 0 1 5 6.7V20" stroke-dasharray="2.5 2.5"/></svg>',
+  phase: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v19" stroke-dasharray="3 2.5"/><path d="M3 12h17M16 8l4 4-4 4"/></svg>',
+  prism: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 20.5 19h-17z"/><path d="M1.5 13.5 8 12M16 12l6.5-3M16.5 13.5l6 1"/></svg>',
+  recall: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10v18l-5-4.5L7 21z"/><path d="M10 9.5h4M12 7.5v4"/></svg>',
+  spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 2 6 13.5h5L9.5 22 18 10h-5.5z" fill="currentColor"/></svg>',
+  mask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6c5.5-2 11.5-2 17 0 .5 8-3 13.5-8.5 15C6.5 19.5 3 14 3.5 6z"/><path d="M7.5 11h3M13.5 11h3" stroke-width="2.6"/></svg>',
+  toss: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="8" r="2.8" fill="currentColor"/><path d="M3 20c1-9 5.5-14 12-14" stroke-dasharray="3 2.5"/><path d="M2 20.5h7"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 20 5.5v6c0 5-3.2 8.3-8 10-4.8-1.7-8-5-8-10v-6z"/><path d="M12 7v9"/></svg>',
+  carry: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="8" rx="1.5" fill="currentColor"/><path d="M5 13V8M19 13V8M5 13c0 3 2.5 4 7 4s7-1 7-4M12 17v4.5"/></svg>',
+  stomp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v9H6.5L12 17l5.5-5.5H15v-9z" fill="currentColor"/><path d="M3 21h18M4 17.5l-1.5-2M20 17.5l1.5-2"/></svg>',
+  reel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="3.5"/><path d="M9.5 12H21M16 8l-4 4 4 4"/></svg>',
+  smash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5 12 3l3.5 5.5-8 4.5z" fill="currentColor"/><path d="M11 11l8.5 10"/><path d="M18 5l2-2M19.5 9H22"/></svg>',
+  dash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7M15 5l7 7-7 7M2 9h4M1.5 15H6"/></svg>',
 };
 const FAIL = {
   freeze: 'Nothing to freeze in range. Face your target.',
   link: 'No terminal within six tiles.',
   bridge: 'No pit in front of you. Stand at the edge and face it.',
   magnet: 'No metal crate in the direction you face.',
+  swap: 'You can only swap while the Thread between you is whole.',
+  echo: 'There is no room for an echo here.',
+  recall: 'Something is standing on your mark.',
+  toss: 'Nova has to stand next to you, with free floor within four tiles where you face.',
+  dash: 'No free floor to land on in that direction.',
+  reel: 'You can only reel while the Thread is whole and there is room beside you.',
+  carry: 'Face a block to lift it. Face a free tile to put it down.',
+  smash: 'Face a cracked wall and stand right next to it.',
+  stomp: 'No pillars close enough to feel it.',
 };
 const DEATH = { laser: 'got burned by a laser beam', sentry: 'got caught by a sentry', fall: 'fell into the darkness', shade: 'was swallowed by a Shade', boss: 'was struck down', mist: 'stepped on a stone that was not there', spike: 'was caught by the spikes' };
 const BOSS_DEATH = { thorn: 'was caught by the roots', rime: 'was touched by the frost', clock: 'was struck by the hand', sundered: 'was caught by a mask', unlit: 'was swallowed by the dark' };
@@ -103,9 +127,11 @@ async function loadStage(ref) {
 }
 
 // Spelarens resa: fröet bestämmer salarna, stage är nästa etapp. Den sparas i webbläsaren.
-const newRun = () => ({ seed: 1 + Math.floor(Math.random() * 1e9), stage: 0, time: 0, falls: 0, shards: 0 });
+const newRun = () => ({ v: 2, seed: 1 + Math.floor(Math.random() * 1e9), stage: 0, time: 0, falls: 0, shards: 0 });
 function run() {
-  let r = store.get('run', null);
+  const old = store.get('run', null);
+  let r = migrateRun(old);
+  if (r !== old) store.set('run', r); // en resa från tiden med färre salar
   if (!r || !r.seed || r.stage > STAGES) { r = newRun(); store.set('run', r); }
   return r;
 }
@@ -122,10 +148,13 @@ function cleared(ref, stats) {
   if (ref.stage === LAST) store.set('finished', store.get('finished', 0) + 1);
 }
 const flame = (c, lit) => `<i class="flame${lit ? ' lit' : ''}" style="--c:${c.color}" title="The ${c.flame} Flame"></i>`;
-const flames = (stage) => `<div class="flames">${CHAPTERS.map((c, i) => flame(c, stage > i * PER + HALLS)).join('')}</div>`;
+const flames = (stage) => `<div class="flames">${WORLDS.map((c, i) => flame(c, stage > i * PER + HALLS)).join('')}</div>`;
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const openWorlds = new Set(); // världar som är utfällda på kartan
+// Kapitlets krafter: Novas i bärnsten, Asks i turkost
+const powerIcons = (own) => ['nova', 'ask'].map((r) => own[r].map((a) => `<i class="pw ${r}" title="${ABILITIES[a].name}: ${esc(ABILITIES[a].desc)}">${ICONS[a]}</i>`).join('')).join('');
 
-// Kartan: fem kapitel med tio salar och en boss var, och Fyren längst upp
+// Kartan: fem världar med fem kapitel om fem salar och en boss var, och Fyren längst ner. Bara världen man är i är utfälld.
 function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled }) {
   const done = r.stage > LAST, at = Math.min(r.stage, LAST), info = stageInfo(at), pick = selected ?? -1;
   el.innerHTML = '';
@@ -138,20 +167,39 @@ function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled
     b.onclick = () => onPick(stage);
     return b;
   };
-  add('div', 'q-top' + (done ? ' won' : ''), `${flames(r.stage)}<b>${done ? 'The beacon is burning' : info.end ? 'The Beacon' : CHAPTERS[info.chapter].name}</b><small>${done ? 'Start again, and the Vault has moved all its halls.' : info.label}</small>`);
+  add('div', 'q-top' + (done ? ' won' : ''), `${flames(r.stage)}<b>${done ? 'The beacon is burning' : info.end ? 'The Beacon' : info.boss ? WORLDS[info.world].bossName : CHAPTERS[info.chapter].name}</b><small>${done ? 'Start again, and the Vault has moved all its halls.' : info.label}</small>`);
   if (onGo) {
     const b = add('button', 'primary', done ? 'New journey' : r.stage ? goLabel || 'Continue' : 'Begin the journey');
     b.onclick = () => (done ? onNew() : onGo(at));
   }
-  CHAPTERS.forEach((c, i) => {
-    const from = i * PER, open = r.stage >= from, d = add('div', 'chapter' + (open ? '' : ' shut'));
-    d.style.setProperty('--c', c.color);
-    d.innerHTML = `<div class="ch-head">${flame(c, r.stage > from + HALLS)}<div><small>Chapter ${ROMAN[i]}</small><b>${open ? c.name : '? ? ?'}</b></div></div>${open ? `<p>${c.blurb}</p>` : ''}`;
-    const row = document.createElement('div');
-    row.className = 'path';
-    for (let n = 1; n <= HALLS; n++) row.appendChild(node(from + n - 1, '', String(n), open ? `Hall ${n}` : 'Locked'));
-    row.appendChild(node(from + HALLS, 'boss', '☠', open ? c.bossName : 'Locked'));
-    d.appendChild(row);
+  const show = stageInfo(pick >= 0 && pick <= r.stage ? pick : at).world;
+  WORLDS.forEach((w, i) => {
+    const from = i * PER, open = r.stage >= from, full = open && (i === show ? !openWorlds.has(-i - 1) : openWorlds.has(i));
+    const d = add('div', 'chapter' + (open ? '' : ' shut') + (full ? ' full' : ''));
+    d.style.setProperty('--c', w.color);
+    const head = document.createElement('button');
+    head.className = 'ch-head';
+    head.disabled = !open;
+    head.setAttribute('aria-expanded', full);
+    head.innerHTML = `${flame(w, r.stage > from + HALLS)}<div><small>World ${ROMAN[i]}</small><b>${open ? w.name : '? ? ?'}</b></div><span>${open ? `${Math.max(0, Math.min(PER, r.stage - from))}/${PER}` : '🔒'}</span>`;
+    head.onclick = () => {
+      const k = i === show ? -i - 1 : i;
+      if (openWorlds.has(k)) openWorlds.delete(k); else openWorlds.add(k);
+      questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled });
+    };
+    d.appendChild(head);
+    if (!full) return;
+    for (let k = i * PARTS; k < (i + 1) * PARTS; k++) {
+      const c = CHAPTERS[k], first = stageOf(k), known = r.stage >= first, part = document.createElement('div');
+      part.className = 'part' + (known ? '' : ' shut');
+      part.innerHTML = `<div class="pt-head"><b>${k + 1}. ${known ? c.name : '? ? ?'}</b><span>${known ? powerIcons(c.powers) : ''}</span></div>`;
+      const row = document.createElement('div');
+      row.className = 'path';
+      for (let h = 0; h < PARTS; h++) row.appendChild(node(first + h, '', String((first % PER) + h + 1), known ? `Hall ${(first % PER) + h + 1}` : 'Locked'));
+      part.appendChild(row);
+      d.appendChild(part);
+    }
+    d.appendChild(node(from + HALLS, 'boss', `☠ <small>${r.stage >= from + HALLS ? w.bossName : 'Hall of the ' + w.flame + ' Flame'}</small>`, w.bossName));
   });
   const end = add('div', 'chapter end' + (r.stage >= LAST ? '' : ' shut'));
   end.style.setProperty('--c', '#ffe9a8');
@@ -265,17 +313,23 @@ function startNet(d) {
 function titleCard() {
   const ref = app.ref, el = $('#title-card'), s = app.session;
   if (ref?.type !== 'quest' || !s) return;
-  const i = stageInfo(ref.stage), c = CHAPTERS[i.chapter], first = i.n === 1;
-  el.className = first || i.boss || i.end ? 'big' : '';
-  el.style.setProperty('--c', c?.color || '#ffe9a8');
-  el.innerHTML = i.end ? '<small>Epilogue</small><b>The Beacon</b>' : first ? `<small>Chapter ${ROMAN[i.chapter]}</small><b>${esc(c.name)}</b><i>${esc(c.blurb)}</i>` : i.boss ? `<small>Chapter ${ROMAN[i.chapter]} · The ${c.flame} Flame</small><b>${esc(c.bossName)}</b>` : `<small>Hall ${i.n} of ${HALLS}</small><b>${esc(s.sim.level.name)}</b>`;
+  const i = stageInfo(ref.stage), w = WORLDS[i.world], c = CHAPTERS[i.chapter], first = i.h === 1, big = first || i.boss || i.end;
+  const own = powersAt(ref.stage), role = s.watch ? null : s.player.role;
+  el.className = big ? 'big' : '';
+  el.style.setProperty('--c', w?.color || '#ffe9a8');
+  el.innerHTML = i.end ? '<small>Epilogue</small><b>The Beacon</b>'
+    : first ? `<small>${i.n === 1 ? `World ${ROMAN[i.world]} · ${esc(w.name)}` : `Chapter ${i.chapter + 1}`}</small><b>${esc(c.name)}</b><i>${esc(c.blurb)}</i><div class="pws">${powerIcons(own)}</div>`
+    : i.boss ? `<small>World ${ROMAN[i.world]} · The ${w.flame} Flame</small><b>${esc(w.bossName)}</b><div class="pws">${powerIcons(own)}</div>`
+    : `<small>Hall ${i.n} of ${HALLS}</small><b>${esc(s.sim.level.name)}</b>`;
   el.hidden = true; void el.offsetWidth; el.hidden = false;
   clearTimeout(app.cardT);
   app.cardT = setTimeout(() => { el.hidden = true; }, 3600);
-  for (const [at, role, a] of POWERS) if ((at || Math.min(1, ref.stage)) === ref.stage && s.sim.level.abilities[role].includes(a) && (s.watch ? at > 0 : s.player.role === role)) {
-    if (at > 0) sfx('relic');
-    toast(`${at > 0 ? 'New power: ' : ''}${ABILITIES[a].name}. ${ABILITIES[a].desc}`, 'tip');
-  }
+  // Kapitlets krafter förklaras när det börjar, var och en för den som bär den
+  if (!big || i.end || i.boss) return; // bossen har ett eget tips, och kortet visar krafternas ikoner
+  if (ref.stage > 0) sfx('relic');
+  const mine = role ? own[role] : [];
+  if (mine.length === 1) toast(`Your power here: ${ABILITIES[mine[0]].name}. ${ABILITIES[mine[0]].desc}`, 'tip');
+  else if (mine.length) toast(`Your powers here: ${mine.map((a) => ABILITIES[a].name).join(', ')}.`, 'tip');
 }
 
 function endSession() {
@@ -319,7 +373,7 @@ async function nextLocal() {
 
 // Laddar den nya versionen och fortsätter i samma sal efteråt
 function updateAndResume(ref) {
-  try { sessionStorage.setItem('valvet.resume', JSON.stringify(ref)); } catch {}
+  try { sessionStorage.setItem('valvet.resume', JSON.stringify({ ...ref, v: 2 })); } catch {}
   reloadNow();
 }
 function takeSession(k) {
@@ -385,6 +439,9 @@ function useAbility(a) {
   navigator.vibrate?.(10);
 }
 
+// Lyser knappen? Tända krafter, tidsbestämda krafter som verkar just nu, ett lagt märke och ett lyft block
+const powerOn = (sim, p, a) => (a === 'phase' ? p.ghost > sim.time : a === 'mask' ? p.mask > sim.time : a === 'echo' ? sim.echoes.length > 0
+  : a === 'recall' ? !!p.mark : a === 'carry' ? !!p.carry : !!ABILITIES[a].toggle && p[a]);
 let hudT = 0;
 function updateHud(force) {
   const s = app.session;
@@ -403,7 +460,7 @@ function updateHud(force) {
     const frac = info.cooldown ? left / info.cooldown : 0;
     ab.cd.style.background = frac > 0 ? `conic-gradient(rgba(0,0,0,0.62) ${frac * 360}deg, transparent 0)` : '';
     ab.cdn.textContent = left > 0.05 ? Math.ceil(left) : '';
-    ab.b.classList.toggle('on', ab.a === 'lantern' && p.lantern);
+    ab.b.classList.toggle('on', powerOn(sim, p, ab.a));
     ab.b.classList.toggle('has-target', !!app.targets?.[ab.a]);
   }
   if (!force && (hudT += 1) % 10) return;
@@ -428,6 +485,7 @@ function setBanner(text) {
 }
 
 // ---------- Händelser från simuleringen ----------
+const roleCol = (i) => (app.session?.sim.players[i]?.role === 'ask' ? COLORS.ask : COLORS.nova);
 function handleEvents(evs) {
   const s = app.session;
   if (!s) return;
@@ -463,6 +521,21 @@ function handleEvents(evs) {
       case 'crack': renderer.addFx('dust', e.x, e.y); sfx('crack'); break;
       case 'mend': sfx('mend'); toast('The floor mends itself. Cross every stone, but only once.'); break;
       case 'golem': case 'veils': sfx(e.t); break;
+      case 'toggle': renderer.addFx('ring', e.x, e.y, roleCol(e.p)); sfx(e.on ? 'toggleOn' : 'toggleOff'); break;
+      case 'swap': case 'recall': case 'reel': case 'toss': case 'dash': {
+        const c = e.t === 'swap' ? '#ffffff' : roleCol(e.t === 'recall' ? 0 : e.p);
+        renderer.addTrail([[e.x, e.y], [e.x2, e.y2]], c, e.t === 'toss' || e.t === 'swap' ? 0.9 : 0);
+        renderer.addFx('ring', e.x2, e.y2, c);
+        if (e.t === 'swap') renderer.addFx('ring', e.x, e.y, c);
+        sfx(e.t);
+        break;
+      }
+      case 'echo': case 'mark': case 'phase': case 'mask': renderer.addFx('ring', e.x, e.y, e.t === 'mask' ? COLORS.ask : e.t === 'phase' ? '#bfe4ff' : COLORS.nova); sfx(e.t); break;
+      case 'spark': renderer.addTrail(e.pts, '#ffe27a', 0); if (!e.hit) renderer.addFx('dust', ...e.pts[e.pts.length - 1]); sfx('spark'); break;
+      case 'brazier': renderer.addFx('burst', e.x, e.y, '#ffb347'); sfx('brazier'); break;
+      case 'smash': renderer.addFx('dust', e.x, e.y); renderer.addFx('burst', e.x, e.y, '#c9b79c'); sfx('smash'); break;
+      case 'stomp': renderer.addFx('dust', e.x, e.y); renderer.addFx('ring', e.x, e.y, '#d9d2c0'); sfx('stomp'); break;
+      case 'lift': renderer.addFx('dust', e.x, e.y); sfx('lift'); break;
       case 'thud': renderer.addFx('dust', e.x, e.y); sfx('thud'); break;
       case 'portal': renderer.addFx('ring', e.x, e.y, '#9fd0ff'); renderer.addFx('ring', e.x2, e.y2, '#9fd0ff'); sfx('portal'); break;
       case 'freeze': renderer.addFx('ring', e.x, e.y, COLORS.ice); sfx('freeze'); break;
@@ -488,7 +561,7 @@ function handleEvents(evs) {
       case 'bossWake': {
         const b = bossOf(s.sim);
         sfx('bossWake');
-        toast(b?.name || 'The Warden', 'boss');
+        if ($('#title-card').hidden) toast(b?.name || 'The Warden', 'boss'); // kortet visar redan namnet
         if (BOSS_TIPS[b?.kind]) toast(BOSS_TIPS[b.kind], 'tip');
         break;
       }
@@ -509,7 +582,7 @@ function handleEvents(evs) {
         toast('The way is open.', 'boss');
         break;
       default:
-        if (['crystalOff', 'wake', 'bossAim', 'lantern', 'lever', 'mirror', 'plateOn', 'plateOff', 'doorOpen', 'doorClose', 'bridgeEnd'].includes(e.t)) sfx(e.t);
+        if (['crystalOff', 'wake', 'bossAim', 'lantern', 'lever', 'mirror', 'plateOn', 'plateOff', 'doorOpen', 'doorClose', 'bridgeEnd', 'echoEnd'].includes(e.t)) sfx(e.t);
     }
   }
 }
@@ -533,6 +606,10 @@ const TIPS = {
   mist: 'Some stones in the mist are not there. Someone has to stand on the plate so that you can see them.',
   portal: 'Two rings with the same letter belong together.',
   spike: 'The spikes keep time. Their tips show just before they rise.',
+  brittle: 'This wall is cracked. Ask can smash it.',
+  pillar: 'When Ask stomps, raised pillars sink and sunken ones rise. Both of you can walk where a pillar is sunk.',
+  linger: 'A plate with a dashed ring stays down for a moment after you step off. The ring shows how long.',
+  brazier: 'A brazier is lit by Nova’s Spark. Without a gold frame it burns out after a while.',
 };
 let tipT = 0;
 function showTips(s) {
@@ -545,6 +622,7 @@ function showTips(s) {
   const test = {
     socket: () => has((e) => e.type === 'plate' && e.heavy),
     thread: () => sim.time > 1.5 && !!sim.threadLine(),
+    linger: () => has((e) => e.type === 'plate' && e.linger > 0),
     crystal: () => has((e) => e.type === 'crystal'),
     shade: () => has((e) => e.type === 'shade' && sim.present(e)),
     boss: () => has((e) => e.type === 'boss' && !BOSS_TIPS[e.kind] && e.mode !== 'sleep' && e.mode !== 'dead'),
@@ -553,7 +631,7 @@ function showTips(s) {
     ice: () => has((e) => e.type === 'block' && sim.level.tiles.some((r) => r.includes('~'))),
     golem: () => has((e) => e.type === 'golem' && e.role === p.role),
   };
-  for (const k of ['chime', 'dial', 'lamp', 'veil', 'crack', 'mist', 'portal', 'spike']) test[k] = () => has((e) => e.type === k);
+  for (const k of ['chime', 'dial', 'lamp', 'veil', 'crack', 'mist', 'portal', 'spike', 'brittle', 'pillar', 'brazier']) test[k] = () => has((e) => e.type === k);
   for (const k of Object.keys(test)) {
     if (seen.includes(k) || !test[k]()) continue;
     store.set('tips', [...seen, k]);
@@ -605,11 +683,13 @@ function renderDialog() {
     $('#dlg-text').className = line.who === 'vault' ? 'vault' : '';
   } else {
     $('#dlg-avatar').className = 'avatar vault';
-    const left = q ? HALLS - q.n : 0;
+    const left = q && !q.end ? PARTS - q.h : 0, w = q && WORLDS[q.world], next = q && CHAPTERS[q.chapter + 1];
     $('#dlg-who').textContent = d.kind === 'hint' ? 'Hint' : q ? `Hall ${q.n} of ${HALLS} cleared` : 'Level complete';
     $('#dlg-text').textContent = d.kind === 'hint' ? d.text
       : !q ? 'Well done, you made it through the hall together!'
-      : left ? `${left} ${left > 1 ? 'halls' : 'hall'} left before ${CHAPTERS[q.chapter].bossName}.` : `Only one door left. Behind it waits ${CHAPTERS[q.chapter].bossName}.`;
+      : left ? `${left} ${left > 1 ? 'halls' : 'hall'} left in ${CHAPTERS[q.chapter].name}.`
+      : q.n === HALLS ? `Only one door left. Behind it waits ${w.bossName}.`
+      : `${CHAPTERS[q.chapter].name} is behind you. The Vault takes its powers back and lends you two new ones for ${next.name}.`;
     $('#dlg-text').className = d.kind === 'hint' ? 'hint' : '';
   }
   $('#dlg-step').textContent = d.lines.length > 1 ? `${d.i + 1} / ${d.lines.length}` : '';
@@ -626,7 +706,7 @@ function renderDialog() {
   if (!atEnd) btn.textContent = 'Continue';
   else if (d.kind === 'intro') btn.textContent = 'We are ready!';
   else if (d.kind === 'hint') btn.textContent = 'Close';
-  else btn.textContent = d.hasNext ? (q?.boss ? (q.chapter < CHAPTERS.length - 1 ? 'Next chapter' : 'Climb to the beacon') : q?.n === HALLS ? 'Face the boss' : 'Next hall') : app.test ? 'To the editor' : q?.end ? 'The end' : 'Done';
+  else btn.textContent = d.hasNext ? (q?.boss ? (q.world < WORLDS.length - 1 ? 'Next world' : 'Climb to the beacon') : q?.n === HALLS ? 'Face the boss' : q?.h === PARTS ? 'Next chapter' : 'Next hall') : app.test ? 'To the editor' : q?.end ? 'The end' : 'Done';
   status('#dlg-wait', '');
   if (atEnd && d.waiting) waitingText();
   if (app.tv) {
@@ -705,6 +785,9 @@ function updateLobby() {
     if (!res.ok) status('#lb-status', res.error || 'Could not select the hall.', true);
   };
   const q = r.ref.type === 'quest';
+  // Rollkorten visar krafterna i kapitlet som är valt
+  const own = q ? powersAt(r.ref.stage) : null;
+  for (const role of ['nova', 'ask']) $('#lb-pw-' + role).textContent = own ? own[role].map((a) => ABILITIES[a].name).join(' · ') : '';
   // Värden väljer på sin egen karta. Medspelaren ser var resan börjar.
   questMap($('#lb-levels'), {
     run: r.host || !q ? run() : { ...r.ref },
@@ -815,6 +898,8 @@ function showSolo() {
 }
 $('#m-solo').onclick = showSolo;
 $('#m-help').onclick = () => screen('help');
+// Hjälpen listar alla krafter, med samma ikoner som knapparna
+for (const role of ['nova', 'ask']) $('#help-' + role).innerHTML = ROLE_ABILITIES[role].map((a) => `<li><i class="pw ${role}">${ICONS[a]}</i><span><b>${ABILITIES[a].name}</b> ${esc(ABILITIES[a].desc)}</span></li>`).join('');
 $('#m-community').onclick = async () => {
   screen('community');
   $('#cm-list').innerHTML = '<p>Loading levels …</p>';
@@ -1003,7 +1088,7 @@ function handleBot(s) {
     const left = Math.max(0, (p.cd[ab.a] || 0) - sim.time);
     const frac = info.cooldown ? left / info.cooldown : 0;
     ab.cd.style.background = frac > 0 ? `conic-gradient(rgba(0,0,0,0.62) ${frac * 360}deg, transparent 0)` : '';
-    ab.b.classList.toggle('on', ab.a === 'lantern' && p.lantern);
+    ab.b.classList.toggle('on', powerOn(sim, p, ab.a));
   }
 }
 
@@ -1057,7 +1142,7 @@ function hudInset() {
 }
 
 // ---------- Spelloopen ----------
-const AIM_COLORS = { freeze: COLORS.ice, link: '#3dfc9a', magnet: '#ff6fa8', interact: '#ffffff' };
+const AIM_COLORS = { freeze: COLORS.ice, link: '#3dfc9a', magnet: '#ff6fa8', interact: '#ffffff', swap: '#ffffff', recall: COLORS.nova, spark: '#ffe27a', toss: COLORS.ask, dash: COLORS.ask, reel: COLORS.ask, carry: COLORS.ask, smash: '#ffd9a0', stomp: '#d9d2c0' };
 let last = performance.now();
 
 // Fel i webbläsaren rapporteras till servern (syns i serverloggen) och visas på TV:n
@@ -1172,7 +1257,12 @@ function frame(now) {
         if (a === 'bridge') { const t = sim.bridgeTiles(p); if (ready && t.length) { bridgePreview = t; app.targets.bridge = true; } continue; }
         if (!AIM_COLORS[a] || !ready) continue;
         const t = sim.aim(p, a);
-        if (t) { const [x, y] = sim.entPos(t); aims.push({ x, y, color: AIM_COLORS[a] }); app.targets[a] = true; }
+        if (!t) continue;
+        app.targets[a] = true;
+        if (a === 'recall') continue; // märket syns redan på golvet
+        const [x, y] = t.type ? sim.entPos(t) : t.role ? [t.x, t.y] : [t.x + 0.5, t.y + 0.5];
+        // Kastet, rusningen och gnistan visar hela sin väg
+        aims.push({ x, y, color: AIM_COLORS[a], path: a === 'spark' ? sim.sparkPath(p).pts : a === 'dash' ? [[p.x, p.y], [x, y]] : a === 'toss' ? [[sim.mate(p).x, sim.mate(p).y], [x, y]] : null });
       }
     }
     app.pings = app.pings.filter((pg) => renderer.t - pg.t0 < 3.2);
@@ -1373,7 +1463,7 @@ async function boot() {
   }
   screen('menu');
   let again = null;
-  try { again = JSON.parse(takeSession('resume')); } catch {}
+  try { again = migrateRun(JSON.parse(takeSession('resume'))); } catch {}
   if (again?.type === 'quest') startQuest(again);
   const note = takeSession('note');
   if (note) status('#m-status', note);

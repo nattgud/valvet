@@ -4,7 +4,8 @@
 // går att klara. Slumpen väljer rum, lägen och svårighet men hittar aldrig på nya regler.
 import { fold } from './shape.js';
 import { PUZZLES, flood } from './puzzles.js';
-import { TRIALS, PASSAGES } from './trials.js';
+import { TRIALS, PASSAGES, USES } from './trials.js';
+import { GIFTS, STEPS, relay } from './gifts.js';
 
 export function rngOf(seed) {
   let a = seed >>> 0;
@@ -236,17 +237,29 @@ function carve(r, solve, style) {
   for (const [op, a] of solve) if (op === 'go') for (const p of Object.values(a)) near(...p, 0);
   // Håll linjen mellan spelarna fri där de ska stå med Tråden
   for (const [op, a] of solve) if (op === 'go' && a[0] && a[1]) for (let k = 0; k <= 24; k++) near(Math.round(a[0][0] + ((a[1][0] - a[0][0]) * k) / 24), Math.round(a[0][1] + ((a[1][1] - a[0][1]) * k) / 24), 1);
-  const solid = new Set(r.ents.filter((e) => !['shade', 'plate', 'chime', 'spike'].includes(e.type)).map((e) => e.x + ',' + e.y));
-  const count = () => flood(r.g, 0, MID, solid).size;
+  // keep: rum med avgrunder, glas och dörrar mitt i. Då räknas allt utom mur som öppet.
+  if (r.keep) for (const p of r.keep) near(...p, 0);
+  if (r.keep) for (const [op, a] of solve) if (op === 'go') for (const p of Object.values(a)) near(...p, 1);
+  const plain = () => (r.keep ? r.g.map((q) => q.map((c) => (c === '#' ? c : '.'))) : r.g);
+  const solid = r.keep ? new Set() : new Set(r.ents.filter((e) => !['shade', 'plate', 'chime', 'spike'].includes(e.type)).map((e) => e.x + ',' + e.y));
+  const count = () => flood(plain(), 0, MID, solid).size;
   let open = count();
   for (const [x, y] of CUTS[style](w, H)) {
     if (keep.has(x + ',' + y) || y === MID || r.g[y]?.[x] !== '.') continue;
-    const was = flood(r.g, 0, MID, solid).has(x + ',' + y);
+    const was = flood(plain(), 0, MID, solid).has(x + ',' + y);
     r.g[y][x] = '#';
     const n = count();
     if (n < open - (was ? 1 : 0)) r.g[y][x] = '.'; else open = n; // får aldrig stänga av en del av rummet
   }
 }
+
+// Rummet med det namnet. Stafetten heter 'relay-kraft-kraft'.
+export function roomOf(name) {
+  if (name.startsWith('relay-')) return relay(...name.split('-').slice(1));
+  return PUZZLES[name] || ROOMS[name] || TRIALS[name] || GIFTS[name] || PASSAGES[name] || STEPS[name];
+}
+
+export const usesOf = (name) => (name.startsWith('relay-') ? name.split('-').slice(1) : USES[name] || []);
 
 // picks: rummens namn, eller [namn, inställningar] för kampanjens salar (tools/halls.mjs)
 export function roomFloor(f, rng, ch, picks, H = 9) {
@@ -259,7 +272,7 @@ export function roomFloor(f, rng, ch, picks, H = 9) {
     if (g[0].length > 44 && H === 9) break; // banan får vara högst 64 rutor innan den viks
     const [name, opts] = Array.isArray(pick) ? pick : [pick, {}];
     const ox = g[0].length, flip = rng() < 0.5, fy = (y) => (flip ? H - 1 - y : y);
-    const r = (PUZZLES[name] || ROOMS[name] || TRIALS[name] || PASSAGES[name])({ rng, ch, lvl: f, h: H, ...opts });
+    const r = roomOf(name)({ rng, ch, lvl: f, h: H, ...opts });
     const w = r.g[0].length;
     const solve = typeof r.solve === 'function' ? r.solve(r.ents) : r.solve;
     if (!r.raw) carve(r, solve, opts.cut || rng.pick(name === 'nest' ? ['plain', 'notched', 'octagon'] : Object.keys(CUTS))); // skuggorna kräver svängrum

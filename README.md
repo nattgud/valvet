@@ -1,6 +1,6 @@
 # Valvet
 
-A top-down real-time puzzle adventure for two players online. Nova and Ask have different abilities and must work together to relight five stolen flames and climb to the Beacon. The journey is five chapters of ten halls and a boss, plus an epilogue. Every journey is built from its own seed, so a replay has other halls. You can also play the whole adventure with a bot partner.
+A top-down real-time puzzle adventure for two players online. Nova and Ask have different abilities and must work together to relight five stolen flames and climb to the Beacon. The journey is five worlds of 25 halls and a boss, plus an epilogue. Each world has five chapters, and each chapter lends the players its own pair of powers. Every journey is built from its own seed, so a replay has other halls. You can also play the whole adventure with a bot partner.
 
 - **Roadmap:** [ROADMAP.md](ROADMAP.md)
 

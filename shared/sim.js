@@ -18,8 +18,22 @@ export const ABILITIES = {
   push: { role: 'ask', name: 'Force', desc: 'Walk into a stone block or metal crate to push it.', passive: true },
   bridge: { role: 'ask', name: 'Bridge', desc: 'Builds an energy bridge across the pit in front of you for 6 seconds.', cooldown: 7, duration: 6, length: 4 },
   magnet: { role: 'ask', name: 'Magnet', desc: 'Pulls a metal crate in the direction you face towards you.', cooldown: 2, range: 7 },
+  swap: { role: 'nova', name: 'Swap', desc: 'You and Ask change places, as long as the Thread between you is whole.', cooldown: 1.5 },
+  echo: { role: 'nova', name: 'Echo', desc: 'Leaves an echo of you behind for 8 seconds. It holds down the plate it stands on.', cooldown: 9, duration: 8 },
+  phase: { role: 'nova', name: 'Phase', desc: 'Walk straight through glass for 3 seconds.', cooldown: 4, duration: 3 },
+  prism: { role: 'nova', name: 'Prism', desc: 'Lasers cannot hurt you. Step into one and it turns the way you face.', toggle: true },
+  recall: { role: 'nova', name: 'Recall', desc: 'Press once to leave a mark. Press again, from anywhere, to jump back to it.', cooldown: 0.6 },
+  spark: { role: 'nova', name: 'Spark', desc: 'Shoots a spark straight ahead, over pits and through glass. It lights braziers and bounces off mirrors.', cooldown: 0.8, range: 14 },
+  mask: { role: 'nova', name: 'Mask', desc: 'Wear Ask’s colour for 3 seconds. Teal veils and teal lamps take you for Ask.', cooldown: 4, duration: 3 },
+  toss: { role: 'ask', name: 'Toss', desc: 'Throws Nova up to 4 tiles the way you face, over pits and glass. She has to stand next to you.', cooldown: 1.5, range: 4 },
+  shield: { role: 'ask', name: 'Shield', desc: 'Lasers stop at you and cannot hurt you. Nova is safe behind your back.', toggle: true },
+  carry: { role: 'ask', name: 'Carry', desc: 'Lifts the block in front of you. Press again to put it down in front of you.', cooldown: 0.3 },
+  stomp: { role: 'ask', name: 'Stomp', desc: 'Every raised pillar sinks, and every sunken one rises.', cooldown: 0.8, range: 9 },
+  reel: { role: 'ask', name: 'Reel', desc: 'Pulls Nova to you along the Thread, over pits and through glass.', cooldown: 2 },
+  smash: { role: 'ask', name: 'Smash', desc: 'Breaks the cracked wall right in front of you.', cooldown: 0.8 },
+  dash: { role: 'ask', name: 'Dash', desc: 'Rushes 4 tiles ahead, across pits, spikes and lasers, unharmed.', cooldown: 1.5, range: 4 },
 };
-export const ROLE_ABILITIES = { nova: ['lantern', 'freeze', 'link'], ask: ['push', 'bridge', 'magnet'] };
+export const ROLE_ABILITIES = { nova: ['lantern', 'freeze', 'link', 'swap', 'echo', 'phase', 'prism', 'recall', 'spark', 'mask'], ask: ['push', 'bridge', 'magnet', 'toss', 'shield', 'carry', 'stomp', 'reel', 'smash', 'dash'] };
 
 export const DIRS = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] };
 export const TILE_CHARS = ['.', '#', '_', ':', 'G', 'E', '~', '%'];
@@ -30,7 +44,7 @@ const DEFAULT_LEGEND = { N: { type: 'spawn', role: 'nova' }, K: { type: 'spawn',
 // Standardvärden för varje objekttyp. Nya typer läggs till här, i DYN och i update().
 export const ENTITY_DEFAULTS = {
   spawn: { role: 'nova' },
-  plate: { out: 'a' },
+  plate: { out: 'a', linger: 0 },
   door: { needs: ['a'], mode: 'all', invert: false, timer: 0, latch: false },
   lever: { out: 'a', on: false },
   terminal: { out: 'a', on: false },
@@ -56,16 +70,20 @@ export const ENTITY_DEFAULTS = {
   mist: { fake: false, needs: [], off: [] },
   spike: { period: 2.4, up: 1.1, phase: 0, off: [] },
   bell: { grp: 'g' },
+  brittle: {},
+  pillar: { grp: 'g', up: false },
+  brazier: { out: 'a', hold: 0 },
 };
 export const ENTITY_NAMES = {
   spawn: 'Start', plate: 'Pressure plate', door: 'Door', lever: 'Lever', terminal: 'Terminal', block: 'Stone block',
   crate: 'Metal crate', emitter: 'Laser', mirror: 'Mirror', receiver: 'Receiver', sentry: 'Sentry', crystal: 'Crystal', shade: 'Shade', boss: 'Boss',
   checkpoint: 'Checkpoint', shard: 'Memory shard', dial: 'Dial', glyph: 'Wall sign', chime: 'Singing stone', lamp: 'Lamp',
   veil: 'Veil', portal: 'Portal', golem: 'Mirror statue', crack: 'Cracked floor', mist: 'Mist floor', spike: 'Spikes', bell: 'Reset bell',
+  brittle: 'Cracked wall', pillar: 'Pillar', brazier: 'Brazier',
 };
 export const SYMBOLS = 4; // sol, måne, stjärna, öga
 
-const SOLID = new Set(['block', 'crate', 'lever', 'terminal', 'emitter', 'mirror', 'receiver', 'crystal', 'dial', 'lamp', 'golem', 'bell']);
+const SOLID = new Set(['block', 'crate', 'lever', 'terminal', 'emitter', 'mirror', 'receiver', 'crystal', 'dial', 'lamp', 'golem', 'bell', 'brittle', 'brazier']);
 const PUSHABLE = new Set(['block', 'crate']);
 const HEAVY = new Set(['block', 'crate', 'golem']); // trycker ner plattor
 const FLOOR_ENT = new Set(['veil', 'portal', 'crack', 'mist', 'spike', 'chime']); // ligger i golvet och flyttas aldrig
@@ -73,7 +91,7 @@ const LAMP_GAP = 3; // lampor med så många rutor emellan hör ihop
 
 // Fält som ändras under spelet och skickas i varje ögonblicksbild
 export const DYN = {
-  plate: ['pressed', 'sealed'], door: ['open', 'frozenUntil', 'openUntil'], lever: ['on'], terminal: ['on'],
+  plate: ['pressed', 'sealed', 'until'], door: ['open', 'frozenUntil', 'openUntil'], lever: ['on'], terminal: ['on'],
   block: ['x', 'y', 'removed'], crate: ['x', 'y', 'removed'], emitter: ['active'],
   mirror: ['orient', 'frozenUntil'], receiver: ['active', 'hitT'], sentry: ['px', 'py', 'frozenUntil'],
   crystal: ['active', 'hitT', 'until'], shade: ['px', 'py', 'awake', 'backAt', 'frozenUntil'],
@@ -81,6 +99,7 @@ export const DYN = {
   checkpoint: ['lit'], shard: ['taken'],
   dial: ['sym'], glyph: ['seen'], chime: ['lit'], lamp: ['on'], veil: ['now'], portal: ['open'], golem: ['x', 'y'],
   crack: ['gone', 'done', 'on'], mist: ['on', 'clear'], spike: ['safe'],
+  brittle: ['removed'], pillar: ['up'], brazier: ['active', 'until'],
 };
 
 const NEVER = 1e9;
@@ -195,9 +214,10 @@ export class Sim {
     this.players = ROLES.map((role, i) => {
       const s = spawns[role] || spawns[ROLES[1 - i]] || { x: 1, y: 1 };
       const x = s.x + 0.5, y = s.y + 0.5;
-      return { i, role, x, y, sx: x, sy: y, dir: [0, 1], mx: 0, my: 0, alive: true, respawnAt: 0, safe: 0, lantern: false, cd: {}, warp: 0, pushT: 0, hintT: 0, cell: null, gate: null };
+      return { i, role, x, y, sx: x, sy: y, dir: [0, 1], mx: 0, my: 0, alive: true, respawnAt: 0, safe: 0, lantern: false, cd: {}, prism: false, shield: false, ghost: 0, mask: 0, mark: null, carry: 0, warp: 0, pushT: 0, hintT: 0, cell: null, gate: null };
     });
     this.bridges = [];
+    this.echoes = [];
     this.signals = {};
     this.thread = null;
     this.beams = [];
@@ -233,7 +253,10 @@ export class Sim {
         e.s = 0; e.sd = 1; e.px = e.x + 0.5; e.py = e.y + 0.5; e.frozenUntil = 0;
         break;
       }
-      case 'plate': e.pressed = false; break;
+      case 'plate': e.pressed = false; e.until = 0; break;
+      case 'brittle': e.removed = false; break;
+      case 'pillar': e.up = !!e.up; break;
+      case 'brazier': e.active = false; e.until = 0; break;
       case 'crystal': e.active = false; e.hitT = 0; e.until = 0; break;
       case 'shade': e.px = e.x + 0.5; e.py = e.y + 0.5; e.awake = false; e.backAt = e.phase > 0 ? NEVER : 0; e.frozenUntil = 0; break;
       case 'boss':
@@ -308,11 +331,14 @@ export class Sim {
     for (const e of this.ents) if (e.x === x && e.y === y && !e.removed && (!pred || pred(e))) return e;
     return null;
   }
-  solidAt(x, y) { return this.entAt(x, y, (e) => SOLID.has(e.type) || (e.type === 'door' && !e.open)); }
+  solidAt(x, y) { return this.entAt(x, y, (e) => SOLID.has(e.type) || (e.type === 'door' && !e.open) || (e.type === 'pillar' && e.up)); }
+  // Den färg som slöjor, lampor och sjungande stenar ser: med masken på går Nova som Ask
+  colour(p) { return p.mask > this.time ? 'ask' : p.role; }
   canEnter(x, y, p) {
-    if (!this.floorOK(x, y) || this.solidAt(x, y)) return false;
+    if (!this.floorOK(x, y) && !(p && p.ghost > this.time && this.tile(x, y) === 'G')) return false;
+    if (this.solidAt(x, y)) return false;
     const v = p && this.floorEnt(x, y, 'veil');
-    return !v || v.now === p.role;
+    return !v || v.now === this.colour(p);
   }
   playerOn(x, y, shrink = 0.05) {
     for (const p of this.players) {
@@ -336,7 +362,7 @@ export class Sim {
       if (x === lx && y === ly) continue;
       lx = x; ly = y;
       if (this.tile(x, y) === '#') return false;
-      if (this.entAt(x, y, (e) => PUSHABLE.has(e.type) || (e.type === 'door' && !e.open))) return false;
+      if (this.entAt(x, y, (e) => PUSHABLE.has(e.type) || e.type === 'brittle' || (e.type === 'pillar' && e.up) || (e.type === 'door' && !e.open))) return false;
     }
     return true;
   }
@@ -594,7 +620,7 @@ export class Sim {
     const b = this.entAt(tx, ty, (e) => PUSHABLE.has(e.type));
     if (!b || gap > 0.08 || off > 0.32) { p.pushT = 0; return; }
     if (!this.has(p, 'push')) {
-      if (this.time > p.hintT) { p.hintT = this.time + 5; this.ev({ t: 'heavy', p: p.i }); }
+      if (this.time > p.hintT && this.has(this.players[1], 'push')) { p.hintT = this.time + 5; this.ev({ t: 'heavy', p: p.i }); }
       return;
     }
     p.pushT += dt;
@@ -683,15 +709,107 @@ export class Sim {
   interactTarget(p) {
     let best = null, bd = 1.4;
     for (const e of this.ents) {
-      if (!(e.type === 'lever' || e.type === 'terminal' || e.type === 'dial' || e.type === 'bell' || (e.type === 'lamp' && (!e.role || e.role === p.role)) || (e.type === 'mirror' && !e.fixed && !(e.rotating > 0)))) continue;
+      if (!(e.type === 'lever' || e.type === 'terminal' || e.type === 'dial' || e.type === 'bell' || (e.type === 'lamp' && (!e.role || e.role === this.colour(p))) || (e.type === 'mirror' && !e.fixed && !(e.rotating > 0)))) continue;
       const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y);
       if (d < bd) { bd = d; best = e; }
     }
     return best;
   }
 
+  // ---------- De nya krafternas mål ----------
+  mate(p) { return this.players[1 - p.i]; }
+  ahead(p, k = 1) { return [Math.floor(p.x) + p.dir[0] * k, Math.floor(p.y) + p.dir[1] * k]; }
+
+  // Gnistans väg: rakt fram tills något tar emot. Speglar vänder den.
+  sparkPath(p) {
+    let [dx, dy] = p.dir, [x, y] = [Math.floor(p.x), Math.floor(p.y)], hit = null;
+    const pts = [[p.x, p.y]];
+    for (let n = 0; n < ABILITIES.spark.range * 2; n++) {
+      x += dx; y += dy;
+      const s = this.solidAt(x, y);
+      if (this.tile(x, y) === '#' || (s && s.type !== 'mirror')) {
+        if (s && s.type === 'brazier') hit = s;
+        pts.push([x + 0.5 - (hit ? 0 : dx * 0.5), y + 0.5 - (hit ? 0 : dy * 0.5)]);
+        break;
+      }
+      if (s) { pts.push([x + 0.5, y + 0.5]); [dx, dy] = s.orient === '/' ? [-dy, -dx] : [dy, dx]; }
+    }
+    return { pts, hit };
+  }
+
+  // Där Nova landar om Ask kastar henne: den bortersta lediga rutan inom räckhåll. Murar och dörrar stoppar kastet.
+  tossSpot(p) {
+    const n = this.mate(p);
+    if (!n.alive || Math.hypot(n.x - p.x, n.y - p.y) > 1.6) return null;
+    let best = null;
+    for (let k = 1; k <= ABILITIES.toss.range; k++) {
+      const [x, y] = this.ahead(p, k);
+      if (this.tile(x, y) === '#' || this.entAt(x, y, (e) => (e.type === 'door' && !e.open) || (e.type === 'pillar' && e.up) || e.type === 'brittle')) break;
+      if (k > 1 && this.tile(x, y) !== 'G' && this.canEnter(x, y, n)) best = { x, y };
+    }
+    return best;
+  }
+  dashSpot(p) {
+    let best = null;
+    for (let k = 1; k <= ABILITIES.dash.range; k++) {
+      const [x, y] = this.ahead(p, k), v = this.floorEnt(x, y, 'veil');
+      if ('#G'.includes(this.tile(x, y)) || this.solidAt(x, y) || (v && v.now !== this.colour(p))) break;
+      if (this.canEnter(x, y, p)) best = { x, y };
+    }
+    return best;
+  }
+  // Rutan bredvid Ask där Nova hamnar när hon dras in
+  reelSpot(p) {
+    const n = this.mate(p), x0 = Math.floor(p.x), y0 = Math.floor(p.y);
+    if (!n.alive || Math.hypot(n.x - p.x, n.y - p.y) < 1.8 || !this.threadLine()) return null;
+    const near = Object.values(DIRS).map(([dx, dy]) => [x0 + dx, y0 + dy]).filter(([x, y]) => this.tile(x, y) !== '_' && this.canEnter(x, y, n) && !this.floorEnts.has(y * this.w + x))
+      .sort((a, b) => Math.hypot(a[0] + 0.5 - n.x, a[1] + 0.5 - n.y) - Math.hypot(b[0] + 0.5 - n.x, b[1] + 0.5 - n.y))[0] || [x0, y0];
+    return { x: near[0], y: near[1] };
+  }
+  held(p) { return p.carry ? this.ents.find((e) => e.id === p.carry) || null : null; }
+  canPut(x, y) {
+    const t = this.tile(x, y), fe = this.floorEnt(x, y);
+    return !'#G:'.includes(t) && !(t === '_' && this.bridged(x, y)) && !this.solidAt(x, y) && !this.playerOn(x, y) && !(fe && fe.type !== 'chime') && !this.entAt(x, y, (e) => e.type === 'door');
+  }
+  carryTarget(p) {
+    const [x, y] = this.ahead(p);
+    if (p.carry) return this.canPut(x, y) ? { x, y } : null;
+    return this.entAt(x, y, (e) => PUSHABLE.has(e.type) && !e.fixed && !e.slide && !e.pull);
+  }
+  smashTarget(p) { return this.entAt(...this.ahead(p), (e) => e.type === 'brittle'); }
+  // Stampet når pelarna i det rum man står i: hela gruppen som den närmaste pelaren hör till
+  stompTarget(p) {
+    let best = null, bd = ABILITIES.stomp.range;
+    for (const e of this.ents) {
+      if (e.type !== 'pillar') continue;
+      const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  // Flytta en spelare direkt till en annan plats, utan att den går rutorna emellan
+  jump(p, x, y) {
+    p.x = x; p.y = y; p.warp++; p.jumps = (p.jumps || 0) + 1;
+    p.cell = [Math.floor(x), Math.floor(y)];
+    p.gate = p.cell[1] * this.w + p.cell[0];
+  }
+  drop(p) {
+    const e = this.held(p);
+    p.carry = 0;
+    if (e) { e.x = e.ox; e.y = e.oy; e.removed = false; }
+  }
+
   // Det mål en förmåga skulle träffa just nu (för siktet på skärmen)
   aim(p, a) {
+    if (a === 'swap') return this.threadLine() ? this.mate(p) : null;
+    if (a === 'reel') return this.reelSpot(p) ? this.mate(p) : null;
+    if (a === 'toss') return this.tossSpot(p);
+    if (a === 'dash') return this.dashSpot(p);
+    if (a === 'carry') return this.carryTarget(p);
+    if (a === 'smash') return this.smashTarget(p);
+    if (a === 'stomp') return this.stompTarget(p);
+    if (a === 'spark') return this.sparkPath(p).hit;
+    if (a === 'recall') return p.mark && { x: p.mark[0], y: p.mark[1] };
     if (a === 'freeze') return this.freezeTarget(p);
     if (a === 'link') return this.linkTarget(p);
     if (a === 'magnet') return this.magnetTarget(p);
@@ -707,8 +825,8 @@ export class Sim {
     if (!ABILITIES[a] || !this.has(p, a) || ABILITIES[a].passive) return;
     const info = ABILITIES[a];
     if (info.toggle) {
-      p.lantern = !p.lantern;
-      this.ev({ t: 'lantern', p: i, on: p.lantern });
+      p[a] = !p[a];
+      this.ev({ t: a === 'lantern' ? a : 'toggle', p: i, a, on: p[a], x: p.x, y: p.y });
       return;
     }
     if ((p.cd[a] || 0) > this.time) return;
@@ -747,8 +865,66 @@ export class Sim {
         ok = true;
       }
     }
+    else ok = this.gift(p, a, info);
     if (ok) p.cd[a] = this.time + info.cooldown;
     else this.ev({ t: 'fail', p: i, a });
+  }
+
+  // Krafterna som hittas längre ner i Valvet
+  gift(p, a, info) {
+    const T = this.time, n = this.mate(p), x0 = Math.floor(p.x), y0 = Math.floor(p.y);
+    if (a === 'swap') {
+      if (!this.threadLine()) return false;
+      const [px, py, nx, ny] = [p.x, p.y, n.x, n.y];
+      this.jump(p, nx, ny); this.jump(n, px, py);
+      this.ev({ t: 'swap', x: px, y: py, x2: nx, y2: ny });
+    } else if (a === 'echo') {
+      this.echoes = [{ x: x0, y: y0, until: T + info.duration }];
+      this.ev({ t: 'echo', x: x0 + 0.5, y: y0 + 0.5 });
+    } else if (a === 'phase') { p.ghost = T + info.duration; this.ev({ t: 'phase', p: p.i, x: p.x, y: p.y }); }
+    else if (a === 'mask') { p.mask = T + info.duration; this.ev({ t: 'mask', p: p.i, x: p.x, y: p.y }); }
+    else if (a === 'recall') {
+      if (!p.mark) { p.mark = [x0, y0]; this.ev({ t: 'mark', x: x0 + 0.5, y: y0 + 0.5 }); return true; }
+      if (!this.canEnter(...p.mark, p)) return false;
+      const [mx, my] = p.mark;
+      this.ev({ t: 'recall', x: p.x, y: p.y, x2: mx + 0.5, y2: my + 0.5 });
+      p.mark = null;
+      this.jump(p, mx + 0.5, my + 0.5);
+    } else if (a === 'spark') {
+      const s = this.sparkPath(p);
+      this.ev({ t: 'spark', pts: s.pts, hit: !!s.hit });
+      if (s.hit) { if (!s.hit.active) this.ev({ t: 'brazier', x: s.hit.x + 0.5, y: s.hit.y + 0.5 }); s.hit.active = true; s.hit.until = T + s.hit.hold; }
+    } else if (a === 'toss' || a === 'dash') {
+      const to = a === 'toss' ? this.tossSpot(p) : this.dashSpot(p), who = a === 'toss' ? n : p;
+      if (!to) return false;
+      this.ev({ t: a, p: who.i, x: who.x, y: who.y, x2: to.x + 0.5, y2: to.y + 0.5 });
+      this.jump(who, to.x + 0.5, to.y + 0.5);
+    } else if (a === 'reel') {
+      const to = this.reelSpot(p);
+      if (!to) return false;
+      this.ev({ t: 'reel', p: n.i, x: n.x, y: n.y, x2: to.x + 0.5, y2: to.y + 0.5 });
+      this.jump(n, to.x + 0.5, to.y + 0.5);
+    } else if (a === 'smash') {
+      const e = this.smashTarget(p);
+      if (!e) return false;
+      e.removed = true;
+      this.ev({ t: 'smash', x: e.x + 0.5, y: e.y + 0.5 });
+    } else if (a === 'stomp') {
+      const e = this.stompTarget(p);
+      if (!e) return false;
+      for (const o of this.ents) if (o.type === 'pillar' && o.grp === e.grp) o.up = !o.up;
+      this.ev({ t: 'stomp', x: p.x, y: p.y });
+    } else if (a === 'carry') {
+      const e = this.carryTarget(p);
+      if (!e) return false;
+      if (!p.carry) { p.carry = e.id; e.removed = true; this.ev({ t: 'lift', x: e.x + 0.5, y: e.y + 0.5 }); return true; }
+      const b = this.held(p), { x, y } = e;
+      p.carry = 0;
+      if (this.tile(x, y) === '_') { this.setTile(x, y, '.'); b.x = x; b.y = y; this.ev({ t: 'fill', x, y }); return true; }
+      b.x = x; b.y = y; b.removed = false;
+      this.ev({ t: 'thud', x: x + 0.5, y: y + 0.5 });
+    } else return false;
+    return true;
   }
 
   interact(p) {
@@ -772,6 +948,7 @@ export class Sim {
     } else if (e.type === 'bell') {
       const all = this.ents.filter((o) => o.ox !== undefined && o.grp === e.grp);
       if (all.some((o) => this.playerOn(o.ox, o.oy))) { this.ev({ t: 'bellBlocked', p: p.i }); return; }
+      for (const q of this.players) if (all.some((o) => o.id === q.carry)) q.carry = 0;
       for (const o of all) { o.x = o.ox; o.y = o.oy; o.slide = null; o.pull = null; o.removed = false; }
       this.ev({ t: 'bell', x: e.x + 0.5, y: e.y + 0.5 });
     } else if (e.type === 'terminal') {
@@ -782,6 +959,8 @@ export class Sim {
   kill(p, why) {
     if (!p.alive) return;
     p.alive = false;
+    p.ghost = p.mask = 0;
+    if (p.carry) this.drop(p);
     p.respawnAt = this.time + 1.2;
     this.deaths++;
     this.ev({ t: 'die', p: p.i, why, x: p.x, y: p.y });
@@ -797,7 +976,7 @@ export class Sim {
     let [dx, dy] = DIRS[em.dir] || DIRS.r;
     let x = em.x, y = em.y;
     const pts = [[x + 0.5, y + 0.5]];
-    const cells = [];
+    const cells = [], met = new Set();
     for (let n = 0; n < 300; n++) {
       x += dx; y += dy;
       if (this.tile(x, y) === '#') { pts.push([x + 0.5 - dx * 0.5, y + 0.5 - dy * 0.5]); break; }
@@ -812,7 +991,16 @@ export class Sim {
         pts.push([x + 0.5 - dx * 0.5, y + 0.5 - dy * 0.5]);
         break;
       }
+      // Asks sköld stoppar strålen, Novas prisma vänder den dit hon tittar
+      const who = this.players.find((p) => p.alive && (p.shield || p.prism) && Math.floor(p.x) === x && Math.floor(p.y) === y);
+      if (who && who.shield) { pts.push([x + 0.5 - dx * 0.3, y + 0.5 - dy * 0.3]); break; }
       cells.push([x, y, dx !== 0]);
+      if (who) {
+        pts.push([x + 0.5, y + 0.5]);
+        if (met.has(who.i) || (who.dir[0] === -dx && who.dir[1] === -dy)) break;
+        met.add(who.i);
+        [dx, dy] = who.dir;
+      }
     }
     return { pts, cells };
   }
@@ -840,7 +1028,7 @@ export class Sim {
       if (all.every((e) => e.gone)) { for (const e of all) { e.gone = false; e.done = true; } this.ev({ t: 'solved', x: left.x + 0.5, y: left.y + 0.5 }); }
     }
     const c = this.floorEnt(...to, 'chime');
-    if (c && (!c.role || c.role === p.role)) {
+    if (c && (!c.role || c.role === this.colour(p))) {
       const all = this.group(c), k = all.filter((e) => e.lit).length, total = all.filter((e) => e.n > 0).length;
       if (k === total || c.lit) return;
       if (c.n === k + 1) { c.lit = true; this.ev({ t: k + 1 === total ? 'solved' : 'chime', n: c.sym, x: c.x + 0.5, y: c.y + 0.5 }); } else {
@@ -918,6 +1106,7 @@ export class Sim {
     const before = this.bridges.length;
     this.bridges = this.bridges.filter((b) => b.until > T);
     if (this.bridges.length !== before) this.ev({ t: 'bridgeEnd' });
+    if (this.echoes.length && this.echoes[0].until <= T) { this.echoes = []; this.ev({ t: 'echoEnd' }); }
 
     // Tråden tänder kristaller, klipper skuggor och binder bossar
     const line = this.thread = this.threadLine();
@@ -943,12 +1132,17 @@ export class Sim {
     for (const e of this.ents) {
       if (e.type === 'plate') {
         const was = e.pressed;
-        e.pressed = !!((!e.heavy && this.playerCenterOn(e.x, e.y)) || this.entAt(e.x, e.y, (b) => HEAVY.has(b.type) && !b.slide));
+        e.pressed = !!((!e.heavy && (this.playerCenterOn(e.x, e.y) || this.echoes.some((o) => o.x === e.x && o.y === e.y))) || this.entAt(e.x, e.y, (b) => HEAVY.has(b.type) && !b.slide));
         if (e.pressed !== was) this.ev({ t: e.pressed ? 'plateOn' : 'plateOff', x: e.x + 0.5, y: e.y + 0.5 });
-        if (e.pressed) sig[e.out] = true;
+        if (e.pressed) e.until = T + e.linger;
+        if (e.pressed || (e.linger > 0 && e.until > T)) sig[e.out] = true;
       } else if ((e.type === 'lever' || e.type === 'terminal') && e.on) sig[e.out] = true;
       else if ((e.type === 'receiver' || e.type === 'crystal') && e.active) sig[e.out] = true;
       else if (e.type === 'crack' && e.done) sig[e.out] = true;
+      else if (e.type === 'brazier') {
+        if (e.active && e.hold > 0 && e.until <= T) { e.active = false; this.ev({ t: 'crystalOff' }); }
+        if (e.active) sig[e.out] = true;
+      }
       else if (e.type === 'dial' || e.type === 'lamp' || e.type === 'chime') {
         if (e.out in sig) continue;
         sig[e.out] = this.group(e).every((o) => (o.type === 'dial' ? o.sym === o.goal : o.type === 'lamp' ? o.on : o.lit || !o.n));
@@ -1016,7 +1210,7 @@ export class Sim {
     const r = PLAYER_R - 0.06;
     for (const p of this.players) {
       if (!p.alive) continue;
-      for (const b of this.beams) {
+      if (!p.prism && !p.shield) for (const b of this.beams) {
         for (const [x, y, h] of b.cells) {
           const bx0 = h ? x : x + 0.4, bx1 = h ? x + 1 : x + 0.6, by0 = h ? y + 0.4 : y, by1 = h ? y + 0.6 : y + 1;
           if (p.x + r > bx0 && p.x - r < bx1 && p.y + r > by0 && p.y - r < by1) { this.kill(p, 'laser'); break; }
@@ -1034,7 +1228,7 @@ export class Sim {
       const fe = this.floorEnt(Math.floor(p.x), Math.floor(p.y));
       if (fe?.type === 'mist' && fe.fake && !fe.clear) this.kill(p, 'mist');
       else if (fe?.type === 'spike' && this.spikeUp(fe)) this.kill(p, 'spike');
-      else if (!this.floorOK(Math.floor(p.x), Math.floor(p.y))) this.kill(p, 'fall');
+      else if (!this.floorOK(Math.floor(p.x), Math.floor(p.y)) && this.tile(Math.floor(p.x), Math.floor(p.y)) !== 'G') this.kill(p, 'fall');
     }
 
     // Fragment och kontrollpunkter
@@ -1071,9 +1265,10 @@ export class Sim {
       ep: this.epoch,
       rev: this.rev,
       tiles: withTiles ? this.tiles.map((r) => r.join('')) : undefined,
-      p: this.players.map((p) => ({ x: r3(p.x), y: r3(p.y), d: p.dir, a: p.alive, l: p.lantern, w: p.warp, cd: p.cd })),
+      p: this.players.map((p) => ({ x: r3(p.x), y: r3(p.y), d: p.dir, a: p.alive, l: p.lantern, w: p.warp, cd: p.cd, fx: [p.prism ? 1 : 0, p.shield ? 1 : 0, r3(p.ghost), r3(p.mask), p.mark, p.carry] })),
       e: this.ents.map((e) => (DYN[e.type] || []).map((k) => (typeof e[k] === 'number' ? r3(e[k]) : e[k]))),
       b: this.bridges.map((b) => [b.id, r3(b.until), b.tiles]),
+      ec: this.echoes.map((e) => [e.x, e.y, r3(e.until)]),
       bm: this.beams.map((b) => b.pts),
       sh: this.shards,
       dn: this.deaths,
@@ -1093,6 +1288,7 @@ export class Sim {
       (DYN[e.type] || []).forEach((k, j) => { e[k] = vals[j]; });
     });
     this.bridges = s.b.map(([id, until, tiles]) => ({ id, until, tiles }));
+    this.echoes = (s.ec || []).map(([x, y, until]) => ({ x, y, until }));
     this.beams = s.bm.map((pts) => ({ pts, cells: [] }));
     this.shards = s.sh;
     this.deaths = s.dn;
@@ -1103,6 +1299,7 @@ export class Sim {
       const p = this.players[i];
       const snap = i !== me || newEpoch || sp.w !== p.warp || !sp.a || !p.alive;
       p.alive = sp.a; p.lantern = sp.l; p.warp = sp.w; p.cd = sp.cd;
+      if (sp.fx) { [p.prism, p.shield] = [!!sp.fx[0], !!sp.fx[1]]; [, , p.ghost, p.mask, p.mark, p.carry] = sp.fx; }
       if (snap) { p.x = sp.x; p.y = sp.y; }
       if (i !== me) p.dir = sp.d;
     });

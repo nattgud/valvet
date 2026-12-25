@@ -7,7 +7,7 @@ const DT = 1 / 60;
 function hazards(sim, p) {
   if (sim.ents.some((e) => e.type === 'shade' || e.type === 'boss')) return new Bot(sim, p.i).hazards();
   const bad = sim.floorHazards(p, new Set());
-  for (const b of sim.beams) for (const [x, y] of b.cells) bad.add(x + ',' + y);
+  if (!p.prism && !p.shield) for (const b of sim.beams) for (const [x, y] of b.cells) bad.add(x + ',' + y);
   for (const e of sim.ents) {
     if (e.type !== 'sentry' || sim.frozen(e)) continue;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -103,6 +103,8 @@ export function run(sim, cmds, log) {
     } else if (op === 'until') {
       let t = 0;
       while (!a[0](sim)) { step(sim, {}); if ((t += DT) > 30) throw new Error('Waited in vain: ' + a[1]); }
+    } else if (op === 'on') {
+      if (sim.players[a[0]][a[1]] !== a[2]) sim.action(a[0], a[1]);
     } else if (op === 'lantern') {
       if (sim.players[0].lantern !== a[0]) sim.action(0, 'lantern');
     } else if (op === 'fight') {

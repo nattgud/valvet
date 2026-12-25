@@ -2,6 +2,8 @@
 // man kommer in i (0, 4) och går ut i sista kolumnen. USES säger vilka krafter varje rum kräver.
 //   TRIALS    hela pusselrum byggda kring en kraft
 //   PASSAGES  korta hinder på vägen mellan rummen. De flesta saknar dörr: det är själva hindret som spärrar.
+import { GIFT_USES } from './gifts.js';
+
 const H = 9, MID = 4;
 const blank = (w) => Array.from({ length: H }, (_, y) => Array.from({ length: w }, (_, x) => (y === 0 || y === H - 1 || x === w - 1 ? '#' : '.')));
 const col = (g, x, c, y0 = 1, y1 = H - 2) => { for (let y = y0; y <= y1; y++) g[y][x] = c; };
@@ -100,6 +102,20 @@ export const TRIALS = {
       ],
     };
   },
+  // Ett fält av skuggor med två plattor. Ljuset räcker precis till båda, om den som bär det står på en av dem.
+  moths({ rng, ch }) {
+    const w = 13, g = blank(w), a = ch(), b = ch(), m = rng.int(4, 6), k = m + rng.int(0, 1), top = rng() < 0.5;
+    for (let x = 1; x <= 10; x++) col(g, x, '_');
+    for (let x = 1; x <= 10; x++) g[MID][x] = ':';
+    for (let i = 0; i < 9; i++) { const x = rng.int(1, 9), y = rng.pick([1, 2, 6, 7]); g[y][x] = ':'; }
+    for (const y of [2, 3]) g[y][m] = ':';
+    g[5][k] = ':';
+    const up = [m, 2], dn = [k, 5], P = top ? [up, dn] : [dn, up], solve = [['lantern', true], ['go', { 0: [1, 4], 1: [0, 4] }]];
+    for (let x = 3; x <= m; x += 2) solve.push(['go', { 0: [x, 4], 1: [x - 1, 4] }]);
+    solve.push(['go', { 0: [P[0][0], 4], 1: [P[0][0] - 1, 4] }], ['go', { 0: top ? [m, 3] : dn, 1: [P[1][0], 4] }], ['go', { 0: P[0], 1: top ? dn : [m, 3] }], ['go', { 1: P[1] }], ['wait', 0.2], ['go', { 1: [P[1][0], 4] }], ['go', { 0: [P[0][0], 4], 1: [P[0][0] - 1, 4] }]);
+    for (let x = P[0][0]; x <= 10; x++) solve.push(['go', { 0: [x, 4], 1: [x - 1, 4] }]);
+    return { g, raw: true, door: { needs: [a, b], latch: true }, ents: [{ type: 'plate', x: up[0], y: up[1], out: a }, { type: 'plate', x: dn[0], y: dn[1], out: b }], solve: [...solve, ['go', { 0: [11, 3], 1: [11, 4] }], ['lantern', false]] };
+  },
 };
 
 export const PASSAGES = {
@@ -158,7 +174,8 @@ export const PASSAGES = {
 
 // Vilka krafter varje rum kräver
 export const USES = {
-  gloom: ['lantern'], gate: ['freeze'], airlock: ['link'], stepping: ['bridge'], beams: ['magnet'],
+  gloom: ['lantern'], moths: ['lantern'], gate: ['freeze'], airlock: ['link'], stepping: ['bridge'], beams: ['magnet'],
   shadow: ['lantern'], chasm: ['bridge'], rubble: ['push'], haul: ['magnet'], sentinel: ['freeze'], lock: ['link'],
   gaps: ['lantern', 'bridge'], spinner: ['freeze'], weights: ['push', 'link'], magnets: ['magnet', 'link'], patrol: ['freeze'], severed: ['push'], ice: ['push'],
+  ...Object.fromEntries(Object.entries(GIFT_USES).map(([r, a]) => [r, [a]])),
 };

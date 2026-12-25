@@ -50,6 +50,7 @@ export function play(level, me, script) {
       if (walk) bot.ability('bridge');
     } else if (a[0] === 'at') { while (!at(B, a[1], a[2])) { tick(); limit(40); } } else bot.ability(a[0]); tick(); }
     else if (op === 'lantern') { if (sim.players[0].lantern !== a[0]) { if (me === 0) sim.action(0, 'lantern'); else bot.ability('lantern'); } tick(); }
+    else if (op === 'on') { if (sim.players[a[0]][a[1]] !== a[2]) { if (a[0] === me) sim.action(me, a[1]); else bot.ability(a[1]); } tick(); }
     else if (op === 'fight') {
       // Människan spelar vettigt: håller Tråden genom målet, eller går fram och väcker det. Boten följer bara.
       const brain = new Bot(sim, me);

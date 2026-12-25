@@ -400,6 +400,16 @@ export class Renderer {
     this.fx.push({ kind, x, y, color, t: 0 });
   }
 
+  // Ett ljusspår längs en väg. arc = hur högt (i rutor) det bågnar, för den som flyger.
+  addTrail(pts, color, arc = 0) {
+    if (!pts || pts.length < 2) return;
+    this.fx.push({ kind: 'trail', pts, x: pts[0][0], y: pts[0][1], color, arc, t: 0 });
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = pts[i - 1], [c, d] = pts[i], n = Math.ceil(Math.hypot(c - a, d - b) * 2);
+      for (let k = 0; k <= n; k++) { const u = k / n; this.part(a + (c - a) * u, b + (d - b) * u - arc * 4 * u * (1 - u), (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 0.35 + Math.random() * 0.3, color, 0.045, 0, true); }
+    }
+  }
+
   // En enkel partikel i världskoordinater (rutor och rutor per sekund)
   part(x, y, vx, vy, life, color, size, grav = 0, glow = false) {
     if (!this.parts) this.parts = [];
@@ -729,6 +739,30 @@ export class Renderer {
         g.fillStyle = 'rgba(225,245,255,0.8)';
         for (let i = 0; i < 4; i++) { const k = hash(x * 4 + i, y * 3), a = px + ts * (i * 0.25 + 0.02); g.beginPath(); g.moveTo(a, fy); g.lineTo(a + ts * 0.16, fy); g.lineTo(a + ts * 0.08, fy + h * (0.25 + k * 0.65)); g.fill(); }
         break;
+      case 'window': { // höga fönster med färgat glas
+        const hues = T.glass || [200, 330, 45];
+        box(0, 0, 1.01, 0.1, `hsl(${hue},${sat}%,${lt + 6}%)`);
+        g.fillStyle = 'rgba(0,0,0,0.6)'; g.beginPath(); g.moveTo(px + ts * 0.18, fy + h); g.lineTo(px + ts * 0.18, fy + h * 0.45); g.quadraticCurveTo(px + ts * 0.5, fy - h * 0.05, px + ts * 0.82, fy + h * 0.45); g.lineTo(px + ts * 0.82, fy + h); g.fill();
+        for (let i = 0; i < 6; i++) { const k = hash(x * 6 + i, y); box(0.23 + (i % 3) * 0.185, 0.36 + (i > 2 ? 0.32 : 0), 0.16, 0.27, `hsla(${hues[Math.floor(k * hues.length)]},65%,${40 + k * 22}%,0.85)`); }
+        break;
+      }
+      case 'pipe': // rör med flänsar
+        for (let i = 0; i < 3; i++) {
+          const k = hash(x * 0 + i, y), b = 0.08 + i * 0.32;
+          box(0, b, 1.01, 0.22, `hsl(${hue + i * 8},${sat + 8}%,${lt - 4 + k * 8}%)`); box(0, b + 0.03, 1.01, 0.05, 'rgba(255,255,255,0.2)'); box(0, b + 0.18, 1.01, 0.05, 'rgba(0,0,0,0.35)');
+          if (hash(x, i + y) > 0.6) box(0.4, b - 0.03, 0.14, 0.28, `hsl(${hue},${sat}%,${lt + 8}%)`);
+        }
+        break;
+      case 'niche': // nischer med ljus
+        box(0, 0.94, 1.01, 0.06, 'rgba(255,255,255,0.12)');
+        if (v2 > 0.3) {
+          box(0.26, 0.3, 0.48, 0.64, 'rgba(0,0,0,0.65)'); g.beginPath(); g.ellipse(px + ts * 0.5, fy + h * 0.32, ts * 0.24, h * 0.2, 0, Math.PI, 0); g.fill();
+          for (let i = 0; i < 3; i++) { const k = hash(x + i, y * 7), q = 0.2 + k * 0.28; box(0.33 + i * 0.13, 0.94 - q, 0.07, q, '#d8cdb4'); g.fillStyle = T.torch[0]; g.beginPath(); g.ellipse(px + ts * (0.365 + i * 0.13), fy + h * (0.9 - q), ts * 0.025, h * 0.08, 0, 0, Math.PI * 2); g.fill(); }
+        }
+        break;
+      case 'hedge': // klippt häck
+        for (let i = 0; i < 16; i++) { const a = hash(x * 16 + i, y), b = hash(i, x * 3 + y); g.fillStyle = `hsl(${hue - 10 + a * 24},${sat}%,${lt - 12 + b * 15}%)`; g.beginPath(); g.ellipse(px + ts * (0.06 + a * 0.88), fy + h * (0.08 + b * 0.84), ts * 0.09, h * 0.1, a * 3, 0, Math.PI * 2); g.fill(); }
+        break;
       case 'vine': { // rankor över gammal sten
         box(0, 0.5, 1.01, 0.04, 'rgba(0,0,0,0.4)');
         g.strokeStyle = `hsl(${105 + v * 25},42%,30%)`; g.lineWidth = Math.max(1, ts * 0.04);
@@ -777,6 +811,10 @@ export class Renderer {
         g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
         g.beginPath(); for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + v; g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.lineTo(cx + Math.cos(a) * r * 1.35, cy + Math.sin(a) * r * 1.35); } g.stroke();
       }
+    } else if (T.pitStyle === 'water') {
+      g.strokeStyle = `rgba(${T.edge},0.16)`; g.lineWidth = Math.max(1, ts * 0.03);
+      for (let i = 0; i < 2; i++) { const b = py + ts * (0.25 + i * 0.4 + v * 0.15), a = px + ts * hash(x + i, y); g.beginPath(); g.moveTo(a - ts * 0.3, b); g.quadraticCurveTo(a, b - ts * 0.1, a + ts * 0.3, b); g.stroke(); }
+      if (v > 0.75) { g.fillStyle = 'hsl(125,32%,24%)'; g.beginPath(); g.arc(px + ts * 0.5, py + ts * 0.55, ts * 0.22, 0.5, Math.PI * 2); g.lineTo(px + ts * 0.5, py + ts * 0.55); g.fill(); if (v > 0.9) { g.fillStyle = '#e9b8d6'; g.beginPath(); g.arc(px + ts * 0.42, py + ts * 0.5, ts * 0.06, 0, Math.PI * 2); g.fill(); } }
     } else {
       g.fillStyle = `rgba(${T.mote},${0.03 + smoothNoise(x / 2, y / 2) * 0.06})`;
       g.beginPath(); g.ellipse(px + ts * v, py + ts * 0.6, ts * 0.8, ts * 0.25, 0, 0, Math.PI * 2); g.fill();
@@ -827,6 +865,38 @@ export class Renderer {
         g.beginPath(); g.moveTo(px, py + ts / 2); g.lineTo(px + ts / 2, py); g.lineTo(px + ts, py + ts / 2); g.lineTo(px + ts / 2, py + ts); g.closePath(); g.stroke();
         g.fillStyle = `rgba(255,255,255,${0.015 + v * 0.03})`; g.fill();
         if (v > 0.8) { g.strokeStyle = `rgba(255,110,40,${0.2 + v2 * 0.25})`; g.lineWidth = px1; g.beginPath(); g.moveTo(px + ts / 2, py + ts); g.lineTo(px + (v2 > 0.5 ? ts : 0), py + ts / 2); g.stroke(); }
+        return;
+      case 'hex': { // sexkantiga plattor, varannan rad förskjuten
+        g.fillStyle = c(0); g.fillRect(px, py, S, S);
+        const o = y % 2 ? 0.5 : 0, at = (a, b) => [px + ts * a, py + ts * b];
+        g.fillStyle = `rgba(255,255,255,${(hash(x + (y % 2), y) * 0.045).toFixed(3)})`; g.fillRect(px + ts * o, py + ts * 0.2, ts * (o ? 0.5 : 1), ts * 0.6);
+        g.strokeStyle = T.joint; g.lineWidth = px1 * 1.5;
+        g.beginPath(); g.moveTo(...at(o, 0.2)); g.lineTo(...at(o, 0.8));
+        if (o) { g.moveTo(...at(0, 0)); g.lineTo(...at(0.5, 0.2)); g.lineTo(...at(1, 0)); g.moveTo(...at(0, 1)); g.lineTo(...at(0.5, 0.8)); g.lineTo(...at(1, 1)); }
+        else { g.moveTo(...at(0, 0.2)); g.lineTo(...at(0.5, 0)); g.lineTo(...at(1, 0.2)); g.moveTo(...at(0, 0.8)); g.lineTo(...at(0.5, 1)); g.lineTo(...at(1, 0.8)); }
+        g.stroke();
+        return;
+      }
+      case 'herring': // fiskbensparkett eller tegel på högkant
+        g.save(); g.beginPath(); g.rect(px, py, S, S); g.clip();
+        for (let i = -1; i < 4; i++) for (const d of [1, -1]) {
+          const k = hash(x * 4 + i, y * 2 + d);
+          g.fillStyle = c(k * 5 - 2.5 + d); g.beginPath();
+          const a = d > 0 ? px : px + ts, m = px + ts / 2, b = py + ts * (i / 3 + 0.33);
+          g.moveTo(a, b); g.lineTo(m, b - ts * 0.33); g.lineTo(m, b - ts * 0.33 + ts * 0.3); g.lineTo(a, b + ts * 0.3); g.closePath(); g.fill();
+        }
+        g.restore();
+        return;
+      case 'snow': // packad snö eller aska med mjuka drivor
+        g.fillStyle = c(0); g.fillRect(px, py, S, S);
+        g.fillStyle = `rgba(255,255,255,${(0.02 + n * 0.05).toFixed(3)})`; g.fillRect(px, py, S, S);
+        for (let i = 0; i < 3; i++) { const a = hash(x * 3 + i, y), b = hash(i * 5, x + y * 3); g.fillStyle = i % 2 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.06)'; g.beginPath(); g.ellipse(px + ts * (0.25 + a * 0.5), py + ts * (0.2 + b * 0.6), ts * 0.24, ts * 0.07, 0, 0, Math.PI * 2); g.fill(); }
+        return;
+      case 'carpet': // vävd matta med romber
+        g.fillStyle = c(0); g.fillRect(px, py, S, S);
+        g.fillStyle = c((x + y) % 2 ? 4 : -2, 4); g.beginPath(); g.moveTo(px + ts / 2, py + ts * 0.12); g.lineTo(px + ts * 0.88, py + ts / 2); g.lineTo(px + ts / 2, py + ts * 0.88); g.lineTo(px + ts * 0.12, py + ts / 2); g.closePath(); g.fill();
+        g.strokeStyle = `rgba(${T.edge},0.1)`; g.lineWidth = px1; g.stroke();
+        g.fillStyle = 'rgba(0,0,0,0.1)'; for (let i = 0; i < 5; i++) g.fillRect(px, py + ts * i * 0.2, S, px1);
         return;
       case 'grass': { // mossa och gräs mellan gamla trampstenar
         g.fillStyle = c(0); g.fillRect(px, py, S, S);
@@ -914,9 +984,10 @@ export class Renderer {
     const flat = [], tall = [];
     for (const e of sim.ents) {
       if (e.removed || (e.type === 'shard' && e.taken)) continue;
-      (FLAT.has(e.type) ? flat : tall).push(e);
+      (FLAT.has(e.type) || (e.type === 'pillar' && !e.up) ? flat : tall).push(e);
     }
     for (const e of flat) this.drawEnt(ctx, sim, e, o, dt);
+    if (!o.editor) this.drawTraces(ctx, sim);
     tall.sort((a, b) => a.y - b.y);
     for (const e of tall) this.drawEnt(ctx, sim, e, o, dt);
     if (o.editor) for (const s of o.spawns || []) this.drawPlayer(ctx, { role: s.role, x: s.x + 0.5, y: s.y + 0.5, dir: [0, 1], alive: true, lantern: false }, 0, false);
@@ -932,13 +1003,15 @@ export class Renderer {
       sim.players.forEach((p, i) => {
         if (!p.alive) return;
         const pos = i === o.me ? { x: p.x, y: p.y } : this.smooth('p' + i, p.x, p.y, dt, o.smoothRate || 22);
-        this.drawPlayer(ctx, { ...p, x: pos.x, y: pos.y }, i, i === o.me, o.emotes?.[i]);
+        this.drawPlayer(ctx, { ...p, x: pos.x, y: pos.y, faded: p.ghost > sim.time, masked: p.mask > sim.time, load: p.carry && sim.ents.find((e) => e.id === p.carry) }, i, i === o.me);
+        const left = Math.max(p.ghost || 0, p.mask || 0) - sim.time;
+        if (left > 0) this.timerArc(ctx, ...this.toScreen(pos.x, pos.y), ts * 0.6, left / 3, p.mask > sim.time ? COLORS.ask : '#cfeaff');
         // Skyddad mot skuggor och bossar en stund efter ett fall
         if (p.safe > sim.time) this.timerArc(ctx, ...this.toScreen(pos.x, pos.y), ts * 0.52, (p.safe - sim.time) / 2.5, '#fff3cf');
       });
     }
 
-    for (const a of o.aims || []) this.drawAim(ctx, a.x, a.y, a.color);
+    for (const a of o.aims || []) this.drawAim(ctx, a.x, a.y, a.color, a.path);
 
     if (sim.level.dark && !o.editor) { this.drawDark(ctx, sim, o); this.drawThread(ctx, sim, o, dt); }
     this.drawFx(ctx, dt);
@@ -955,6 +1028,25 @@ export class Renderer {
       const pos = i === o.me ? p : this.disp.get('p' + i) || p;
       this.drawLabels(ctx, pos, i, i === o.me, o.emotes?.[i], p.role);
     });
+  }
+
+  // Novas eko och hennes märke på golvet
+  drawTraces(ctx, sim) {
+    const ts = this.ts, r = PLAYER_R * ts;
+    for (const p of sim.players) if (p.mark) {
+      const [sx, sy] = this.toScreen(p.mark[0] + 0.5, p.mark[1] + 0.5), u = ts * (0.3 + 0.03 * Math.sin(this.t * 3));
+      ctx.strokeStyle = COLORS.nova; ctx.lineWidth = Math.max(1.5, ts * 0.05);
+      ctx.beginPath(); ctx.ellipse(sx, sy + ts * 0.12, u * 1.25, u * 0.8, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = COLORS.nova; // bokmärket, samma form som på knappen
+      ctx.beginPath(); ctx.moveTo(sx - u * 0.45, sy - u * 0.95); ctx.lineTo(sx + u * 0.45, sy - u * 0.95); ctx.lineTo(sx + u * 0.45, sy + u * 0.55); ctx.lineTo(sx, sy + u * 0.15); ctx.lineTo(sx - u * 0.45, sy + u * 0.55); ctx.closePath(); ctx.fill();
+    }
+    for (const e of sim.echoes) {
+      const [sx, sy] = this.toScreen(e.x + 0.5, e.y + 0.5), left = e.until - sim.time, rk = r / ts;
+      const c = this.sprite('echo', rk * 3, rk * 3, (g, s) => { g.translate(0, rk * s * 0.1); this.paintBody(g, rk * s, s, true, 0, 1, false, '#ffd99a', '#c58a3c'); });
+      const a = left < 1.5 ? 0.3 + 0.2 * Math.sin(this.t * 18) : 0.5 + 0.08 * Math.sin(this.t * 4);
+      this.put(ctx, c, 'echo', sx, sy + r * 0.85, r * 3, r * 3, 0, 1, 1, 0, -r * 0.95, a);
+      this.timerArc(ctx, sx, sy, ts * 0.52, left / 8, COLORS.nova);
+    }
   }
 
   ghostTile(ctx, x, y, a) {
@@ -1063,6 +1155,14 @@ export class Renderer {
           }
         });
         this.pips(ctx, cx, cy - ts * 0.03 + down, [e.out]);
+        // Efterslag: en streckad ring visar att den står kvar en stund, och ringen töms när man klivit av
+        if (e.linger > 0) {
+          const left = e.pressed ? 1 : (e.until - sim.time) / e.linger;
+          ctx.globalAlpha = 0.45; ctx.strokeStyle = '#dfe6ff'; ctx.lineWidth = Math.max(1.5, ts * 0.045); ctx.setLineDash([ts * 0.09, ts * 0.09]);
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.46, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]); ctx.globalAlpha = 1;
+          if (left > 0) this.timerArc(ctx, cx, cy, ts * 0.46, left, '#dfe6ff');
+        }
         break;
       }
       case 'glyph': {
@@ -1367,6 +1467,59 @@ export class Renderer {
           ctx.beginPath(); ctx.roundRect(sx + ts * (0.24 + i * 0.18), sy + ts * 0.68, ts * 0.12, ts * 0.07, ts * 0.02); ctx.fill();
         }
         this.pips(ctx, cx, sy + ts * 0.93, [e.out]);
+        break;
+      }
+      case 'brittle': // en mur med stora sprickor och lösa stenar
+        S('brittle:' + ((e.x * 3 + e.y) % 2), (g, sx, sy, ts, cx, cy) => {
+          const T = this.theme, col = (l) => `hsl(${T.wall[0]},${Math.round(T.wall[1] * 0.6)}%,${Math.min(62, T.wall[2] + l)}%)`, f = (e.x * 3 + e.y) % 2 ? -1 : 1;
+          g.fillStyle = col(-10); g.fillRect(sx, sy, ts, ts);
+          g.fillStyle = col(16); g.fillRect(sx, sy, ts, ts * 0.62);
+          g.fillStyle = col(4); g.fillRect(sx, sy + ts * 0.62, ts, ts * 0.38);
+          g.strokeStyle = '#08060c'; g.lineWidth = Math.max(2, ts * 0.075); g.lineJoin = 'round';
+          const at = (a, b) => [cx + f * (a - 0.5) * ts, sy + b * ts];
+          for (const l of [[[0.2, 0], [0.38, 0.22], [0.3, 0.4], [0.52, 0.55], [0.46, 0.8], [0.6, 1]], [[0.38, 0.22], [0.68, 0.14], [0.86, 0.3], [1, 0.26]], [[0.52, 0.55], [0.76, 0.6], [0.84, 0.86]], [[0.3, 0.4], [0, 0.52]]]) {
+            g.beginPath(); l.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...at(...q))); g.stroke();
+          }
+          g.strokeStyle = 'rgba(255,235,200,0.4)'; g.lineWidth = Math.max(1, ts * 0.025);
+          g.beginPath(); g.moveTo(...at(0.25, 0.02)); g.lineTo(...at(0.43, 0.22)); g.lineTo(...at(0.36, 0.4)); g.stroke();
+          g.fillStyle = col(12);
+          for (const [a, b, r] of [[0.16, 0.94, 0.08], [0.72, 0.97, 0.06], [0.36, 0.98, 0.05]]) { g.beginPath(); g.arc(...at(a, b), r * ts, 0, Math.PI * 2); g.fill(); }
+        });
+        break;
+      case 'pillar': { // uppe: en hög pelare som stänger vägen, nere: en platta i golvet med samma märke
+        const k = Math.round(this.smooth('pi' + e.id, e.up ? 1 : 0, 0, dt, 14).x * 5);
+        S(`pillar:${k}`, (g, sx, sy, ts, cx) => {
+          const lift = (k / 5) * ts * 0.42, a = ['#e6dfcb', '#a99f86', '#6f6753'];
+          if (!k) { g.fillStyle = 'rgba(0,0,10,0.45)'; g.beginPath(); g.roundRect(sx + ts * 0.05, sy + ts * 0.05, ts * 0.9, ts * 0.9, ts * 0.1); g.fill(); }
+          const gr = g.createLinearGradient(sx, 0, sx + ts, 0);
+          gr.addColorStop(0, a[1]); gr.addColorStop(0.3, a[0]); gr.addColorStop(1, a[2]);
+          g.fillStyle = gr; g.globalAlpha = k ? 1 : 0.55;
+          if (k) g.fillRect(sx + ts * 0.1, sy + ts * 0.5 - lift, ts * 0.8, ts * 0.44 + lift);
+          g.beginPath(); g.ellipse(cx, sy + ts * 0.5 - lift, ts * 0.4, ts * 0.3, 0, 0, Math.PI * 2); g.fillStyle = a[0]; g.fill();
+          if (k) { g.fillStyle = 'rgba(0,0,0,0.25)'; for (const q of [0.3, 0.5, 0.7]) g.fillRect(sx + ts * q - 1, sy + ts * 0.82 - lift, Math.max(1, ts * 0.04), ts * 0.1 + lift); }
+          // Pil: åt vilket håll den går vid nästa stamp
+          const y = sy + ts * 0.5 - lift, d = k ? 1 : -1;
+          g.fillStyle = '#2b2636'; g.beginPath(); g.moveTo(cx, y + d * ts * 0.14); g.lineTo(cx - ts * 0.15, y - d * ts * 0.09); g.lineTo(cx + ts * 0.15, y - d * ts * 0.09); g.closePath(); g.fill();
+          g.globalAlpha = 1;
+        });
+        break;
+      }
+      case 'brazier': {
+        S(`brazier:${e.out}:${e.hold ? 0 : 1}`, (g, sx, sy, ts, cx) => {
+          g.fillStyle = 'rgba(0,0,10,0.4)'; g.beginPath(); g.ellipse(cx, sy + ts * 0.9, ts * 0.36, ts * 0.1, 0, 0, Math.PI * 2); g.fill();
+          g.fillStyle = '#4b4453'; g.fillRect(cx - ts * 0.07, sy + ts * 0.5, ts * 0.14, ts * 0.36); g.fillRect(cx - ts * 0.22, sy + ts * 0.82, ts * 0.44, ts * 0.08);
+          const gr = g.createLinearGradient(0, sy + ts * 0.36, 0, sy + ts * 0.64);
+          gr.addColorStop(0, '#a5927a'); gr.addColorStop(1, '#574a45');
+          g.fillStyle = gr; g.beginPath(); g.moveTo(sx + ts * 0.1, sy + ts * 0.36); g.lineTo(sx + ts * 0.9, sy + ts * 0.36); g.quadraticCurveTo(sx + ts * 0.8, sy + ts * 0.66, cx, sy + ts * 0.66); g.quadraticCurveTo(sx + ts * 0.2, sy + ts * 0.66, sx + ts * 0.1, sy + ts * 0.36); g.fill();
+          g.strokeStyle = e.hold ? '#2c2530' : COLORS.gold; g.lineWidth = Math.max(1.5, ts * (e.hold ? 0.03 : 0.06)); g.stroke();
+          g.fillStyle = '#1a1218'; g.beginPath(); g.ellipse(cx, sy + ts * 0.36, ts * 0.38, ts * 0.09, 0, 0, Math.PI * 2); g.fill();
+        });
+        if (e.active) {
+          const f = 0.9 + 0.12 * Math.sin(this.t * 14 + e.id) + 0.06 * Math.sin(this.t * 23);
+          for (const [c, w, h] of [['#ff7a2a', 0.27, 0.5], ['#ffc04a', 0.18, 0.36], ['#fff3c4', 0.09, 0.2]]) { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(cx, sy + ts * (0.4 - h * 0.45 * f), ts * w, ts * h * f * 0.6, 0, 0, Math.PI * 2); ctx.fill(); }
+          if (e.hold > 0) this.timerArc(ctx, cx, cy, ts * 0.5, (e.until - sim.time) / e.hold, '#ffc04a');
+        }
+        this.pips(ctx, cx, sy + ts * 0.54, [e.out]);
         break;
       }
       case 'block': case 'crate': {
@@ -1728,7 +1881,7 @@ export class Renderer {
     const [dx, dy] = p.dir || [0, 1];
     const tilt = dx * 0.1 * m + Math.sin(w.ph) * 0.05 * m;
     const blink = ((this.t + i * 1.7) % 3.7) < 0.12;
-    const base = nova ? COLORS.nova : COLORS.ask, dark = nova ? COLORS.novaDark : COLORS.askDark;
+    const teal = !nova || p.masked, base = teal ? COLORS.ask : COLORS.nova, dark = teal ? COLORS.askDark : COLORS.novaDark; // masken ger Nova Asks färg
 
     // Skugga
     this.put(ctx, this.shadowSprite(0.45), 'shadow:0.45', sx, sy + r * 0.92, r * 2 * (0.95 - hop / ts), r * 0.66);
@@ -1743,12 +1896,37 @@ export class Renderer {
 
     // Kropp och ansikte är förritade per roll, blickriktning och blinkning. Gång, lutning och
     // studs läggs på när bilden ritas (vridpunkt vid fötterna, bildens mitt 0,95 r ovanför).
-    const rk = r / ts, skey = `pl:${p.role}:${dx},${dy}:${blink ? 1 : 0}`;
+    const rk = r / ts, skey = `pl:${p.role}:${dx},${dy}:${blink ? 1 : 0}:${p.masked ? 1 : 0}`;
     const spr = this.sprite(skey, rk * 3, rk * 3, (g, s) => {
       g.translate(0, rk * s * 0.1);
       this.paintBody(g, rk * s, s, nova, dx, dy, blink, base, dark);
     });
-    this.put(ctx, spr, skey, sx, sy + r * 0.85 - hop, r * 3, r * 3, tilt, 1 + sq, 1 - sq, 0, -r * 0.95);
+    this.put(ctx, spr, skey, sx, sy + r * 0.85 - hop, r * 3, r * 3, tilt, 1 + sq, 1 - sq, 0, -r * 0.95, p.faded ? 0.45 : 1);
+
+    if (p.prism) {
+      // Prismat: en kristall framför Nova som pekar dit strålen vänds
+      const a = Math.atan2(dy, dx), x = sx + dx * r * 1.25, y = sy + dy * r * 1.1 - hop, q = r * 0.62;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(q, 0); ctx.lineTo(-q * 0.6, q * 0.8); ctx.lineTo(-q * 0.6, -q * 0.8); ctx.closePath();
+      ctx.fillStyle = 'rgba(214,240,255,0.85)'; ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.2, ts * 0.035); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(q, 0); ctx.lineTo(-q * 0.6, 0); ctx.strokeStyle = 'rgba(255,120,150,0.8)'; ctx.stroke();
+      ctx.restore();
+    }
+    if (p.shield) {
+      // Skölden täcker hela Ask
+      ctx.beginPath(); ctx.arc(sx, sy - hop, r * 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(80,240,225,0.13)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(170,255,246,0.9)'; ctx.lineWidth = Math.max(1.5, ts * 0.05); ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx, sy - hop, r * 1.32, this.t * 1.6, this.t * 1.6 + 1.3); ctx.stroke();
+    }
+    if (p.load) {
+      const metal = p.load.type === 'crate', w = ts * 0.66, h = ts * 0.52, x = sx - w / 2, y = sy - r * 1.35 - h - hop;
+      ctx.fillStyle = metal ? '#3c5269' : '#544c63'; ctx.beginPath(); ctx.roundRect(x, y, w, h, ts * 0.06); ctx.fill();
+      ctx.fillStyle = metal ? '#8aa6c2' : '#9389a3'; ctx.beginPath(); ctx.roundRect(x, y, w, h * 0.66, ts * 0.06); ctx.fill();
+      ctx.strokeStyle = 'rgba(8,9,22,0.7)'; ctx.lineWidth = Math.max(1, ts * 0.03); ctx.beginPath(); ctx.roundRect(x, y, w, h, ts * 0.06); ctx.stroke();
+      if (metal) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + h * 0.66); ctx.moveTo(x + w, y); ctx.lineTo(x, y + h * 0.66); ctx.stroke(); }
+    }
 
     if (nova && p.lantern) {
       // Lyktan gungar lätt när Nova går
@@ -1770,7 +1948,7 @@ export class Renderer {
     if (nova) {
       // Novas mantel med spetsig huva och guldkant
       const gr = g.createLinearGradient(-r, -r * 1.3, r, r);
-      gr.addColorStop(0, '#ffd08a'); gr.addColorStop(0.45, base); gr.addColorStop(1, dark);
+      gr.addColorStop(0, base === COLORS.ask ? '#b6fff6' : '#ffd08a'); gr.addColorStop(0.45, base); gr.addColorStop(1, dark);
       g.fillStyle = gr;
       g.beginPath();
       g.moveTo(0, -r * 1.3);
@@ -1860,6 +2038,7 @@ export class Renderer {
         case 'lever': if (e.on) glow(e.x + 0.5, e.y + 0.4, 0.6, hexRgb(channelColor(e.out)), 0.12 * k); break;
         case 'crystal': if (e.active) glow(e.x + 0.5, e.y + 0.4, 1.5, hexRgb(channelColor(e.out)), 0.3 * k); break;
         case 'boss': if (sim.present(e)) glow(e.px, e.py, 2.2, e.mode === 'aim' || e.mode === 'dash' ? '255,60,80' : '140,90,255', 0.2 * k); break;
+        case 'brazier': if (e.active) glow(e.x + 0.5, e.y + 0.3, 1.9, '255,150,60', 0.3 * k); break;
         case 'lamp': if (e.on) glow(e.x + 0.5, e.y + 0.35, 1.3, '255,200,100', 0.22 * k); break;
         case 'chime': if (e.lit) glow(e.x + 0.5, e.y + 0.5, 1.1, hexRgb(roleColor(e.role)), 0.25 * k); break;
         case 'portal': if (e.open) glow(e.x + 0.5, e.y + 0.5, 1, hexRgb(pairColor(e.pair)), 0.2 * pulse * k); break;
@@ -1948,10 +2127,16 @@ export class Renderer {
     }
   }
 
-  drawAim(ctx, x, y, color) {
+  drawAim(ctx, x, y, color, path) {
     const ts = this.ts;
     const [sx, sy] = this.toScreen(x, y);
     ctx.strokeStyle = color || '#fff';
+    if (path) {
+      ctx.globalAlpha = 0.6; ctx.lineWidth = Math.max(1.5, ts * 0.045); ctx.lineCap = 'round';
+      ctx.setLineDash([1, ts * 0.17]); ctx.lineDashOffset = -this.t * ts;
+      ctx.beginPath(); path.forEach((q, i) => ctx[i ? 'lineTo' : 'moveTo'](...this.toScreen(q[0], q[1]))); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    }
     ctx.lineWidth = Math.max(1.5, ts * 0.05);
     ctx.setLineDash([ts * 0.15, ts * 0.1]);
     ctx.lineDashOffset = -this.t * ts;
@@ -1995,6 +2180,17 @@ export class Renderer {
       const a = 1 - f.t, e = 1 - (1 - f.t) * (1 - f.t);
       ctx.globalAlpha = a;
       ctx.strokeStyle = f.color || '#fff';
+      if (f.kind === 'trail') {
+        ctx.globalAlpha = a * a; ctx.lineWidth = Math.max(2, ts * 0.13 * a); ctx.lineCap = ctx.lineJoin = 'round';
+        ctx.beginPath();
+        f.pts.forEach((q, i) => {
+          const [x, y] = this.toScreen(q[0], q[1]);
+          if (!i) ctx.moveTo(x, y);
+          else if (f.arc) { const [px, py] = this.toScreen(...f.pts[i - 1]); ctx.quadraticCurveTo((px + x) / 2, (py + y) / 2 - f.arc * ts * 2, x, y); } else ctx.lineTo(x, y);
+        });
+        ctx.stroke(); ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+        continue;
+      }
       ctx.lineWidth = Math.max(1.5, ts * 0.08 * a);
       ctx.beginPath(); ctx.arc(sx, sy, ts * (0.2 + e * 1.3), 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = Math.max(1, ts * 0.03 * a);
@@ -2052,6 +2248,7 @@ export class Renderer {
       else if (e.type === 'crystal') light(e.x + 0.5, e.y + 0.5, e.active ? 1.9 : 0.8, e.active ? 0.9 : 0.6);
       else if (e.type === 'boss' && sim.present(e)) light(e.px, e.py, 2, 0.85);
       else if (['lamp', 'dial', 'glyph', 'portal', 'chime', 'golem'].includes(e.type)) light(e.x + 0.5, e.y + 0.5, e.on || e.lit ? 1.6 : 0.8, e.on || e.lit ? 0.85 : 0.6);
+      else if (e.type === 'brazier') light(e.x + 0.5, e.y + 0.5, e.active ? 2.2 : 0.8, e.active ? 0.95 : 0.6);
       else if (e.type === 'checkpoint' && e.lit) light(e.x + 0.5, e.y + 0.5, 1.6, 0.8);
     }
     for (const b of sim.bridges) for (const [x, y] of b.tiles) light(x + 0.5, y + 0.5, 0.9, 0.5);

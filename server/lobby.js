@@ -1,7 +1,7 @@
 // Rum, rumskoder, snabbmatchning och själva spelloopen på servern.
 import { Sim, TICK, SPEED, DIRS } from '../shared/sim.js';
 import { randomCode } from './store.js';
-import { makeStage, markFor, stageInfo, LAST, STAGES, CHAPTERS } from '../shared/adventure.js';
+import { makeStage, markFor, stageInfo, LAST, STAGES, WORLDS, CHAPTERS } from '../shared/adventure.js';
 
 const RECONNECT_MS = 120000;
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -98,7 +98,7 @@ class Room {
   }
 
   levelName(ref) {
-    if (ref.type === 'quest') { const i = stageInfo(ref.stage); return i.end ? i.label : `${CHAPTERS[i.chapter].name}, ${i.boss ? CHAPTERS[i.chapter].bossName : 'hall ' + i.n}`; }
+    if (ref.type === 'quest') { const i = stageInfo(ref.stage); return i.end ? i.label : i.boss ? `${WORLDS[i.world].name}, ${WORLDS[i.world].bossName}` : `${CHAPTERS[i.chapter].name}, hall ${i.n}`; }
     return this.lobby.resolve(ref)?.name || '';
   }
 

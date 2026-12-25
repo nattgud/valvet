@@ -8,6 +8,7 @@ import { duel, bossDanger, handCells } from './duel.js';
 
 const DIR_LIST = Object.values(DIRS);
 const key = (x, y) => x + ',' + y;
+const AIMED = new Set(['bridge', 'magnet', 'freeze', 'toss', 'dash', 'spark', 'smash', 'carry']);
 const PUSHABLE = new Set(['block', 'crate']);
 const USABLE = new Set(['lever', 'mirror', 'terminal', 'dial', 'lamp', 'bell']);
 
@@ -49,18 +50,33 @@ export class Bot {
     if (h.alive && Math.floor(h.x) === x && Math.floor(h.y) === y) return this.follow();
     const e = sim.entAt(x, y);
     if (e && PUSHABLE.has(e.type)) {
-      if (!sim.has(p, 'push')) return this.say('I can’t push blocks. Only Ask can do that.');
+      if (sim.has(p, 'carry')) {
+        if (p.carry) return this.say('My arms are full. Tell me where to put this one down first.');
+        this.mode = 'use'; this.task = { ent: e }; this.goal = null;
+        return this.emote('go');
+      }
+      if (!sim.has(p, 'push')) return this.say(p.role === 'nova' ? 'I can’t move blocks. Only Ask can do that.' : 'It is too heavy to move without the right tool.');
       this.mode = 'push'; this.task = { ent: e }; this.goal = null;
       return this.emote('go');
     }
     if (e && USABLE.has(e.type)) {
       if (e.type === 'terminal' && !sim.has(p, 'link')) return this.say('Terminals can only be woken with Nova’s Link.');
-      if (e.type === 'lamp' && e.role && e.role !== p.role) return this.say('That lamp only answers to you.');
+      if (e.type === 'lamp' && e.role && e.role !== sim.colour(p) && !sim.has(p, 'mask')) return this.say('That lamp only answers to you.');
       if (e.type === 'mirror' && (e.fixed || e.rotating > 0)) return this.say('That mirror can’t be turned.');
       this.mode = 'use'; this.task = { ent: e, done: false }; this.goal = null;
       return this.emote('go');
     }
     const t = sim.tile(x, y);
+    if (e && ((e.type === 'brittle' && sim.has(p, 'smash')) || (e.type === 'brazier' && sim.has(p, 'spark')))) {
+      this.mode = 'use'; this.task = { ent: e }; this.goal = null;
+      return this.emote('go');
+    }
+    if (e && e.type === 'pillar' && sim.has(p, 'stomp')) return this.ability('stomp');
+    if (e && e.type === 'brittle') return this.say(p.role === 'nova' ? 'That wall is cracked. You could smash it.' : 'That wall is cracked, but I need the hammer for it.');
+    if (t === '_' && p.carry && sim.canPut(x, y)) {
+      this.mode = 'use'; this.task = { put: [x, y] }; this.goal = null;
+      return this.emote('go');
+    }
     if (t === '#' || t === 'G') return this.say('I can’t go there.');
     this.mode = 'goto'; this.goal = [x, y]; this.task = null;
     this.emote('go');
@@ -76,21 +92,21 @@ export class Bot {
       return;
     }
     if (!sim.has(p, a)) return;
-    if (a === 'lantern') {
+    if (ABILITIES[a].toggle) {
       sim.action(this.i, a);
-      this.autoLantern = p.lantern; // släcker spelaren lyktan tänder boten den inte själv igen
+      if (a === 'lantern') this.autoLantern = p.lantern; // släcker spelaren lyktan tänder boten den inte själv igen
       return;
     }
     if ((p.cd[a] || 0) > sim.time) return this.say(`${ABILITIES[a].name} is still recharging.`);
-    if (a === 'bridge' || a === 'magnet' || a === 'freeze') {
+    if (AIMED.has(a)) {
       const d = this.bestDir(a);
       if (!d) return this.say(FAIL[a]);
       p.dir = d;
     }
     const before = p.cd[a] || 0;
+    if (a === 'dash') this.came = key(Math.floor(p.x), Math.floor(p.y));
     sim.action(this.i, a);
-    if ((p.cd[a] || 0) === before && a !== 'link') this.say(FAIL[a]);
-    else if (a === 'link' && (p.cd[a] || 0) === before) this.say(FAIL.link);
+    if ((p.cd[a] || 0) === before) this.say(FAIL[a]);
   }
 
   bestDir(a) {
@@ -118,6 +134,22 @@ export class Bot {
         if (e) { const [ex, ey] = sim.entPos(e); s = 10 - Math.hypot(ex - p.x, ey - p.y);
           // Väktare bara om de är nära spelaren, annars är speglar och tidsdörrar troligare det man vill frysa
           if (e.type === 'sentry') s += Math.hypot(ex - h.x, ey - h.y) < 3 ? 3 : -4; }
+      } else if (a === 'toss' || a === 'dash') {
+        // Helst dit den som flyger inte kan gå själv
+        const to = a === 'toss' ? sim.tossSpot(p) : sim.dashSpot(p), who = a === 'toss' ? h : p;
+        if (to) s = Math.hypot(to.x + 0.5 - who.x, to.y + 0.5 - who.y) + (this.walkable(who, to.x, to.y) ? 0 : 10) + (d === saved ? 0.5 : 0) - (this.came === key(to.x, to.y) ? 5 : 0);
+      } else if (a === 'spark') {
+        const r = sim.sparkPath(p);
+        if (r.hit) s = 10 - (r.hit.active ? 5 : 0) - r.pts.length * 0.1;
+      } else if (a === 'smash') { if (sim.smashTarget(p)) s = 1; }
+      else if (a === 'carry') {
+        const to = sim.carryTarget(p);
+        if (to) {
+          s = d === saved ? 0.5 : 0;
+          const plate = sim.ents.some((e) => e.type === 'plate' && e.x === to.x && e.y === to.y);
+          if (!p.carry) s -= plate ? 3 : 0;
+          else s += sim.tile(to.x, to.y) === '_' ? 9 : plate ? 8 : sim.beams.some((b) => b.cells.some(([x, y]) => x === to.x && y === to.y)) ? 7 : 0;
+        }
       }
       if (s > bs) { bs = s; best = d; }
     }
@@ -125,10 +157,87 @@ export class Bot {
     return bs > -Infinity ? best : null;
   }
 
+  // Kan spelaren gå dit på egen hand just nu?
+  walkable(who, tx, ty) {
+    const seen = new Set([key(Math.floor(who.x), Math.floor(who.y))]), q = [[Math.floor(who.x), Math.floor(who.y)]];
+    for (const [x, y] of q) {
+      if (x === tx && y === ty) return true;
+      for (const [dx, dy] of DIR_LIST) { const k = key(x + dx, y + dy); if (!seen.has(k) && this.sim.canEnter(x + dx, y + dy, who)) { seen.add(k); q.push([x + dx, y + dy]); } }
+    }
+    return false;
+  }
+
+  // Med prismat i en stråle: vänd den mot en mottagare som är släckt, annars dit den gör minst skada
+  bend() {
+    const sim = this.sim, p = this.p, x = Math.floor(p.x), y = Math.floor(p.y);
+    const em = sim.ents.find((e) => e.type === 'emitter' && e.active && sim.traceBeam(e, new Set()).cells.some((c) => c[0] === x && c[1] === y));
+    if (!em) return;
+    const h = this.human, saved = p.dir;
+    let best = saved, bs = -Infinity;
+    for (const d of DIR_LIST) {
+      p.dir = d;
+      const b = sim.traceBeam(em, new Set()), end = b.pts[b.pts.length - 1];
+      let s = -b.cells.length * 0.1 + (d === saved ? 0.05 : 0);
+      if (sim.ents.some((e) => e.type === 'receiver' && !e.active && Math.hypot(e.x + 0.5 - end[0], e.y + 0.5 - end[1]) < 0.7)) s += 20;
+      if (b.cells.some((c) => c[0] === Math.floor(h.x) && c[1] === Math.floor(h.y))) s -= 40;
+      if (s > bs) { bs = s; best = d; }
+    }
+    p.dir = best;
+  }
+
+  // Ingen väg dit, men kanske med ett par rusningar? Går till rutan där nästa rusning börjar.
+  leap(goal, bad) {
+    const sim = this.sim, p = this.p, here = [Math.floor(p.x), Math.floor(p.y)];
+    if (!sim.has(p, 'dash')) return null;
+    const seen = new Set([key(...here)]), q = [[...here, null]]; // [x, y, den första rusningen]
+    for (const [x, y, first] of q) {
+      if (goal(x, y)) {
+        if (!first) return null;
+        if (first.x === here[0] && first.y === here[1]) {
+          if ((p.cd.dash || 0) > sim.time || Math.hypot(here[0] + 0.5 - p.x, here[1] + 0.5 - p.y) > 0.2) return this.center(here);
+          p.dir = first.d;
+          const want = this.goal;
+          sim.action(this.i, 'dash');
+          this.jumps = p.jumps; this.mode = 'goto'; this.goal = want; // rusningen är en del av vägen
+          return [0, 0];
+        }
+        const path = this.search((a, b) => a === first.x && b === first.y, bad);
+        return path && path.length > 1 ? this.steer(path[1]) : null;
+      }
+      for (const d of DIR_LIST) {
+        const a = x + d[0], b = y + d[1];
+        if (!seen.has(key(a, b)) && this.passable(a, b, bad)) { seen.add(key(a, b)); q.push([a, b, first]); }
+      }
+      for (const d of DIR_LIST) {
+        const to = sim.dashSpot({ ...p, x: x + 0.5, y: y + 0.5, dir: d });
+        if (to && !seen.has(key(to.x, to.y)) && !bad.has(key(to.x, to.y))) { seen.add(key(to.x, to.y)); q.push([to.x, to.y, first || { x, y, d }]); }
+      }
+    }
+    return null;
+  }
+
+  // Ingen väg dit, men med slöjan eller masken på? Går fram till hindret och använder kraften där.
+  slip(goal, bad) {
+    const sim = this.sim, p = this.p;
+    for (const [a, field] of [['phase', 'ghost'], ['mask', 'mask']]) {
+      if (!sim.has(p, a)) continue;
+      const was = p[field];
+      p[field] = sim.time + 1;
+      const path = this.search(goal, bad);
+      p[field] = was;
+      if (!path || path.length < 2) continue;
+      const k = path.findIndex(([x, y], i) => i > 0 && !this.passable(x, y, bad));
+      if (k !== 1) return this.steer(path[1]);
+      if ((p.cd[a] || 0) <= sim.time) sim.action(this.i, a);
+      return this.center(path[0]);
+    }
+    return null;
+  }
+
   // ---------- Vägval ----------
   hazards() {
     const sim = this.sim, bad = sim.floorHazards(this.p, new Set());
-    for (const b of sim.beams) for (const [x, y] of b.cells) bad.add(key(x, y));
+    if (!this.p.prism && !this.p.shield) for (const b of sim.beams) for (const [x, y] of b.cells) bad.add(key(x, y));
     for (const e of sim.ents) {
       if (e.type !== 'sentry' || e.removed || sim.frozen(e)) continue;
       // Snabba väktare: räkna även med var de är om en liten stund
@@ -297,6 +406,9 @@ export class Bot {
   update(dt) {
     const sim = this.sim, p = this.p, h = this.human;
     if (!p.alive || sim.complete) return [0, 0];
+    // Kastad, indragen eller bytt till en annan plats: stanna där
+    if (p.jumps !== this.jumps) { this.jumps = p.jumps; if (this.mode === 'hold' || this.mode === 'goto') { this.mode = 'hold'; this.goal = [Math.floor(p.x), Math.floor(p.y)]; } }
+    if (p.prism) this.bend();
     // Hur länge boten velat någonstans utan att komma vidare
     const wants = this.mode === 'follow' ? h.alive && Math.hypot(h.x - p.x, h.y - p.y) > 2.5 : !!this.goal && Math.hypot(this.goal[0] + 0.5 - p.x, this.goal[1] + 0.5 - p.y) > 0.8;
     if (!wants || !this.mark || Math.hypot(this.mark[0] - p.x, this.mark[1] - p.y) > 2.5) { this.mark = [p.x, p.y]; this.stuckT = 0; } else this.stuckT += dt;
@@ -339,8 +451,10 @@ export class Bot {
         if (here[0] === gx && here[1] === gy) { this.mode = 'hold'; return this.center(here); }
         const path = this.search((x, y) => x === gx && y === gy, bad);
         if (!path) {
-          const over = this.mode === 'goto' && this.crossing((x, y) => x === gx && y === gy, bad);
+          const there = (x, y) => x === gx && y === gy, over = this.mode === 'goto' && (this.crossing(there, bad) || this.slip(there, bad) || this.leap(there, bad));
           if (over) return over;
+          // Bara en stråle i vägen? Med prismat eller skölden går det bra
+          for (const a of ['prism', 'shield']) if (this.mode === 'goto' && sim.has(p, a) && !p[a] && this.search(there, sim.floorHazards(p, new Set()))) { sim.action(this.i, a); return [0, 0]; }
           if (this.mode === 'goto') { this.thinkT += dt; if (this.thinkT > 1.5) { this.thinkT = 0; this.say('I can’t get there right now. I’ll go as soon as the way opens.'); this.mode = 'hold'; } }
           return [0, 0];
         }
@@ -391,8 +505,30 @@ export class Bot {
     return this.steer(path[1]);
   }
 
+  // Går till en ruta där kraften når målet, siktar och använder den
+  doGift(a, ok, face, bad, here) {
+    const sim = this.sim, p = this.p, done = (text) => { if (text) this.say(text); this.mode = 'hold'; this.goal = here; this.task = null; return [0, 0]; };
+    if (ok(...here)) {
+      if (Math.hypot(here[0] + 0.5 - p.x, here[1] + 0.5 - p.y) > 0.1) return this.center(here);
+      if ((p.cd[a] || 0) > sim.time) return [0, 0];
+      p.dir = face(...here);
+      sim.action(this.i, a);
+      return done();
+    }
+    const path = this.search(ok, bad);
+    return path && path.length > 1 ? this.steer(path[1]) : done('I can’t get there.');
+  }
+
   doUse(bad, here) {
     const sim = this.sim, e = this.task.ent, p = this.p;
+    const [ex, ey] = this.task.put || [e.x, e.y], beside = (x, y) => Math.abs(x - ex) + Math.abs(y - ey) === 1, to = (x, y) => [ex - x, ey - y];
+    if (this.task.put) return this.doGift('carry', beside, to, bad, here);
+    if (e.type === 'brittle') return this.doGift('smash', beside, to, bad, here);
+    if (PUSHABLE.has(e.type)) return this.doGift('carry', beside, to, bad, here);
+    if (e.type === 'brazier') {
+      const aim = (x, y) => { const q = { x: x + 0.5, y: y + 0.5 }; return DIR_LIST.find((d) => sim.sparkPath({ ...q, dir: d }).hit === e); };
+      return this.doGift('spark', aim, aim, bad, here);
+    }
     if (e.type === 'terminal') {
       const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y);
       if (d <= ABILITIES.link.range - 0.3) {
@@ -477,4 +613,13 @@ const FAIL = {
   magnet: 'I don’t see a metal crate in a straight line.',
   freeze: 'There is nothing to freeze nearby.',
   link: 'No terminal in range.',
+  swap: 'We can only swap while the Thread between us is whole.',
+  recall: 'Something is standing on my mark.',
+  spark: 'I can’t see a brazier in a straight line from here.',
+  toss: 'Stand next to me, and I need somewhere to throw you.',
+  reel: 'I can only reel you in while the Thread between us is whole.',
+  carry: 'There is nothing to lift here, or no room to put it down.',
+  smash: 'There is no cracked wall next to me.',
+  stomp: 'There are no pillars nearby.',
+  dash: 'There is nowhere to dash from here.',
 };

@@ -83,7 +83,7 @@ function doUndo(from, to) {
 
 // ---------- Verktyg ----------
 const state = { tool: 't:#', sel: null, channel: 'a', zoom: 1, cx: null, cy: null, hover: null, pickTo: false };
-const ENT_TOOLS = ['spawn:nova', 'spawn:ask', 'plate', 'door', 'lever', 'terminal', 'block', 'crate', 'emitter', 'mirror', 'receiver', 'sentry', 'crystal', 'shade', 'boss', 'checkpoint', 'shard', 'dial', 'glyph', 'chime', 'lamp', 'veil', 'portal', 'golem', 'bell', 'crack', 'mist', 'spike'];
+const ENT_TOOLS = ['spawn:nova', 'spawn:ask', 'plate', 'door', 'lever', 'terminal', 'block', 'crate', 'emitter', 'mirror', 'receiver', 'sentry', 'crystal', 'shade', 'boss', 'checkpoint', 'shard', 'dial', 'glyph', 'chime', 'lamp', 'veil', 'portal', 'golem', 'bell', 'crack', 'mist', 'spike', 'brittle', 'pillar', 'brazier'];
 const MISC = [['select', 'Select', '👆'], ['erase', 'Erase', '⌫'], ['pan', 'Move view', '✋']];
 
 function iconLevel(tool) {
@@ -241,7 +241,7 @@ function renderProps() {
   const who = (k, label, none) => sel(k, label, [...(none ? [['', none]] : []), ['nova', 'Nova'], ['ask', 'Ask']]);
   switch (e.type) {
     case 'spawn': f.push('<p class="tip">The player starts here. There must be one for each role.</p>'); break;
-    case 'plate': txt('out', 'Sends on channel', 'a'); chk('heavy', 'Too heavy for players'); f.push('<p class="tip">Active while a player, a block, a crate or a statue stands on the plate. A heavy plate ignores players.</p>'); break;
+    case 'plate': txt('out', 'Sends on channel', 'a'); chk('heavy', 'Too heavy for players'); f.push('<p class="tip">Active while a player, a block, a crate or a statue stands on the plate. A heavy plate ignores players.</p>'); num('linger', 'Stays down after stepping off (seconds)', 0.1); break;
     case 'lever': txt('out', 'Sends on channel', 'a'); chk('on', 'On from the start'); break;
     case 'terminal': txt('out', 'Sends on channel', 'a'); chk('on', 'On from the start'); f.push('<p class="tip">Can only be switched on with Nova\'s Link ability.</p>'); break;
     case 'receiver': txt('out', 'Sends on channel', 'a'); num('charge', 'Seconds of laser needed'); chk('latch', 'Stays on once charged'); break;
@@ -289,6 +289,8 @@ function renderProps() {
     case 'block': case 'crate': txt('grp', 'Bell group (empty = cannot be reset)', ''); break;
     case 'crack': txt('out', 'Sends on channel when every stone is crossed', 'a'); txt('needs', 'Exists while channels are on (empty = always)', ''); break;
     case 'mist': chk('fake', 'Not there (you fall through)'); txt('needs', 'Revealed by channels', ''); txt('off', 'Cleared by channels', ''); break;
+    case 'pillar': txt('grp', 'Group (moves together)', 'g'); chk('up', 'Raised from the start'); break;
+    case 'brazier': txt('out', 'Channel when lit', 'a'); num('hold', 'Seconds it burns (0 = for good, gold frame)', 0.1); break;
     case 'spike': num('period', 'Seconds per beat (0 = always up)', 0.1); num('up', 'Seconds up', 0.1); num('phase', 'Offset (seconds)', 0.1); txt('off', 'Lowered by any of the channels', ''); break;
     default: f.push(`<p class="tip">${ENTITY_NAMES[e.type]} has no settings.</p>`);
   }
