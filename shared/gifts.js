@@ -214,13 +214,13 @@ export const GIFTS = {
     };
   },
   sprinter({ rng, ch }) {
-    const w = 13, g = blank(w), r = ch(), o = ch(), top = rng() < 0.5, Y = (k) => (top ? k : 8 - k), dy = Y(rng.int(5, 6)), dy2 = Y(rng.int(1, 3)), ly = rng.pick([1, 7]);
+    const w = 14, g = blank(w), r = ch(), o = ch(), top = rng() < 0.5, Y = (k) => (top ? k : 8 - k), dy = Y(rng.int(5, 6)), dy2 = Y(rng.int(1, 3)), ly = rng.pick([1, 7]);
     row(g, Y(3), '#', 0, 2); g[Y(3)][1] = '.'; g[Y(1)][3] = '#'; g[Y(2)][3] = '#'; g[Y(3)][3] = '#';
-    col(g, 8, '#'); g[dy][8] = '.'; g[dy2][8] = '.';
+    for (const x of [8, 9]) { col(g, x, '#'); g[dy][x] = '.'; g[dy2][x] = '.'; }
     return {
       g, raw: true, door: null,
-      ents: [{ type: 'veil', x: 1, y: Y(3), role: 'nova' }, { type: 'plate', x: rng.int(0, 2), y: Y(1), out: r, linger: 0.8 }, { type: 'door', x: 8, y: dy, needs: [r] }, { type: 'lever', x: 10, y: ly, out: o }, { type: 'door', x: 8, y: dy2, needs: [o], latch: true }],
-      solve: (ents) => [go([7, dy], [6, dy2]), ...use(0, 'recall'), go([ents[1].x, ents[1].y]), ready(0, 'recall'), ['act', 0, 'recall'], go([9, dy]), go([10, inward(ly)]), ...touch(0), go(null, [9, dy2])],
+      ents: [{ type: 'veil', x: 1, y: Y(3), role: 'nova' }, { type: 'veil', x: 9, y: dy, role: 'nova' }, { type: 'plate', x: rng.int(0, 2), y: Y(1), out: r, linger: 0.8 }, { type: 'door', x: 8, y: dy, needs: [r] }, { type: 'lever', x: 11, y: ly, out: o }, { type: 'door', x: 8, y: dy2, needs: [o], latch: true }],
+      solve: (ents) => [go([7, dy], [6, dy2]), ...use(0, 'recall'), go([ents[2].x, ents[2].y]), ready(0, 'recall'), ['act', 0, 'recall'], go([10, dy]), go([11, inward(ly)]), ...touch(0), go(null, [10, dy2])],
     };
   },
   // ---------- Gnista ----------
@@ -344,10 +344,11 @@ export const GIFTS = {
   },
   // ---------- Inhalning ----------
   lifeline({ rng, ch }) {
-    const w = 12, g = blank(w), l = ch(), x0 = rng.int(3, 5), d = x0 + rng.int(1, 2), lx = x0 + 4, ax = x0 + 3;
+    const w = 13, g = blank(w), l = ch(), x0 = rng.int(3, 5), d = x0 + rng.int(1, 2), lx = x0 + 4, ax = x0 + 3;
     row(g, 3, 'G', x0, x0 + 5); g[3][d] = '.';
     for (const y of [1, 2]) { g[y][x0] = '#'; g[y][x0 + 5] = '#'; }
-    return { g, door: { needs: [l] }, keep: [[ax, 5], [ax, 4]], raw: true, ents: [{ type: 'lever', x: lx, y: 1, out: l }, { type: 'door', x: d, y: 3, needs: [l], invert: true }], solve: [go([lx, 2], [lx, 5]), ...touch(0), ...use(1, 'reel')] };
+    // Två strålar och en spak: antingen är rummet stängt eller så är utgången det
+    return { g, door: null, keep: [[ax, 5], [ax, 4]], raw: true, ents: [{ type: 'lever', x: lx, y: 1, out: l }, { type: 'emitter', x: d + 1, y: 3, dir: 'l', needs: [l] }, { type: 'emitter', x: w - 2, y: 1, dir: 'd', needs: [l], invert: true }], solve: [go([lx, 2], [lx, 5]), ...touch(0), ...use(1, 'reel')] };
   },
   angler({ rng, ch }) {
     const w = 13, g = blank(w), o = ch(), d = rng.int(5, 7), v1 = rng.int(1, 2), v2 = rng.int(5, 7), dx = rng.int(4, 7);
@@ -428,7 +429,10 @@ export function relay(nova, ask) {
     const toss = ask === 'toss', reel = ask === 'reel', off = toss ? 6 : 4, end = off + 6, w = end + 5, g = blank(w), ents = [];
     const top = rng() < 0.5, lead = toss || reel || nova === 'swap' ? 0 : rng.int(0, 1), a = ch(), b = ch(), solve = [];
     const Y = (i, r) => ((i === 0) === top ? 1 + r : 7 - r), last = [1, 1];
-    row(g, MID, 'G', 1, end + 1);
+    row(g, MID, nova === 'phase' || toss ? '#' : 'G', 1, end + 1); // genom eller över glas skulle Nova kunna ta sig till fel bana
+    // Var sin slöja i början av banorna, så att ingen kan göra den andras del
+    const gate = (i, x) => { const r = rng.int(0, 2); for (let k = 0; k < 3; k++) g[Y(i, k)][x] = k === r ? '.' : '#'; ents.push({ type: 'veil', x, y: Y(i, r), role: i ? 'ask' : 'nova' }); return r; };
+    const gates = nova === 'swap' ? [0, gate(1, 2)] : toss ? [] : [gate(0, 1), reel ? 0 : gate(1, 1)];
     const lane = (i, name) => {
       const up = (i === 0) === top, at = (c, r) => [off + c, Y(i, r)];
       const o = { rng, ch, top: up, put: (c, r, t) => { g[Y(i, r)][off + c] = t; }, ent: (c, r, e) => ents.push({ ...e, x: off + c, y: Y(i, r) }), glass: (c, t) => { g[MID][off + c] = t; } };
@@ -469,7 +473,7 @@ export function relay(nova, ask) {
       solve.push(...lane(0, nova), ...lever(0, a), ['go', { 1: [end + 2, Y(0, 1)] }], ['wait', 0.1], ...use(1, 'reel'));
       return { g, raw: true, door: null, ents, solve };
     }
-    const names = [nova, ask], q = 1 - lead, d = rng.int(0, 2);
+    const names = [nova, ask], q = 1 - lead, d = gates[q];
     if (nova !== 'swap') {
       for (let r = 0; r < 3; r++) g[Y(q, r)][2] = r === d ? '.' : '#';
       ents.push({ type: 'door', x: 2, y: Y(q, d), needs: [a], latch: true });

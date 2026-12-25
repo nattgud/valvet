@@ -561,8 +561,10 @@ export class Bot {
     }
     // Frys en väktare som är på väg in i spelaren
     if (sim.has(p, 'freeze') && (p.cd.freeze || 0) <= sim.time) {
-      for (const e of sim.ents) {
-        if (e.type !== 'sentry' || sim.frozen(e)) continue;
+      // Den som står närmast målet först: den bakom ryggen är redan passerad
+      const [gx, gy] = this.goal || [h.x, h.y], far = (e) => Math.hypot(e.x - gx, e.y - gy);
+      for (const e of sim.ents.filter((q) => q.type === 'sentry').sort((a, b) => far(a) - far(b))) {
+        if (sim.frozen(e) || (this.goal && Math.hypot(e.px - gx, e.py - gy) > Math.hypot(p.x - gx, p.y - gy) + 0.6)) continue;
         // Bara när väktaren håller på att träffa spelaren; boten själv går undan på egen hand
         // ... eller när boten själv inte kommit förbi den på en stund
         const close = (h.alive && this.threat(e, h)) || (this.stuckT > 1.5 && Math.hypot(e.px - p.x, e.py - p.y) < 2.2);

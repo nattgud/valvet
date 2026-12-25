@@ -2,13 +2,21 @@
 import { Sim, TICK, SPEED, DIRS } from '../shared/sim.js';
 import { randomCode } from './store.js';
 import { makeStage, markFor, stageInfo, LAST, STAGES, WORLDS } from '../shared/adventure.js';
+import { begin, watch, advance, isClean, BOSS_HEARTS, CHANCES, BACK_LINE } from '../shared/tries.js';
 
 const RECONNECT_MS = 120000;
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
 const num = (v, lo, hi) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : 0);
 const newSeed = () => 1 + Math.floor(Math.random() * 1e9);
 // En resa som en klient skickat: fröet bestämmer salarna, etappen var man är
-const quest = (d) => ({ type: 'quest', seed: num(d?.seed, 0, 2e9) | 0 || newSeed(), stage: num(d?.stage, 0, STAGES) | 0 });
+// (front, hard, hurt, out och lost förklaras i shared/tries.js)
+const quest = (d) => {
+  const stage = num(d?.stage, 0, STAGES) | 0;
+  return {
+    type: 'quest', seed: num(d?.seed, 0, 2e9) | 0 || newSeed(), stage, front: Math.max(stage, num(d?.front, 0, STAGES) | 0),
+    hard: !!d?.hard, hurt: num(d?.hurt, 0, BOSS_HEARTS - 1) | 0, out: num(d?.out, 0, 999) | 0, lost: num(d?.lost, 0, CHANCES - 1) | 0,
+  };
+};
 const EMOTES = ['ok', 'wait', 'help', 'here', 'go', 'love'];
 
 class Room {
@@ -113,12 +121,15 @@ class Room {
 
   hasNext() { return this.ref.type === 'quest' && this.ref.stage < LAST; }
 
-  start(ref) {
-    const raw = this.lobby.resolve(ref);
+  // back = världen börjar om i hårt läge, och det berättas innan den första salen öppnas
+  start(ref, back = false) {
+    let raw = this.lobby.resolve(ref);
     if (!raw) return false;
+    if (back) raw = { ...raw, intro: [BACK_LINE, ...(raw.intro || [])] };
     this.stopLoop();
-    this.ref = ref.type === 'custom' ? { type: 'custom', code: ref.code } : { type: 'quest', seed: ref.seed, stage: ref.stage };
+    this.ref = ref.type === 'custom' ? { type: 'custom', code: ref.code } : quest(ref);
     this.sim = new Sim(raw);
+    begin(this.sim, this.ref);
     this.phase = 'intro';
     this.ready = [false, false];
     this.votes = [false, false];
@@ -150,7 +161,7 @@ class Room {
       this.sendRoom();
       this.startLoop();
     } else if (this.hasNext()) {
-      this.start({ ...this.ref, stage: this.ref.stage + 1 });
+      this.start(advance(this.ref));
     } else {
       // Efter Fyren väntar en ny resa med andra salar
       if (this.ref.type === 'quest') this.ref = quest();
@@ -172,6 +183,13 @@ class Room {
     if (!this.bothHere()) return; // pausat tills medspelaren är tillbaka
     const sim = this.sim;
     sim.update(TICK);
+    const w = watch(sim, this.ref);
+    if (w) {
+      this.ref = w.ref;
+      this.emit('try', { ref: w.ref, back: !!w.back });
+      if (w.back) { this.start(w.ref, true); return; }
+      if (w.again) { sim.retry(); this.votes = [false, false]; this.emit('votes', this.votes); }
+    }
     const withTiles = sim.rev !== this.sentRev;
     this.sentRev = sim.rev;
     this.emit('snap', sim.snapshot(withTiles, sim.takeEvents()));
@@ -179,7 +197,7 @@ class Room {
       this.stopLoop();
       this.phase = 'outro';
       this.ready = [false, false];
-      this.stats = { time: Math.round(sim.time), deaths: sim.deaths, shards: sim.shards, total: sim.totalShards };
+      this.stats = { ...sim.stats(), clean: isClean(sim, this.ref) };
       this.emit('outro', { lines: sim.level.outro, stats: this.stats, ref: this.ref, hasNext: this.hasNext() });
       this.sendRoom();
     }
@@ -205,13 +223,12 @@ class Room {
   act(idx, a) { if (this.phase === 'play' && this.sim) this.sim.action(idx, clean(a, 12)); }
 
   restartVote(idx) {
-    if (this.phase !== 'play' || !this.sim) return;
+    if (this.phase !== 'play' || !this.sim || this.sim.outAt) return;
     this.votes[idx] = !this.votes[idx];
     if (this.votes.every(Boolean)) {
       this.votes = [false, false];
-      this.sim.reset();
+      this.sim.restart();
       this.sentRev = -1;
-      this.emit('toast', { text: 'The level restarts.' });
     }
     this.emit('votes', this.votes);
   }
@@ -378,7 +395,9 @@ export class Lobby {
       r.add(other);
       r.add(socket);
       // Den som kommit kortast får följa sin egen resa vidare
-      r.start(other.data.run.stage < socket.data.run.stage ? other.data.run : socket.data.run);
+      // Hårt läge gäller bara om båda har valt det
+      const [a, b] = [other.data.run, socket.data.run];
+      r.start({ ...(a.stage < b.stage ? a : b), hard: a.hard && b.hard });
       other.emit('matched', { code: r.code });
       reply({ ok: true, waiting: false, code: r.code });
     });

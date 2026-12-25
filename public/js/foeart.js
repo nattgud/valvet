@@ -270,11 +270,11 @@ export const FOE_ART = {
     return 1.75;
   },
 
-  // En smal fäktare. Klingan pekar alltid mot Ask, och ryggen lyser guld.
+  // En smal fäktare. Klingan pekar alltid mot Ask, och ryggen lyser guld bara när han är förvirrad.
   fencer(s) {
     const { ctx, e, sim, ts, x, y, t } = s, a = turning(s), lost = e.yank > sim.time;
     if (!s.asleep && !s.stun) {
-      ctx.strokeStyle = GOLD; ctx.lineWidth = ts * 0.12; ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 5); ctx.beginPath(); ctx.arc(x, y, ts * 0.95, a + Math.PI - 0.8, a + Math.PI + 0.8); ctx.stroke(); ctx.globalAlpha = 1; // den öppna ryggen
+      ctx.strokeStyle = lost ? GOLD : '#8f98c4'; ctx.lineWidth = ts * (lost ? 0.16 : 0.06); ctx.globalAlpha = lost ? 0.75 + 0.25 * Math.sin(t * 12) : 0.45; ctx.beginPath(); ctx.arc(x, y, ts * 0.95, a + Math.PI - 0.8, a + Math.PI + 0.8); ctx.stroke(); ctx.globalAlpha = 1; // den öppna ryggen
       ctx.save(); ctx.translate(x, y); ctx.rotate(a + (lost ? Math.sin(t * 9) * 0.5 : 0)); poly(ctx, [[ts * 0.4, -ts * 0.07], [ts * 1.6, 0], [ts * 0.4, ts * 0.07]]); ctx.fillStyle = '#eef4ff'; ctx.fill(); ctx.strokeStyle = '#4a5270'; ctx.lineWidth = ts * 0.03; ctx.stroke(); ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(ts * 0.42, 0, ts * 0.17, 0, TAU); ctx.fill(); ctx.restore();
     }
     const q = { ...s, open: lost };
@@ -303,7 +303,7 @@ export const FOE_ART = {
     return 1.35;
   },
 
-  // En kista med tänder. Skylten på locket visar vägen ut: ett bokmärke eller en krok.
+  // En kista med tänder. Skyltarna på locket visar vägen ut, i ordning: ett bokmärke eller en krok.
   mimic(s) {
     const { ctx, e, ts, x, y, t } = s, gape = e.mode === 'aim', full = e.mode === 'gulp', way = s.ph.way;
     s.angry = false; // öppet gap är en inbjudan, inte ett anfall
@@ -317,12 +317,16 @@ export const FOE_ART = {
       for (let i = 0; i < 6; i++) form(g, [[(-0.7 + i * 0.23) * r, 0], [(-0.5 + i * 0.23) * r, 0], [(-0.6 + i * 0.23) * r, r * 0.2]], '#fff8e4', '#6b4a10', u * 0.02); g.restore();
       const q = { ...s, open: false }; g.save(); g.translate(0, -r * (lift - 0.02)); look(g, q, r, '#ff4a5e', 0.62, -0.3, 0.09, 0.11, 0.2); g.restore();
     }, { bob: full ? 0.12 : 0.03, shadow: 2, sx: full ? 1 + Math.sin(t * 14) * 0.05 : 1 });
-    if (!s.asleep && way) { // skylten
-      const c = way === 'recall' ? NOVA : ASK, py = y - ts * (gape ? 1.05 : 0.5), w = ts * 0.3;
-      ctx.fillStyle = '#1b1430'; ctx.strokeStyle = c; ctx.lineWidth = ts * 0.05; ctx.beginPath(); ctx.arc(x, py, ts * 0.34, 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = c; ctx.lineWidth = ts * 0.07;
-      if (way === 'recall') { poly(ctx, [[x - w * 0.45, py - w * 0.7], [x + w * 0.45, py - w * 0.7], [x + w * 0.45, py + w * 0.75], [x, py + w * 0.3], [x - w * 0.45, py + w * 0.75]]); ctx.fill(); }
-      else { ctx.beginPath(); ctx.arc(x - w * 0.35, py, w * 0.35, 0, TAU); ctx.moveTo(x, py); ctx.lineTo(x + w * 0.8, py); ctx.moveTo(x + w * 0.35, py - w * 0.35); ctx.lineTo(x, py); ctx.lineTo(x + w * 0.35, py + w * 0.35); ctx.stroke(); }
+    if (!s.asleep && way) for (const [i, w0] of [way, s.ph.then].entries()) { // skyltarna, i den ordning som hakarna ska öppnas
+      if (!w0) continue;
+      const done = !i && e.one, next = !!i === !!e.one, c = w0 === 'recall' ? NOVA : ASK, sx = x + (i ? 1 : -1) * ts * 0.4, py = y - ts * (gape ? 1.05 : 0.5), w = ts * (next ? 0.32 : 0.24);
+      ctx.globalAlpha = done ? 0.35 : next ? 1 : 0.8;
+      ctx.fillStyle = '#1b1430'; ctx.strokeStyle = c; ctx.lineWidth = ts * (next ? 0.07 : 0.035); ctx.beginPath(); ctx.arc(sx, py, w * 1.13, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c; ctx.lineWidth = ts * 0.06;
+      if (w0 === 'recall') { poly(ctx, [[sx - w * 0.45, py - w * 0.7], [sx + w * 0.45, py - w * 0.7], [sx + w * 0.45, py + w * 0.75], [sx, py + w * 0.3], [sx - w * 0.45, py + w * 0.75]]); ctx.fill(); }
+      else { ctx.beginPath(); ctx.arc(sx - w * 0.35, py, w * 0.35, 0, TAU); ctx.moveTo(sx, py); ctx.lineTo(sx + w * 0.8, py); ctx.moveTo(sx + w * 0.35, py - w * 0.35); ctx.lineTo(sx, py); ctx.lineTo(sx + w * 0.35, py + w * 0.35); ctx.stroke(); }
+      if (!i) { ctx.strokeStyle = '#fff'; ctx.lineWidth = ts * 0.06; ctx.beginPath(); ctx.moveTo(x - ts * 0.05, py - ts * 0.09); ctx.lineTo(x + ts * 0.05, py); ctx.lineTo(x - ts * 0.05, py + ts * 0.09); ctx.stroke(); }
+      ctx.globalAlpha = 1;
     }
     if (full) s.R.timerArc(ctx, x, y, ts * 1.3, 1 - Math.min(1, e.modeT / 3.4), '#ff8fa6');
     return gape ? 1.95 : 1.45;

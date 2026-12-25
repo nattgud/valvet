@@ -1145,7 +1145,7 @@ export class Renderer {
     ctx.imageSmoothingEnabled = true;
     switch (e.type) {
       case 'plate': {
-        if (e.well) { drawWell(this, ctx, e, cx, cy); break; }
+        if (e.well) { drawWell(this, ctx, e, cx, cy, sim); break; }
         if (e.vent) { drawVent(this, ctx, e, cx, cy); break; }
         if (e.heart) { drawHeart(this, ctx, e, cx, cy); break; }
         const col = channelColor(e.out);

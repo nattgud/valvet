@@ -22,7 +22,7 @@ export const finish = (a, ents, boss) => {
 };
 
 export const ARENAS = {
-  // Tre källor: en i den öppna salen och två i sidorum bakom skuggolv
+  // Två källor: en i den öppna salen och en i ett sidorum bakom skuggolv
   thorn({ rng }) {
     for (;;) {
       const a = parse([
@@ -30,7 +30,7 @@ export const ARENAS = {
         '#.P......B....Z.....E#', '#K..........########E#', '#...........::......##', '#...........::......##', '#...........::......##', '#...........::......##', '#...........##########', '######################',
       ]);
       const ents = [{ type: 'bell', x: 1, y: rng.pick([1, 13]), grp: 'g' }];
-      const spots = [[[3, 5], [2, 4], [2, 7], [1, 3]], [[16, 17], [3, 4], [15, 19], [2, 5]], [[16, 17], [10, 11], [15, 19], [9, 12]]];
+      const spots = [[[3, 5], [2, 4], [2, 7], [1, 3]], rng() < 0.5 ? [[16, 17], [3, 4], [15, 19], [2, 5]] : [[16, 17], [10, 11], [15, 19], [9, 12]]];
       let ok = true;
       spots.forEach(([bx, by, wx, wy], i) => {
         const flip = i === 0 && rng() < 0.5, y = (v) => (flip ? 14 - v : v);
@@ -40,7 +40,7 @@ export const ARENAS = {
         ents.push({ type: 'block', x: b[0], y: b[1], grp: 'g' }, { type: 'plate', x: w[0], y: w[1], out: 'abc'[i], well: true });
       });
       if (!ok) continue;
-      return finish(a, ents, { kind: 'thorn', name: 'Mother Thorn', range: 10, hold: 2.2, phases: [{ every: 4 }, { every: 3.4 }, { every: 3.4 }, { every: 4.5 }] });
+      return finish(a, ents, { kind: 'thorn', name: 'Mother Thorn', range: 10, hold: 2.2, phases: [{ every: 4 }, { every: 3.6 }] });
     }
   },
 
@@ -85,8 +85,8 @@ export const ARENAS = {
     const [bx, by] = a.at.B[0];
     for (const [x, y] of rng.pick([[[5, 3], [14, 3], [5, 9], [14, 9]], [[5, 6], [14, 6]], [[7, 2], [12, 10], [7, 10], [12, 2]]])) a.g[y][x] = rng.pick(['#', 'G']);
     a.at.B[0] = [bx + 1, by - 3];
-    return finish(a, [{ type: 'boss', kind: 'sundered', half: true, out: 'z', name: 'Scorn', x: bx + 1, y: by + 3, range: 14, hold: 0.9, phases: [{}, {}, {}] }],
-      { kind: 'sundered', name: 'Sorrow and Scorn', range: 14, hold: 0.9, phases: [{ speed: 1.5 }, { speed: 1.8 }, { speed: 2.15 }] });
+    return finish(a, [{ type: 'boss', kind: 'sundered', half: true, out: 'z', name: 'Scorn', x: bx + 1, y: by + 3, range: 14, hold: 0.9, phases: [{}, {}, {}, {}] }],
+      { kind: 'sundered', name: 'Sorrow and Scorn', range: 14, hold: 0.9, phases: [{ speed: 1.5, open: 7 }, { speed: 1.7, open: 6.4 }, { speed: 1.9, open: 5.8 }, { speed: 2.1, open: 5.4 }] });
   },
 
   unlit({ rng }) {
@@ -96,7 +96,7 @@ export const ARENAS = {
     ]);
     const ents = [];
     for (const [x, y] of rng.pick([[[4, 5], [10, 9]], [[10, 5], [4, 9]], [[4, 5], [10, 5]]])) a.g[y][x] = '#';
-    ents.push({ type: 'emitter', x: 0, y: 4, dir: 'r', needs: ['p'] }, { type: 'terminal', x: 13, y: 2, out: 'p' }, { type: 'emitter', x: 0, y: 10, dir: 'r', needs: ['q'] }, { type: 'terminal', x: 13, y: 12, out: 'q' });
+    ents.push({ type: 'emitter', x: 0, y: 4, dir: 'r', needs: ['p'] }, { type: 'terminal', x: 21, y: 2, out: 'p' }, { type: 'emitter', x: 0, y: 10, dir: 'r', needs: ['q'] }, { type: 'terminal', x: 21, y: 12, out: 'q' }); // nås bara från ön: Ask måste bygga vägen dit
     ents.push({ type: 'shade', x: 3, y: 3, phase: 1, speed: 1.4, respawn: 10 }, { type: 'shade', x: 11, y: 11, phase: 1, speed: 1.4, respawn: 10 });
     return finish(a, ents, {
       kind: 'unlit', name: 'The Unlit', range: 14, hold: 1.8, altar: [18, 7],

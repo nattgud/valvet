@@ -17,7 +17,7 @@ export const HALLS = {
     outro: [A('You just stood there while a ton of stone came at you.'), N('It stopped, did it not? You have good aim.')],
   },
   '08-duet': {
-    name: 'Duet', chapter: 2, theme: 'archive', seed: 4, h: 13, rooms: [['melody', { lvl: 15, cut: 'round' }]], bends: [], flipX: true,
+    name: 'Duet', chapter: 2, theme: 'archive', seed: 4, h: 13, rooms: [['melody', { lvl: 21, cut: 'round' }]], bends: [], flipX: true,
     hint: 'The signs on the wall show which stones to step on. One dot first, then two dots, and so on. Amber stones sing for Nova, teal stones for Ask.',
     intro: [S('A song is carved into the wall, and the stones in the floor know how it goes.'), N('Half of it is written in my colour.'), A('And the other half in mine. We sing it together.')],
     outro: [N('You came in late on the third note.'), A('That is called style.')],
@@ -29,7 +29,7 @@ export const HALLS = {
     outro: [A('We never missed a beat.'), N('My knees would like a word with you.')],
   },
   '13-twin-statues': {
-    name: 'The Mirror Guards', chapter: 3, theme: 'clockwork', seed: 21, h: 11, rooms: [['twins', { lvl: 7 }]], bends: [], transpose: true,
+    name: 'The Mirror Guards', chapter: 3, theme: 'clockwork', seed: 21, h: 11, rooms: [['twins', { lvl: 13 }]], bends: [], transpose: true,
     hint: 'Your statue moves when you walk from one mosaic tile to another, but in the opposite direction. If a wall stops only one of you, the distance between you changes. Use that.',
     intro: [S('Two stone guards stand on the mosaic. When Nova steps left, one of them steps right.'), N('It is copying me. Backwards.'), A('Mine too. Let us walk them onto their plates.')],
     outro: [N('I waved goodbye. It waved back with the wrong hand.'), A('I think yours liked you.')],
@@ -53,13 +53,13 @@ export const HALLS = {
     outro: [N('I left my stomach somewhere between the second ring and the third.'), A('We can go back for it.'), N('We can not.')],
   },
   '20-one-breath': {
-    name: 'One Breath', chapter: 4, theme: 'garden', seed: 3, h: 7, rooms: [['breath', { lvl: 1, w: 11 }], ['breath', { lvl: 4, w: 11 }], ['breath', { lvl: 8, w: 13 }]], bends: ['ccw', 'cw'],
+    name: 'One Breath', chapter: 4, theme: 'garden', seed: 3, h: 7, rooms: [['breath', { lvl: 1, w: 11 }], ['breath', { lvl: 9, w: 11 }], ['breath', { lvl: 1, w: 13 }]], bends: ['ccw', 'cw'],
     hint: 'Each stone breaks when you leave it. Plan a route that crosses every stone exactly once and ends on the other side. If you get stuck, step off and the floor mends.',
     intro: [S('Pale stones hang over the dark. They crack under the lightest step.'), N('They will hold once. Not twice.'), A('Then we do not turn around.')],
     outro: [A('I held my breath the whole way.'), N('So did the floor.')],
   },
   '23-nine-lamps': {
-    name: 'Nine Lamps', chapter: 5, theme: 'engine', seed: 13, h: 11, rooms: [['lamps', { lvl: 14, cut: 'octagon' }]], bends: [null],
+    name: 'Nine Lamps', chapter: 5, theme: 'engine', seed: 13, h: 11, rooms: [['lamps', { lvl: 19, cut: 'octagon' }]], bends: [null],
     hint: 'Touching a lamp also switches the lamps directly beside it. Touching the same lamp twice changes nothing, so every lamp needs at most one touch.',
     intro: [S('Nine lamps guard the engine hall. They do not burn one by one.'), A('I lit that one, and its neighbour went out.'), N('They are tied together. Like us, then.')],
     outro: [N('All nine. I was sure the last one hated me.'), V('THERE IS LIGHT IN THE ENGINE AGAIN.')],
@@ -71,13 +71,13 @@ export const HALLS = {
     outro: [N('You can let go of the plate now.'), A('I would rather not move at all for a while.')],
   },
   '25-frozen-song': {
-    name: 'The Frozen Song', chapter: 5, theme: 'bound', seed: 25, h: 9, rooms: [['ice', { lvl: 9 }], ['melody', { lvl: 18 }]], bends: ['cw'], flipX: true, push: true,
+    name: 'The Frozen Song', chapter: 5, theme: 'bound', seed: 25, h: 9, rooms: [['ice', { lvl: 13 }], ['melody', { lvl: 21 }]], bends: ['cw'], flipX: true, push: true,
     hint: 'Everything here is something you have already learned: first the sliding block, then the singing stones.',
     intro: [S('Ice from above has reached the choir hall.'), N('The song is still there under the frost.'), A('One block, one song. We know this.')],
     outro: [A('We are getting good at this.'), V('YES.'), A('Did it just agree with me?')],
   },
   '26-the-last-gate': {
-    name: 'The Last Gate', chapter: 5, theme: 'engine', seed: 32, h: 9, rooms: [['portals', {}], ['twins', { lvl: 12 }], ['spikes', { lvl: 22 }]], bends: ['cw', 'cw', 'cw'],
+    name: 'The Last Gate', chapter: 5, theme: 'engine', seed: 32, h: 9, rooms: [['portals', {}], ['twins', { lvl: 24 }], ['spikes', { lvl: 22 }]], bends: ['cw', 'cw', 'cw'],
     hint: 'Three old locks in a row: rings, statues and spikes. Each of them opens the same way as it did before.',
     intro: [S('The road to the engines is barred by three of the oldest locks in the Vault.'), N('Rings, statues and steel.'), A('It has been saving up.')],
     outro: [N('I can hear the engines through the floor.'), A('Then we are nearly there.')],

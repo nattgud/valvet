@@ -127,11 +127,11 @@ h3 { margin: 16px 0 6px; font-size: 15px; color: var(--muted); text-transform: u
 .hud-right { display: flex; gap: 6px; align-items: center; }
 button.icon { width: 42px; height: 42px; padding: 0; margin: 0; border-radius: 12px; background: rgba(30, 34, 64, 0.85); font-size: 18px; display: grid; place-items: center; }
 .chip { pointer-events: none; padding: 4px 10px; border-radius: 20px; background: rgba(30, 34, 64, 0.85); font-size: 14px; color: #d6b8ff; border: 1px solid var(--line); }
-#emotes { position: absolute; right: calc(10px + var(--safe-r)); top: calc(58px + var(--safe-t)); display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; pointer-events: auto; }
+#emotes { position: absolute; right: calc(10px + var(--safe-r)); top: calc(90px + var(--safe-t)); display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; pointer-events: auto; }
 #emotes button { margin: 0; padding: 6px 0; font-size: 22px; display: flex; flex-direction: column; align-items: center; background: rgba(30, 34, 64, 0.92); }
 #emotes small { font-size: 10px; color: var(--muted); }
 #banner {
-  position: absolute; left: 50%; top: calc(64px + var(--safe-t)); transform: translateX(-50%); max-width: 92vw;
+  position: absolute; left: 50%; top: calc(96px + var(--safe-t)); transform: translateX(-50%); max-width: 92vw;
   padding: 8px 14px; border-radius: 12px; background: rgba(20, 22, 44, 0.9); border: 1px solid var(--line); font-size: 14px; text-align: center; pointer-events: none;
 }
 
@@ -550,3 +550,31 @@ button.icon { width: var(--icon); height: var(--icon); flex: 0 0 auto; }
 #dlg-stats .embers { flex: 1 0 100%; padding: 4px 0 8px; background: none; border: 0; }
 .toast.tip { animation-duration: 7.5s; border-color: rgba(255, 211, 107, 0.6); max-width: 440px; }
 .toast.boss { font-family: "Cinzel", serif; font-size: 24px; font-weight: 800; color: #ffe9b0; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; text-shadow: 0 2px 14px #000, 0 0 24px rgba(140, 90, 255, 0.9); }
+
+/* Hjärtan, guldlågor och hårt läge */
+#hud-hearts { position: absolute; right: calc(10px + var(--safe-r)); top: calc(58px + var(--safe-t)); display: flex; align-items: center; gap: 3px; padding: 4px 9px; border-radius: 16px; background: rgba(30, 34, 64, 0.85); border: 1px solid var(--line); }
+#hud-hearts[hidden] { display: none; }
+#hud-hearts i { width: 16px; height: 16px; }
+#hud-hearts svg { width: 100%; height: 100%; display: block; fill: rgba(255, 255, 255, 0.08); stroke: rgba(255, 255, 255, 0.45); stroke-width: 1.6; }
+#hud-hearts i.on svg { fill: #ff5f73; stroke: #ffb3bd; }
+#hud-hearts small { margin-left: 5px; font-size: 11px; color: #ffb3bd; white-space: nowrap; }
+#hud-hearts.hit { animation: hit .5s ease; }
+@keyframes hit { 0%, 100% { transform: none; } 20% { transform: translateX(-5px) scale(1.15); } 45% { transform: translateX(5px) scale(1.12); } 70% { transform: translateX(-3px); } }
+@media (max-width: 350px) { #hud-hearts { padding: 4px 7px; gap: 2px; } #hud-hearts i { width: 13px; height: 13px; } #hud-hearts small { margin-left: 3px; } }
+body.tv #hud-hearts i { width: 28px; height: 28px; }
+body.tv #hud-hearts small { font-size: 18px; }
+#title-card.out { background: linear-gradient(180deg, transparent, rgba(30, 4, 12, 0.86) 22%, rgba(30, 4, 12, 0.86) 78%, transparent); }
+#title-card.out b { font-size: clamp(22px, 6.5vmin, 44px); }
+.ember.gold { background: radial-gradient(circle at 50% 74%, #fff 0 22%, #ffd34d 62%); border-color: #fff1b8; box-shadow: 0 0 5px 1px #ffd34d, 0 0 12px #ffb300; }
+.ch-head em { font-style: normal; color: #ffd34d; }
+.quest .node { position: relative; }
+.quest .node.pure::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ffd34d; box-shadow: 0 0 6px #ffd34d; }
+.quest .togold { font-size: 12px; }
+.q-top small.hard { color: #ff9aa6; font-weight: 700; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.quest .modes button { margin: 0; padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; white-space: normal; }
+.modes small { font-size: 12px; font-weight: 400; line-height: 1.35; color: var(--muted); }
+.quest .modes button.sel { border-color: #fff; background: rgba(255, 255, 255, 0.14); }
+#dlg-stats .gold b { color: #ffd34d; }
+#dlg-stats p { flex: 1 0 100%; margin: 2px 0 0; font-size: 13px; text-align: center; color: var(--muted); }
+#dlg-stats p.gold { color: #ffd34d; }

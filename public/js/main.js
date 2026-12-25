@@ -5,6 +5,7 @@ import { sfx, unlockAudio, isMuted, setMuted, isMusicOn, setMusicOn, setMusicMoo
 import { NetSession, LocalSession, WatchSession, connect, call } from './session.js';
 import { Sim, ABILITIES, ROLE_ABILITIES, ROLE_NAMES } from '../shared/sim.js';
 import { makeStage, markFor, stageInfo, powersAt, migrateRun, WORLDS, HALLS, PER, LAST, STAGES } from '../shared/adventure.js';
+import { advance, isClean, isLive, isGold, cleanIn, CHANCES, BACK_LINE } from '../shared/tries.js';
 import { BOSS_TIPS } from '../shared/story.js';
 import { VERSION } from './config.js';
 import { watchUpdates, checkUpdate, applyUpdate, updateReady, canReload, reloadNow } from './update.js';
@@ -131,7 +132,10 @@ async function loadStage(ref) {
 }
 
 // Spelarens resa: fröet bestämmer salarna, stage är nästa etapp. Den sparas i webbläsaren.
-const newRun = () => ({ v: 3, seed: 1 + Math.floor(Math.random() * 1e9), stage: 0, time: 0, falls: 0, shards: 0 });
+// clean = etapperna som klarats utan att hjärtana tog slut. hard, hurt, out och lost förklaras i shared/tries.js.
+const newRun = (hard = false) => ({ v: 3, seed: 1 + Math.floor(Math.random() * 1e9), stage: 0, time: 0, falls: 0, shards: 0, hard, hurt: 0, out: 0, lost: 0, clean: [] });
+// En sal i den egna resan, med allt som servern och spelet behöver för att räkna hjärtan
+const refFor = (stage, r = run()) => ({ type: 'quest', seed: r.seed, stage, front: r.stage, hard: !!r.hard, hurt: r.hurt || 0, out: r.out || 0, lost: r.lost || 0 });
 function run() {
   const old = store.get('run', null);
   let r = migrateRun(old);
@@ -141,37 +145,62 @@ function run() {
 }
 function saveRun(r) {
   store.set('run', r);
-  if (app.sock?.connected) app.sock.emit('run', { seed: r.seed, stage: r.stage });
+  if (app.sock?.connected) app.sock.emit('run', refFor(r.stage, r));
 }
 // En klarad etapp för resan framåt. Att spela om en gammal sal ändrar ingenting.
 // Följer man med på en väns resa och kommer längre än på sin egen tar man över den.
 function cleared(ref, stats) {
-  const r = run();
-  if (ref?.type !== 'quest' || ref.stage < r.stage) return;
-  saveRun({ ...r, seed: ref.seed, stage: ref.stage + 1, time: r.time + stats.time, falls: r.falls + stats.deaths, shards: r.shards + stats.shards });
+  const r = run(), same = ref?.seed === r.seed;
+  if (ref?.type !== 'quest') return;
+  const was = r.clean || [], clean = stats.clean && !was.includes(ref.stage) ? [...was, ref.stage] : was;
+  if (ref.stage < r.stage) { if (same && clean !== was) saveRun({ ...r, clean }); return; }
+  const next = advance({ ...ref, front: ref.stage });
+  saveRun({ ...r, seed: ref.seed, hard: same ? !!r.hard : !!ref.hard, hurt: 0, out: 0, lost: next.lost, clean, stage: ref.stage + 1, time: r.time + stats.time, falls: r.falls + stats.deaths, shards: r.shards + stats.shards });
   if (ref.stage === LAST) store.set('finished', store.get('finished', 0) + 1);
 }
-// Glöderna: en för varje boss, i världens färg
-const ember = (c, lit) => `<i class="ember${lit ? ' lit' : ''}" style="--c:${c.color}"></i>`;
-const embers = (stage) => `<div class="embers">${WORLDS.map((c, i) => ember(c, stage > i * PER + HALLS)).join('')}</div>`;
+// Ett hjärta har gått, eller så har salen eller världen börjat om: spara det, så att en omladdning inte ger nya hjärtan
+function noteTry(ref, back) {
+  const r = run();
+  if (ref.seed !== r.seed || !isLive(ref)) return;
+  if (back) { if (r.hard && r.stage >= ref.stage && r.stage < ref.stage + PER) saveRun({ ...r, stage: ref.stage, hurt: 0, out: 0, lost: 0, clean: (r.clean || []).filter((s) => s < ref.stage) }); }
+  else if (r.stage === ref.stage) saveRun({ ...r, hurt: ref.hurt, out: ref.out, lost: ref.lost });
+}
+// Glöderna: en för varje boss, i världens färg. En värld där ingen sal började om får en guldlåga.
+const ember = (c, lit, gold) => `<i class="ember${lit ? ' lit' : ''}${lit && gold ? ' gold' : ''}" style="--c:${c.color}"></i>`;
+const embers = (stage, clean = app.tv ? [] : run().clean) => `<div class="embers">${WORLDS.map((c, i) => ember(c, stage > i * PER + HALLS, isGold(clean, i))).join('')}</div>`;
+const triesLeft = (lost) => `${CHANCES - lost} ${CHANCES - lost === 1 ? 'try' : 'tries'} left`;
 const openWorlds = new Set(); // världar som är utfällda på kartan
 // Världens krafter: Novas i bärnsten, Asks i turkost
 const powerIcons = (own) => (own.nova.length > POWERS_ALL ? '' : ['nova', 'ask'].map((r) => own[r].map((a) => `<i class="pw ${r}" title="${ABILITIES[a].name}: ${esc(ABILITIES[a].desc)}">${ICONS[a]}</i>`).join('')).join(''));
 
 // Kartan: 25 världar med fem salar och en boss var, och Fyren längst ner. Bara världen man är i är utfälld.
-function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled }) {
+function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, onMode, disabled }) {
   const done = r.stage > LAST, at = Math.min(r.stage, LAST), info = stageInfo(at), pick = selected ?? -1;
   el.innerHTML = '';
   const add = (tag, cls, html) => { const d = document.createElement(tag); d.className = cls; d.innerHTML = html || ''; el.appendChild(d); return d; };
   const node = (stage, cls, text, title) => {
     const b = document.createElement('button');
-    b.className = `node ${cls}${stage < r.stage ? ' done' : ''}${stage === at && !done ? ' now' : ''}${stage === pick ? ' sel' : ''}`;
+    const pure = stage < r.stage && (r.clean || []).includes(stage);
+    if (pure) title += ', cleared without starting over';
+    b.className = `node ${cls}${stage < r.stage ? ' done' : ''}${pure ? ' pure' : ''}${stage === at && !done ? ' now' : ''}${stage === pick ? ' sel' : ''}`;
     b.innerHTML = text; b.title = title; b.setAttribute('aria-label', title);
     b.disabled = disabled || stage > r.stage;
     b.onclick = () => onPick(stage);
     return b;
   };
-  add('div', 'q-top' + (done ? ' won' : ''), `${embers(r.stage)}<b>${done ? 'The beacon is burning' : info.end ? 'The Beacon' : WORLDS[info.world].name}</b><small>${done ? 'Start again, and the Vault has moved all its halls.' : info.label}</small>`);
+  add('div', 'q-top' + (done ? ' won' : ''), `${embers(r.stage, r.clean)}<b>${done ? 'The beacon is burning' : info.end ? 'The Beacon' : WORLDS[info.world].name}</b><small>${done ? 'Start again, and the Vault has moved all its halls.' : info.label}</small>${r.hard ? `<small class="hard">Hard journey${done || info.end ? '' : ` · ${triesLeft(r.lost || 0)} in this world`}</small>` : ''}`);
+  // Hårt läge väljs innan resan har börjat
+  if (onMode && !r.stage) {
+    const m = add('div', 'modes');
+    for (const [hard, name, text] of [[false, 'Normal', 'Three hearts in every hall. When they are gone, the hall starts over.'], [true, 'Hard', 'The same hearts, but when a world has made you start over three times, the whole world starts over.']]) {
+      const b = document.createElement('button');
+      b.className = !!r.hard === hard ? 'sel' : '';
+      b.setAttribute('aria-pressed', !!r.hard === hard);
+      b.innerHTML = `<b>${name}</b><small>${text}</small>`;
+      b.onclick = () => onMode(hard);
+      m.appendChild(b);
+    }
+  }
   if (onGo) {
     const b = add('button', 'primary', done ? 'New journey' : r.stage ? goLabel || 'Continue' : 'Begin the journey');
     b.onclick = () => (done ? onNew() : onGo(at));
@@ -185,11 +214,11 @@ function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled
     head.className = 'ch-head';
     head.disabled = !open;
     head.setAttribute('aria-expanded', full);
-    head.innerHTML = `${ember(w, r.stage > from + HALLS)}<div><small>World ${i + 1}</small><b>${open ? w.name : '? ? ?'}</b></div><span>${open ? `${Math.max(0, Math.min(PER, r.stage - from))}/${PER}` : '🔒'}</span>`;
+    head.innerHTML = `${ember(w, r.stage > from + HALLS, isGold(r.clean, i))}<div><small>World ${i + 1}${isGold(r.clean, i) ? ' · <em>Gold flame</em>' : ''}</small><b>${open ? w.name : '? ? ?'}</b></div><span>${open ? `${Math.max(0, Math.min(PER, r.stage - from))}/${PER}` : '🔒'}</span>`;
     head.onclick = () => {
       const k = i === show ? -i - 1 : i;
       if (openWorlds.has(k)) openWorlds.delete(k); else openWorlds.add(k);
-      questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled });
+      questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, onMode, disabled });
     };
     d.appendChild(head);
     if (!full) return;
@@ -200,7 +229,7 @@ function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled
     row.appendChild(node(from + HALLS, 'boss', '☠', met ? w.bossName : 'The boss'));
     d.insertAdjacentHTML('beforeend', `<div class="pt-head"><p>${esc(w.blurb)}</p><span>${powerIcons(w.powers)}</span></div>`);
     d.appendChild(row);
-    d.insertAdjacentHTML('beforeend', `<p class="foe">☠ ${met ? esc(w.bossName) : 'Someone is waiting behind the last door'}</p>`);
+    d.insertAdjacentHTML('beforeend', `<p class="foe">☠ ${met ? esc(w.bossName) : 'Someone is waiting behind the last door'}</p>` + (r.clean && r.stage >= from + PER && !isGold(r.clean, i) ? `<p class="togold">Gold flame: ${cleanIn(r.clean, i)} of ${PER}. Play the halls without a gold dot again, and don’t run out of hearts.</p>` : ''));
   });
   const end = add('div', 'chapter end' + (r.stage >= LAST ? '' : ' shut'));
   end.style.setProperty('--c', '#ffe9a8');
@@ -211,6 +240,7 @@ function questMap(el, { run: r, selected, onPick, onNew, goLabel, onGo, disabled
   }
 }
 function restart(after) { saveRun(newRun()); after(); }
+function setMode(hard, after) { saveRun({ ...run(), hard, lost: 0 }); after(); }
 
 // ---------- Nätverk ----------
 function ensureNet() {
@@ -220,7 +250,7 @@ function ensureNet() {
   app.ready = new Promise((resolve) => {
     sock.on('connect', async () => {
       app.connected = true;
-      const r = await call(sock, 'hello', { cid, name: myName(), run: { seed: run().seed, stage: run().stage } });
+      const r = await call(sock, 'hello', { cid, name: myName(), run: refFor(run().stage) });
       if (r.ok) resolve();
       if (r.boot && app.boot && r.boot !== app.boot) roomGone();
       app.boot = r.boot;
@@ -249,8 +279,10 @@ function ensureNet() {
   sock.on('queue:count', (n) => { app.queueCount = n | 0; showQueueCount(); });
   sock.on('snap', (s) => { if (app.session && !app.session.local) handleEvents(app.session.applySnap(s)); });
   sock.on('play', () => { app.phase = 'play'; closeDialog(); titleCard(); });
+  sock.on('try', (d) => { app.ref = d.ref; if (!app.tv) noteTry(d.ref, d.back); updateHud(true); });
   sock.on('outro', (d) => {
     app.phase = 'outro';
+    app.ref = d.ref;
     if (!app.tv) cleared(d.ref, d.stats);
     setTimeout(() => showStory(d.lines, 'outro', { stats: d.stats, hasNext: d.hasNext }), 700);
   });
@@ -350,7 +382,7 @@ function endSession() {
 // ---------- Lokalt spel (övning och test från editorn) ----------
 async function startLocal(level, ref, test = false) {
   endSession();
-  app.session = new LocalSession(level, { me: soloRole(), bot: true });
+  app.session = new LocalSession(level, { me: soloRole(), bot: true, ref: test || ref?.type !== 'quest' ? null : ref, onTry: localTry });
   app.ref = ref;
   app.test = test;
   app.phase = 'intro';
@@ -363,10 +395,17 @@ async function startLocal(level, ref, test = false) {
   else { app.phase = 'play'; closeDialog(); titleCard(); }
 }
 
+// Hårt läge: tredje gången hjärtana tar slut i en värld börjar hela världen om
+function localTry(w) {
+  app.ref = w.ref;
+  noteTry(w.ref, w.back);
+  if (w.back) loadStage(w.ref).then((L) => startLocal({ ...L, intro: [BACK_LINE, ...(L.intro || [])] }, w.ref));
+}
+
 async function nextLocal() {
   const ref = app.ref;
   if (ref?.type === 'quest' && ref.stage < LAST) {
-    const next = { ...ref, stage: ref.stage + 1 };
+    const next = advance(ref);
     if (canReload()) updateAndResume(next); else startQuest(next);
   }
   else if (app.test) location.href = 'editor.html';
@@ -482,6 +521,7 @@ function updateHud(force) {
     const pl = app.room?.players || [];
     $('#hud-sub').textContent = `Nova: ${pl[0]?.name || '–'} · Ask: ${pl[1]?.name || '–'} · Room ${app.room?.code || ''}`;
     shardChip(sim);
+    heartChip(sim);
     return;
   }
   if (app.kit !== kitOf(s)) newKit(s);
@@ -502,6 +542,27 @@ function updateHud(force) {
   else sub = `You are ${role} · ${partnerName()} is ${ROLE_NAMES[s.sim.players[1 - s.me].role]}`;
   $('#hud-sub').textContent = sub;
   shardChip(sim);
+  heartChip(sim);
+}
+// Hjärtana som ni delar på, och hur många försök som är kvar i världen i hårt läge
+const HEART = '<svg viewBox="0 0 24 24"><path d="M12 20.5 3.8 12.4a5 5 0 0 1 7.1-7.1l1.1 1.1 1.1-1.1a5 5 0 0 1 7.1 7.1z"/></svg>';
+function heartChip(sim) {
+  const el = $('#hud-hearts'), hard = app.ref?.hard && isLive(app.ref), key = `${sim.hearts}/${sim.maxHearts}/${hard ? app.ref.lost : ''}`;
+  el.hidden = !sim.maxHearts;
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.setAttribute('aria-label', `${sim.hearts} of ${sim.maxHearts} hearts left`);
+  el.innerHTML = Array.from({ length: sim.maxHearts }, (_, i) => `<i class="${i < sim.hearts ? 'on' : ''}">${HEART}</i>`).join('') + (hard ? `<small>${triesLeft(app.ref.lost || 0)}</small>` : '');
+}
+// Hjärtana är slut: säg vad som händer nu, medan allt står stilla
+function outCard() {
+  const ref = app.ref, i = stageInfo(ref.stage), what = i.boss ? 'fight' : 'hall', el = $('#title-card'), left = CHANCES - (ref.lost || 0) - 1, hard = ref.hard && isLive(ref);
+  el.className = 'big out';
+  el.style.setProperty('--c', '#ff7a8a');
+  el.innerHTML = `<small>Out of hearts</small><b>The ${hard && left <= 0 ? 'world' : what} starts over</b>${hard && left > 0 ? `<i>${triesLeft(CHANCES - left)} in this world</i>` : ''}`;
+  el.hidden = true; void el.offsetWidth; el.hidden = false;
+  clearTimeout(app.cardT);
+  app.cardT = setTimeout(() => { el.hidden = true; }, 3600);
 }
 function shardChip(sim) {
   const el = $('#hud-shards');
@@ -532,6 +593,18 @@ function handleEvents(evs) {
         // Den som kämpar länge med en boss får hela taktiken förklarad
         if (e.why === 'boss' && ++app.bossFalls % 5 === 3 && s.sim.scene.hint) toast(s.sim.scene.hint, 'tip');
         if (e.p === me) navigator.vibrate?.(120);
+        if (e.hp !== undefined) {
+          updateHud(true);
+          const h = $('#hud-hearts'); h.classList.remove('hit'); void h.offsetWidth; h.classList.add('hit');
+          if (e.hp === 1) toast('One heart left.', 'warn');
+        }
+        break;
+      case 'out': outCard(); sfx('foeNo'); setBanner(''); break;
+      case 'retry':
+        renderer.newScene();
+        if (!s.watch) { buildAbilities(); if (s.bot) buildBotBar(); }
+        updateHud(true);
+        if (e.asked) toast(s.sim.hearts < s.sim.maxHearts ? 'The level restarts. Lost hearts stay lost.' : 'The level restarts.');
         break;
       case 'respawn':
         s.sim.players[e.p].safe = s.sim.time + 2.5; // servern skyddar en stund, det syns som ett blinkande
@@ -581,7 +654,8 @@ function handleEvents(evs) {
         if (s.local) {
           app.phase = 'outro';
           const sim = s.sim;
-          const stats = { time: Math.round(sim.time), deaths: sim.deaths, shards: sim.shards, total: sim.totalShards };
+          app.ref = s.ref || app.ref;
+          const stats = { ...sim.stats(), clean: !!s.ref && isClean(sim, s.ref) };
           cleared(app.ref, stats);
           const hasNext = app.ref?.type === 'quest' && app.ref.stage < LAST;
           setTimeout(() => showStory(app.test ? [] : sim.level.outro, 'outro', { stats, hasNext }), 700);
@@ -745,9 +819,11 @@ function renderDialog() {
   if (showStats) {
     const st = d.stats, all = q?.end && !app.tv ? run() : null;
     if (all && !d.sung) { d.sung = true; sfx('finale'); }
-    $('#dlg-stats').innerHTML = all ? `${embers(STAGES)}<div><b>${fmtTime(all.time)}</b><small>Whole journey</small></div><div><b>${all.falls}</b><small>Falls</small></div><div><b>${all.shards}</b><small>Shards</small></div>` :
+    $('#dlg-stats').innerHTML = all ? `${embers(STAGES)}<div><b>${fmtTime(all.time)}</b><small>Whole journey</small></div><div><b>${all.falls}</b><small>Falls</small></div><div><b>${all.shards}</b><small>Shards</small></div><div class="gold"><b>${WORLDS.filter((_, i) => isGold(all.clean, i)).length}/${WORLDS.length}</b><small>Gold flames${all.hard ? ', hard' : ''}</small></div>` :
       (q?.boss || q?.end ? embers(app.ref.stage + 1) : '') + `<div><b>${fmtTime(st.time)}</b><small>Time</small></div><div><b>${st.deaths}</b><small>Falls</small></div>` +
-      (st.total ? `<div><b>${st.shards}/${st.total}</b><small>Shards</small></div>` : '');
+      (st.total ? `<div><b>${st.shards}/${st.total}</b><small>Shards</small></div>` : '') +
+      (st.clean ? '<div class="gold"><b>✓</b><small>Never started over</small></div>' : '') +
+      (q?.boss && !app.tv ? (isGold(run().clean, q.world) ? '<p class="gold">A gold flame! No hall in this world had to start over.</p>' : `<p>Gold flame: ${cleanIn(run().clean, q.world)} of ${PER} without starting over. Replay the rest from the map.</p>`) : '');
   }
   const btn = $('#dlg-next');
   btn.disabled = false;
@@ -829,7 +905,7 @@ function updateLobby() {
     el.className = p ? (i === r.you ? 'me' : p.connected ? '' : 'off') : '';
   });
   const select = async (stage) => {
-    const res = await call(app.sock, 'room:select', { ref: { type: 'quest', seed: run().seed, stage } });
+    const res = await call(app.sock, 'room:select', { ref: refFor(stage) });
     if (!res.ok) status('#lb-status', res.error || 'Could not select the hall.', true);
   };
   const q = r.ref.type === 'quest';
@@ -841,6 +917,7 @@ function updateLobby() {
     run: r.host || !q ? run() : { ...r.ref },
     selected: q ? r.ref.stage : -1, disabled: !r.host, onPick: select,
     onNew: r.host ? () => restart(() => select(0)) : null,
+    onMode: r.host ? (hard) => setMode(hard, () => select(0)) : null,
   });
   $('#lb-custom').disabled = $('#lb-custom-btn').disabled = !r.host;
   const both = r.players.every((p) => p && p.connected);
@@ -941,8 +1018,8 @@ $('#solo-ask').onclick = () => { store.set('soloRole', 'ask'); showSoloRole(); }
 function showSolo() {
   screen('solo');
   showSoloRole();
-  const go = (stage) => { unlockAudio(); startQuest({ type: 'quest', seed: run().seed, stage }); };
-  questMap($('#solo-levels'), { run: run(), onPick: go, onGo: go, onNew: () => restart(showSolo) });
+  const go = (stage) => { unlockAudio(); startQuest(refFor(stage)); };
+  questMap($('#solo-levels'), { run: run(), onPick: go, onGo: go, onNew: () => restart(showSolo), onMode: (hard) => setMode(hard, showSolo) });
 }
 $('#m-solo').onclick = showSolo;
 $('#m-help').onclick = () => screen('help');
@@ -1027,7 +1104,7 @@ $('#ps-hint').onclick = () => {
 };
 $('#ps-restart').onclick = () => {
   $('#scr-pause').hidden = true;
-  if (app.session.local) { app.session.restart(); toast('The level restarts.'); }
+  if (app.session.local) app.session.restart();
   else app.sock.emit('restart');
 };
 $('#ps-sound').onclick = () => { setMuted(!isMuted()); $('#ps-sound').textContent = isMuted() ? 'Sound: off' : 'Sound: on'; };

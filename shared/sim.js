@@ -192,8 +192,26 @@ export class Sim {
   constructor(level) {
     this.level = normalizeLevel(level);
     this.epoch = 0;
+    this.maxHearts = 0; this.hearts = 0; // 0 = inga hjärtan, man kan falla hur ofta som helst
+    this.free = -1; // en figur vars fall inte kostar något (boten)
+    this.fails = 0; // hur många gånger hjärtana har tagit slut
+    this.past = { time: 0, deaths: 0 }; // försöken före det här
     this.reset();
   }
+
+  // ---------- Hjärtan ----------
+  setHearts(max, gone = 0) { this.maxHearts = max; this.hearts = max - gone; }
+  // Hjärtana är slut: allt står stilla en kort stund (outAt), sedan bestämmer den som kör salen vad som händer
+  get over() { return this.outAt > 0 && this.time >= this.outAt; }
+  retry() {
+    this.past.time += this.time; this.past.deaths += this.deaths; this.fails++;
+    this.reset();
+    this.hearts = this.maxHearts;
+    this.ev({ t: 'retry' });
+  }
+  // Omstart från menyn: hjärtana som är borta kommer inte tillbaka
+  restart() { this.reset(); this.ev({ t: 'retry', asked: true }); }
+  stats() { return { time: Math.round(this.past.time + this.time), deaths: this.past.deaths + this.deaths, shards: this.shards, total: this.totalShards }; }
 
   reset() {
     this.time = 0;
@@ -205,6 +223,7 @@ export class Sim {
     this.shards = 0;
     this.totalShards = this.ents.filter((e) => e.type === 'shard').length;
     this.deaths = 0;
+    this.outAt = 0;
     this.bridgeId = 0;
   }
 
@@ -213,6 +232,7 @@ export class Sim {
     this.act = n; this.actT = 0;
     this.stage(this.level.acts[n]);
     for (const p of this.players) p.safe = this.time + 2;
+    if (this.maxHearts) this.hearts = Math.min(this.maxHearts, this.hearts + 1); // varje ansikte som faller ger ett hjärta tillbaka
   }
   // Finns det fler salar kvar efter den här?
   get more() { return !!this.level.acts && this.act < this.level.acts.length - 1; }
@@ -304,6 +324,7 @@ export class Sim {
     return false;
   }
   lit(x, y) {
+    if (this.boss?.mode === 'dead' && !this.more) return true; // när bossen är borta blir det ljust överallt
     for (const p of this.players) {
       if (!p.alive || !p.lantern) continue;
       const dx = x + 0.5 - p.x, dy = y + 0.5 - p.y;
@@ -532,7 +553,7 @@ export class Sim {
   // ---------- Rörelse ----------
   movePlayer(p, mx, my, dt) {
     p.mx = mx; p.my = my;
-    if (!p.alive || this.swallowed(p)) return;
+    if (!p.alive || this.outAt || this.swallowed(p)) return;
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
     if (len > 0.25) p.dir = Math.abs(mx) > Math.abs(my) ? [Math.sign(mx), 0] : [0, Math.sign(my)];
@@ -768,6 +789,9 @@ export class Sim {
   tossSpot(p) {
     const n = this.mate(p);
     if (!n.alive || Math.hypot(n.x - p.x, n.y - p.y) > 1.6) return null;
+    // Han måste nå henne: inget kast tvärs genom en vägg eller ett fönster
+    const mx = Math.floor((n.x + p.x) / 2), my = Math.floor((n.y + p.y) / 2), at = (q) => Math.floor(q.x) === mx && Math.floor(q.y) === my;
+    if (!at(p) && !at(n) && '#G'.includes(this.tile(mx, my))) return null;
     let best = null;
     for (let k = 1; k <= ABILITIES.toss.range; k++) {
       const [x, y] = this.ahead(p, k);
@@ -851,7 +875,7 @@ export class Sim {
   // ---------- Handlingar ----------
   action(i, a) {
     const p = this.players[i];
-    if (!p || !p.alive || this.complete) return;
+    if (!p || !p.alive || this.complete || this.outAt) return;
     if (a === 'interact') return this.interact(p);
     if (!ABILITIES[a] || !this.has(p, a) || ABILITIES[a].passive) return;
     const info = ABILITIES[a];
@@ -1000,7 +1024,10 @@ export class Sim {
     if (p.carry) this.drop(p);
     p.respawnAt = this.time + 1.2;
     this.deaths++;
-    this.ev({ t: 'die', p: p.i, why, x: p.x, y: p.y });
+    const cost = this.hearts > 0 && p.i !== this.free;
+    if (cost) this.hearts--;
+    this.ev({ t: 'die', p: p.i, why, x: p.x, y: p.y, hp: cost ? this.hearts : undefined });
+    if (cost && !this.hearts) { this.outAt = this.time + 2; this.ev({ t: 'out' }); }
   }
 
   cond(e) {
@@ -1113,6 +1140,7 @@ export class Sim {
     if (this.complete) return;
     this.time += dt;
     this.dt = dt;
+    if (this.outAt) return;
     const T = this.time;
 
     for (const p of this.players) {
@@ -1189,7 +1217,8 @@ export class Sim {
     for (const e of this.ents) {
       if (e.type === 'plate') {
         const was = e.pressed;
-        e.pressed = !!((!e.heavy && (this.playerCenterOn(e.x, e.y) || this.echoes.some((o) => o.x === e.x && o.y === e.y))) || this.entAt(e.x, e.y, (b) => HEAVY.has(b.type) && !b.slide));
+        const who = this.playerCenterOn(e.x, e.y), burnt = who && !who.shield && !who.prism && this.beams.some((b) => b.cells.some(([x, y]) => x === e.x && y === e.y)); // den som just bränns hinner inte trycka ner den
+        e.pressed = !!((!e.heavy && ((who && !burnt) || this.echoes.some((o) => o.x === e.x && o.y === e.y))) || this.entAt(e.x, e.y, (b) => HEAVY.has(b.type) && !b.slide));
         if (e.pressed !== was) this.ev({ t: e.pressed ? 'plateOn' : 'plateOff', x: e.x + 0.5, y: e.y + 0.5 });
         if (e.pressed) e.until = T + e.linger;
         if (e.pressed || (e.linger > 0 && e.until > T)) sig[e.out] = true;
@@ -1271,7 +1300,9 @@ export class Sim {
       if (!p.prism && !p.shield) for (const b of this.beams) {
         for (const [x, y, h] of b.cells) {
           const bx0 = h ? x : x + 0.4, bx1 = h ? x + 1 : x + 0.6, by0 = h ? y + 0.4 : y, by1 = h ? y + 0.6 : y + 1;
-          if (p.x + r > bx0 && p.x - r < bx1 && p.y + r > by0 && p.y - r < by1) { this.kill(p, 'laser'); break; }
+          // Den som trampar på en platta i strålen kan inte trycka sig intill kanten av rutan
+          const on = Math.floor(p.x) === x && Math.floor(p.y) === y && this.ents.some((e) => e.type === 'plate' && e.x === x && e.y === y);
+          if (on || (p.x + r > bx0 && p.x - r < bx1 && p.y + r > by0 && p.y - r < by1)) { this.kill(p, 'laser'); break; }
         }
         if (!p.alive) break;
       }
@@ -1310,7 +1341,7 @@ export class Sim {
     }
 
     // Båda på utgången = banan klar
-    if (this.players.every((p) => p.alive && this.tile(Math.floor(p.x), Math.floor(p.y)) === 'E')) {
+    if (!this.outAt && this.players.every((p) => p.alive && this.tile(Math.floor(p.x), Math.floor(p.y)) === 'E')) {
       this.complete = true;
       this.ev({ t: 'complete' });
     }
@@ -1331,6 +1362,7 @@ export class Sim {
       bm: this.beams.map((b) => b.pts),
       sh: this.shards,
       dn: this.deaths,
+      hp: [this.hearts, this.maxHearts, r3(this.outAt)],
       c: this.complete,
       ev: events,
     };
@@ -1352,6 +1384,7 @@ export class Sim {
     this.beams = s.bm.map((pts) => ({ pts, cells: [] }));
     this.shards = s.sh;
     this.deaths = s.dn;
+    if (s.hp) [this.hearts, this.maxHearts, this.outAt] = s.hp;
     this.complete = s.c;
     const newEpoch = s.ep !== this.epoch;
     this.epoch = s.ep;

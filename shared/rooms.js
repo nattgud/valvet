@@ -48,7 +48,7 @@ export const ROOMS = {
         if (d < 0.25 && k > 0.18 && k < 0.82) near.push([x, y]);
         else if (d > 1.1 && !(y === MID && (x < 2 || x > w - 4))) far.push([x, y]);
       }
-      const n = lvl >= 4 ? 3 : 2;
+      const n = lvl >= 9 ? 3 : 2;
       const cs = rng.shuffle(near).slice(0, n);
       if (cs.length < n || P[1] === Q[1]) continue;
       const needs = [];
@@ -135,9 +135,9 @@ export const ROOMS = {
 
   // Klipp alla skuggor med Tråden
   nest({ rng, ch, lvl }) {
-    const w = 12, g = blank(w), n = lvl >= 8 ? 3 : 2, needs = [], ents = [];
+    const w = 12, g = blank(w), n = lvl >= 12 ? 3 : 2, needs = [], ents = [];
     const spots = rng.shuffle([[8, 2], [9, 6], [7, 6], [9, 3]]).slice(0, n);
-    for (const [x, y] of spots) { const o = ch(); needs.push(o); ents.push({ type: 'shade', x, y, out: o, respawn: 0, speed: Math.min(2.3, 1.4 + lvl * 0.06) }); }
+    for (const [x, y] of spots) { const o = ch(); needs.push(o); ents.push({ type: 'shade', x, y, out: o, respawn: 0, speed: Math.min(2.3, 1.3 + lvl * 0.045) }); }
     for (const [x, y] of rng.pick([[[4, 2], [4, 6]], [[4, 3], [4, 5]], [[5, 2], [5, 6], [3, 4]]])) g[y][x] = '#';
     return { g, ents, door: { needs, latch: true }, solve: [['go', { 0: [1, 3], 1: [1, 5] }], ['fight', needs]] };
   },
@@ -163,28 +163,21 @@ export const ROOMS = {
     };
   },
 
-  // Frys väktarna, stå sedan på var sin platta samtidigt
+  // Två smala gångar med var sin väktare och en vrå emellan. Frys en i taget, stå sedan på var sin platta samtidigt.
   patrol({ rng, ch, lvl }) {
-    const w = 12, g = blank(w), a = ch(), b = ch(), v = Math.min(2.8, 2 + lvl * 0.08);
-    for (let x = 3; x <= 7; x++) for (const y of [1, 2, 6, 7]) g[y][x] = '#';
-    const x2 = 7, up = rng() < 0.5;
-    const pass = (x) => [
-      cdReady(0, 'freeze'), ['face', 0, 'r'],
-      ['untilAt', (s, at) => {
-        const e = s.freezeTarget(s.players[0]), [cx, cy] = at.pt(x, MID);
-        return e?.type === 'sentry' && Math.hypot(e.px - cx - 0.5, e.py - cy - 0.5) > 0.5 && Math.hypot(e.px - cx - 0.5, e.py - cy - 0.5) < 2;
-      }],
-      ['act', 0, 'freeze'],
-    ];
+    const w = 13, g = blank(w), a = ch(), b = ch(), v = Math.min(2.8, 1.6 + lvl * 0.05), up = rng() < 0.5;
+    for (const x of [2, 3, 4, 6, 7, 8]) for (const y of [1, 2, 3, 5, 6, 7]) g[y][x] = '#';
+    for (const y of [1, 7]) g[y][5] = '#';
+    const pass = [cdReady(0, 'freeze'), ['face', 0, 'r'], ['until', (s) => { const e = s.freezeTarget(s.players[0]); return e?.type === 'sentry' && !s.frozen(e); }], ['act', 0, 'freeze']];
     return {
-      g, door: { needs: [a, b], latch: true },
+      g, raw: true, door: { needs: [a, b], latch: true },
       ents: [
-        { type: 'sentry', x: 3, y: up ? 3 : 5, to: [3, up ? 5 : 3], speed: v }, { type: 'sentry', x: x2, y: up ? 5 : 3, to: [x2, up ? 3 : 5], speed: v },
-        { type: 'plate', x: 9, y: 1, out: a }, { type: 'plate', x: 9, y: 7, out: b },
+        { type: 'sentry', x: up ? 2 : 4, y: MID, to: [up ? 4 : 2, MID], speed: v }, { type: 'sentry', x: up ? 8 : 6, y: MID, to: [up ? 6 : 8, MID], speed: v },
+        { type: 'plate', x: 10, y: 1, out: a }, { type: 'plate', x: 10, y: 7, out: b },
       ],
       solve: [
-        ['go', { 0: [1, 4], 1: [1, 5] }], ...pass(3), ['go', { 0: [5, 4], 1: [5, 5] }],
-        ...pass(x2), ['go', { 0: [9, 1], 1: [9, 7] }], ['wait', 0.2],
+        ['go', { 0: [0, 4], 1: [0, 5] }], ...pass, ['go', { 0: [5, 4], 1: [5, 3] }],
+        ...pass, ['go', { 0: [10, 1], 1: [10, 7] }], ['wait', 0.2],
       ],
     };
   },

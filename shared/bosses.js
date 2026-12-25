@@ -1,9 +1,9 @@
 // Äventyrets bossar. Var och en följer sina egna regler och kräver sin egen taktik:
 // De som är byggda kring en världs två krafter ligger i foes.js. Här är de första fem:
-//   thorn    Mother Thorn       rotad i marken. Knuffa stenar över hennes källor (Force), hitta vägen dit med lyktan.
+//   thorn    Mother Thorn       rotad i marken. Knuffa stenar över hennes källor (Force), som bara öppnar sig i lyktans ljus.
 //   rime     The Rime King      går inte att skada när han är mjuk. Frys honom och dra en järnlåda genom honom.
 //   clock    The Great Hand     en svepande visare. Länka rätt terminal, bygg bron till navet, vrid om nyckeln.
-//   sundered The Sundered       två halvor som jagar var sin spelare. Tråden måste gå genom båda samtidigt.
+//   sundered The Sundered       två halvor som stöter bort varandra. Magneten slår ihop dem, lyktan gör dem fasta, Tråden binder dem.
 //   unlit    The Unlit          bär fem gamla fienders ansikten, ett i taget, med deras salar och krafter (finale() i adventure.js).
 //                               Sedan står mörkret självt kvar: elden, och altaret där Tråden tänder alla glöder.
 // Den gamla sorten ('warden') finns kvar för baneditorn och ligger i sim.js.
@@ -13,6 +13,7 @@ import { FOES } from './foes.js';
 export const HUB_R = 1.9;   // så nära mitten når visaren inte
 export const HAND_R = 8.7;  // så långt ut når den
 const OPEN_T = 8;           // sekunder som urets hölje står öppet efter en länk
+const CLASP_R = 2.6;       // så nära måste en dragen halva komma den andra för att de ska fastna
 const BEAM_T = 5;           // sekunder som en laser brinner i den sista striden
 
 const crates = (sim) => sim.ents.filter((e) => e.type === 'crate' && !e.removed);
@@ -62,18 +63,18 @@ export const BOSSES = {
     freeze: 0,
     update(sim, e, dt) {
       if (e.mode === 'sleep') { e.zones = []; return wake(sim, e); }
-      // Källorna: en sten på en källa stannar där
+      // Källorna: en sten på en källa stannar där, så snart Nova lyser på dem
       for (const w of sim.ents) {
         if (w.type !== 'plate' || !w.well || w.sealed) continue;
         const b = sim.entAt(w.x, w.y, (o) => o.type === 'block' && !o.slide);
-        if (!b) continue;
+        if (!b || !sim.lit(w.x, w.y)) continue;
         w.sealed = true; b.fixed = true; b.grp = 'sealed';
         sim.ev({ t: 'well', x: w.x + 0.5, y: w.y + 0.5 });
         e.zones = [];
         strike(sim, e);
         return;
       }
-      const ph = e.phases[e.layer], wilted = e.layer === e.phases.length - 1;
+      const ph = e.phases[e.layer];
       e.modeT += dt;
       if (e.mode === 'stun') { if (e.modeT > 2.5) { e.mode = 'chase'; e.modeT = 0; } return; }
       if (e.mode === 'chase' && e.modeT > ph.every) {
@@ -81,7 +82,7 @@ export const BOSSES = {
         const alive = sim.players.filter((p) => p.alive && !(p.safe > sim.time));
         if (alive.length) {
           e.n = (e.n || 0) + 1;
-          const at = e.layer >= 2 && !wilted ? alive : [alive[e.n % alive.length]], zones = [];
+          const at = e.layer >= 2 ? alive : [alive[e.n % alive.length]], zones = [];
           for (const p of at) {
             const x0 = Math.floor(p.x), y0 = Math.floor(p.y), axis = (e.n + p.i) % 2;
             zones.push([x0, y0]);
@@ -96,7 +97,6 @@ export const BOSSES = {
         }
       } else if (e.mode === 'aim' && e.modeT > 1.15) { e.mode = 'dash'; e.modeT = 0; sim.ev({ t: 'lash', x: e.px, y: e.py, z: e.zones }); }
       else if (e.mode === 'dash' && e.modeT > 0.4) { e.mode = 'chase'; e.modeT = 0; e.zones = []; }
-      if (wilted) bind(sim, e, sim.thread && distToLine(sim.thread, e.px, e.py) < 0.8, dt);
     },
     hits(sim, e, p) {
       if (Math.hypot(e.px - p.x, e.py - p.y) < 1.05) return true;
@@ -161,7 +161,7 @@ export const BOSSES = {
   },
 
   // Två objekt av typen boss: den första leder striden, den andra (half) följer med
-  // I lyktans sken kryper de
+  // I lyktans sken kryper de. Drar Ask den ena mot den andra med magneten fastnar de i varandra en stund.
   sundered: {
     freeze: 0,
     update(sim, e, dt) {
@@ -173,7 +173,15 @@ export const BOSSES = {
       if (e.mode === 'stun') {
         sim.hunt(e, ...hub(e), 4, dt);
         if (e.modeT > 2.2) { e.mode = 'chase'; e.modeT = 0; }
+      } else if (e.mode === 'stuck') {
+        if (e.modeT > ph.open) { e.mode = 'chase'; e.modeT = 0; }
       } else if (e.yank > sim.time) {
+        const o = e === lead ? other : lead;
+        if (o.mode === 'chase' && Math.hypot(o.px - e.px, o.py - e.py) < CLASP_R) {
+          for (const q of [e, o]) { q.mode = 'stuck'; q.modeT = 0; q.yank = 0; }
+          sim.ev({ t: 'foeOpen', x: (e.px + o.px) / 2, y: (e.py + o.py) / 2 });
+          return;
+        }
         const t = sim.players[1], d = Math.hypot(t.x - e.px, t.y - e.py);
         if (d > 2.2) sim.hunt(e, t.x, t.y, 9, dt); else e.yank = 0;
       } else if (!sim.frozen(e)) {
@@ -185,13 +193,15 @@ export const BOSSES = {
         else sim.hunt(e, ...hub(e), ph.speed, dt);
       }
       if (e !== lead) return;
-      const L = sim.thread, on = (o) => o.mode === 'chase' && distToLine(L, o.px, o.py) < 0.75;
+      // Tråden biter bara när halvorna sitter ihop, och bara i Novas ljus
+      const L = sim.thread, on = (o) => o.mode === 'stuck' && !o.shut && distToLine(L, o.px, o.py) < 0.75;
+      for (const o of [e, other]) o.shut = o.mode === 'stuck' && !sim.lit(Math.floor(o.px), Math.floor(o.py));
       e.one = !!L && (on(e) || on(other));
       e.held = !!L && on(e) && on(other);
       if (bind(sim, e, e.held, dt)) { other.layer = e.layer; other.mode = e.mode; other.modeT = 0; other.frozenUntil = 0; } else other.bind = e.bind;
     },
     prey(e) { return (e.half ? 1 : 0) ^ (e.layer % 2) ? 'ask' : 'nova'; },
-    hits(sim, e, p) { return !(e.yank > sim.time) && Math.hypot(e.px - p.x, e.py - p.y) < 0.85; },
+    hits(sim, e, p) { return e.mode !== 'stuck' && !(e.yank > sim.time) && Math.hypot(e.px - p.x, e.py - p.y) < 0.85; },
   },
 
   unlit: {

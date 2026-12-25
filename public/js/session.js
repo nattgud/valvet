@@ -1,6 +1,7 @@
 // En spelomgång: antingen över nätet (servern bestämmer) eller lokalt (övning och test från editorn).
 import { Sim } from '../shared/sim.js';
 import { Bot } from '../shared/bot.js';
+import { begin, watch } from '../shared/tries.js';
 import { io } from '../vendor/socket.io.esm.min.js';
 import { SOCKET_URL, SOCKET_PATH } from './config.js';
 
@@ -126,17 +127,23 @@ export class WatchSession {
 
 export class LocalSession {
   // me = den figur spelaren styr. Med bot: true styr en bot den andra figuren.
-  constructor(level, { me = 0, bot = true } = {}) {
+  // ref = platsen i resan (ger hjärtan), onTry(w) får veta när ett hjärta går eller salen börjar om
+  constructor(level, { me = 0, bot = true, ref = null, onTry = null } = {}) {
     this.local = true;
     this.sim = new Sim(level);
     this.me = me;
     this.acc = 0;
     this.bot = bot ? new Bot(this.sim, 1 - me) : null;
+    this.ref = ref;
+    this.onTry = onTry;
+    this.ended = false;
+    if (ref) begin(this.sim, ref);
+    this.sim.free = bot ? 1 - me : -1; // botens misstag ska inte kosta spelaren något
   }
   get player() { return this.sim.players[this.me]; }
 
   update(dt, vec, playing) {
-    if (!playing) return [];
+    if (!playing || this.ended) return [];
     this.acc += Math.min(dt, 0.1);
     const step = 1 / 60;
     while (this.acc >= step) {
@@ -147,6 +154,13 @@ export class LocalSession {
         this.sim.movePlayer(p, v[0], v[1], step);
       });
       this.sim.update(step);
+      const w = this.ref && watch(this.sim, this.ref);
+      if (!w) continue;
+      this.ref = w.ref;
+      if (w.again) { this.sim.retry(); this.newBot(); }
+      this.ended = !!w.back;
+      this.onTry?.(w);
+      if (w.back) return [];
     }
     return this.sim.takeEvents();
   }
@@ -154,10 +168,12 @@ export class LocalSession {
   action(a) { this.sim.action(this.me, a); }
   switchPlayer() {
     this.me = 1 - this.me;
-    if (this.bot) { const mode = this.bot.mode; this.bot = new Bot(this.sim, 1 - this.me); if (mode !== 'follow') this.bot.wait(); this.bot.take(); }
+    if (this.bot) { const mode = this.bot.mode; this.bot = new Bot(this.sim, 1 - this.me); if (mode !== 'follow') this.bot.wait(); this.bot.take(); this.sim.free = this.bot.i; }
   }
+  newBot() { if (this.bot) this.bot = new Bot(this.sim, this.bot.i); }
   restart() {
-    this.sim.reset();
-    if (this.bot) { this.bot = new Bot(this.sim, this.bot.i); }
+    if (this.sim.outAt) return;
+    this.sim.restart();
+    this.newBot();
   }
 }

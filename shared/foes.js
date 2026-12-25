@@ -8,7 +8,7 @@
 //   danger  rutor som boten håller sig borta från
 //   plan    botens taktik, en del för Nova och en för Ask. Testerna låter två botar vinna varje strid.
 // Lägen: sleep, chase, aim (varnar), dash (slår till), rest, stuck (öppen för ett anfall), stun, dead.
-import { D4, STILL, key, cell, ready, to } from './tactics.js';
+import { D4, STILL, key, cell, ready, to, seek } from './tactics.js';
 import { parse, finish } from './arenas.js';
 
 const TAU = Math.PI * 2;
@@ -147,10 +147,12 @@ function strikeAt(bot, e, a, bad, r = 1.75) {
   if (inFront(e, p, r - 0.1)) { if (ready(bot, a)) sim.action(bot.i, a); return STILL; }
   return to(bot, (x, y) => off(e, x, y) < r - 0.35 && off(e, x, y) > 0.5, bad);
 }
+export const MIMIC_T = 3.4; // så länge klarar hon sig i skrinet
 const askew = (p) => hyp((p.x % 1) - 0.5, (p.y % 1) - 0.5) > 0.12; // står inte mitt i rutan än
 const away = (bot, e, bad, lo, hi) => to(bot, (x, y) => off(e, x, y) > lo && off(e, x, y) < hi, bad);
 
 export const FOES = {
+  // Varje lager kräver båda krafterna, en från Nova och en från Ask. tools/test-both.mjs vaktar det.
   // ---------- 2. The Double Orchard: Echo + Bridge. Lura bort fågeln med ekot, gå över bron och ta äpplet. ----------
   magpie: foe({
     step(sim, e, dt, ph) {
@@ -166,10 +168,10 @@ export const FOES = {
           e.tx = p.x; e.ty = p.y; set(e, 'aim');
           sim.ev({ t: 'bossAim', x: e.px, y: e.py });
         }
-      } else if (e.mode === 'aim') { if (e.modeT > 0.95) set(e, 'dash'); }
+      } else if (e.mode === 'aim') { if (e.modeT > 1.25) set(e, 'dash'); }
       else if (e.mode === 'dash') { if (fly(e, e.tx, e.ty, 13, dt)) set(e, 'rest'); }
       else if (e.mode === 'rest' && e.modeT > 0.6) set(e, 'chase');
-      const thief = hyp(e.px - hx, e.py - hy) > 2.2 && sim.players.find((p) => p.alive && hyp(p.x - hx, p.y - hy) < 0.95);
+      const thief = e.mode === 'peck' && hyp(e.px - hx, e.py - hy) > 2.2 && sim.players.find((p) => p.alive && hyp(p.x - hx, p.y - hy) < 0.95);
       if (bind(sim, e, !!thief, dt)) { sim.echoes = []; if (e.mode !== 'dead') throwOut(sim, thief); }
     },
     hits: (sim, e, p) => dist(e, p) < 1,
@@ -635,14 +637,14 @@ export const FOES = {
     },
   }),
 
-  // ---------- 13. The Loose Springs: Phase + Toss. Han bor i fyra lådor, två bakom tjockt glas och två ute på öar. ----------
+  // ---------- 13. The Loose Springs: Phase + Toss. Fyra glaslådor på var sin ö: Ask kastar Nova över, och hon går in genom glaset. ----------
   jack: foe({
     root: true, blind: true, stun: 1.6,
     always(sim, e, dt) {
-      // Kastad till en ö där han inte är: en springfjäder skickar henne hem igen
-      const nova = sim.players[0], at = e.spots.findIndex(([x, y, k]) => k === 'isle' && hyp(nova.x - x - 0.5, nova.y - y - 0.5) < 2.2);
-      e.lone = nova.alive && at >= 0 && at !== now(e).at ? (e.lone || 0) + dt : 0;
-      if (e.lone > 1.2) { e.lone = 0; throwOut(sim, nova); }
+      // Kvar på en ö där inget finns att hämta: en springfjäder skickar henne hem igen
+      const nova = sim.players[0], at = e.spots.findIndex(([x, y]) => hyp(nova.x - x - 0.5, nova.y - y - 0.5) < 2.7);
+      e.lone = nova.alive && at >= 0 && (at !== now(e).at || e.mode !== 'stuck') ? (e.lone || 0) + dt : 0;
+      if (e.lone > 0.9) { e.lone = 0; throwOut(sim, nova); }
     },
     step(sim, e, dt, ph) {
       const [sx, sy] = e.spots[ph.at];
@@ -660,36 +662,33 @@ export const FOES = {
         if (e.modeT > ph.open) set(e, 'chase');
       }
     },
-    hits: (sim, e, p) => (e.mode === 'dash' && dist(e, p) < 2.3) || shotHits(e, p),
+    hits: (sim, e, p) => (e.mode === 'dash' && dist(e, p) < 1.7) || shotHits(e, p),
     arena({ rng }) {
-      const a = open(12, 15);
-      a.g = a.g.map((r, y) => [...r, ...Array(4).fill('#')].map((c, x) => (x > 12 && Math.abs(y - 7) > 1 ? '#' : c)));
+      const a = open(16, 15);
+      a.g = a.g.map((r) => [...r, '#', '#']);
       const spots = [];
       for (const y of [3, 11]) {
-        a.fill(1, y - 2, 5, y + 2, '_').fill(1, y - 1, 3, y + 1, '.').fill(11, y - 2, 17, y + 2, '#').fill(11, y - 1, 14, y + 1, 'G').fill(15, y - 1, 17, y + 1, '.');
-        spots.push([2, y, 'isle'], [16, y, 'glass']);
+        // [lådans mitt, kanten Nova landar på, kajen, åt vilket håll kastet går]
+        a.fill(1, y - 2, 7, y + 2, '_').fill(1, y - 1, 3, y + 1, 'G').fill(4, y - 1, 4, y + 1, '.').dots([[2, y]], '.');
+        a.fill(13, y - 2, 15, y + 2, '_').fill(16, y - 1, 16, y + 1, '.').fill(17, y - 1, 19, y + 1, 'G').dots([[18, y]], '.');
+        spots.push([2, y], [18, y]);
       }
-      const isle = rng.shuffle([0, 2]), glass = rng.shuffle([1, 3]), order = rng() < 0.5 ? [isle[0], glass[0], isle[1], glass[1]] : [glass[0], isle[0], glass[1], isle[1]];
+      const order = rng.shuffle([0, 1, 2, 3]);
       a.boss(...spots[order[0]]);
-      return finish(a, [], { kind: 'jack', range: 14, hold: 1, spots, phases: order.map((at, i) => ({ at, wait: 1.5 - i * 0.15, balls: 4 + i, open: 3.6 - i * 0.2 })) });
+      return finish(a, [], { kind: 'jack', range: 16, hold: 1, spots, phases: order.map((at, i) => ({ at, wait: 1.5 - i * 0.15, balls: 4 + i, open: 4.4 - i * 0.2 })) });
     },
-    danger(sim, e, bad) { flying(sim, e, bad); if (e.mode !== 'stuck') round(bad, e.px, e.py, 2.7); return false; },
+    danger(sim, e, bad) { flying(sim, e, bad); if (e.mode !== 'stuck') round(bad, e.px, e.py, 2.1); return false; },
     plan(bot, e, bad) {
-      const { sim, p, human: h } = bot, [sx, sy, kind] = e.spots[now(e).at], here = cell(p), nova = p.role === 'nova';
+      const { sim, p, human: h } = bot, [sx, sy] = e.spots[now(e).at], here = cell(p), left = now(e).open - e.modeT;
       if (e.mode === 'stun') return STILL;
-      const mid = (x, y) => x === sx && y === sy;
-      if (nova && e.mode === 'stuck' && dist(e, p) < 2.6) return to(bot, mid, new Set());
-      if (kind === 'glass') {
-        if (!nova) return to(bot, (x, y) => off(e, x, y) > 5 && off(e, x, y) < 12 && sim.tile(x, y) === '.', bad);
-        if (p.ghost > sim.time) { const path = bot.search(mid, new Set()); return path && path.length > 1 ? bot.steer(path[1]) : STILL; }
-        if (e.mode === 'stuck' && e.modeT < now(e).open - 1.9) { const v = bot.slip(mid, bad); if (v) return v; }
-        return to(bot, (x, y) => sim.tile(x, y) === '.' && off(e, x, y) > 4 && off(e, x, y) < 6.6 && D4.some(([i, j]) => sim.tile(x + i, y + j) === 'G' && ((i && y === sy) || (j && x === sx))), bad);
+      // Kajen: rutan varifrån ett kast landar på öns kant, två steg från lådans mitt
+      const dock = (x, y) => D4.find(([i, j]) => sim.tile(x, y) === '.' && x + i * 6 === sx && y + j * 6 === sy && sim.tile(x + i, y + j) === '_');
+      if (p.role === 'nova') {
+        if (dist(e, p) < 2.7) return bot.slip((x, y) => x === sx && y === sy, bad) || STILL;
+        return h.alive && hyp(h.x - p.x, h.y - p.y) < 1.3 ? STILL : to(bot, (x, y) => hyp(x + 0.5 - h.x, y + 0.5 - h.y) < 1.3, bad, false);
       }
-      // Kajen: rutan varifrån ett kast landar mitt på ön
-      const dock = (x, y) => D4.find(([i, j]) => sim.tile(x, y) === '.' && x + i * 4 === sx && y + j * 4 === sy && sim.tile(x + i, y + j) === '_');
-      if (nova) return h.alive && hyp(h.x - p.x, h.y - p.y) < 1.3 ? STILL : to(bot, (x, y) => hyp(x + 0.5 - h.x, y + 0.5 - h.y) < 1.3, bad, false);
       const d = dock(...here);
-      if (d && e.mode === 'stuck' && e.modeT < now(e).open - 0.2 && h.alive && hyp(h.x - p.x, h.y - p.y) < 1.55 && ready(bot, 'toss')) { p.dir = d; sim.action(bot.i, 'toss'); return STILL; }
+      if (d && e.mode === 'stuck' && left > 1.2 && h.alive && !(h.cd.phase > sim.time + 0.4) && hyp(h.x - p.x, h.y - p.y) < 1.55 && ready(bot, 'toss')) { p.dir = d; sim.action(bot.i, 'toss'); return STILL; }
       return to(bot, (x, y) => !!dock(x, y), bad);
     },
   }),
@@ -744,7 +743,7 @@ export const FOES = {
       const q = was[p.i];
       if (a !== 'dash' || seg([q.x, q.y, p.x, p.y], e.px, e.py) > 0.95) return;
       const d = dist(e, q) || 1, front = ((q.x - e.px) * Math.cos(e.ang) + (q.y - e.py) * Math.sin(e.ang)) / d;
-      if (front < -0.35) { e.yank = 0; strike(sim, e); } else refused(sim, e);
+      if (front < -0.35 && e.yank > sim.time) { e.yank = 0; strike(sim, e); } else refused(sim, e);
     },
     hits: (sim, e, p) => dist(e, p) < (e.yank > sim.time ? 0.6 : 0.95),
     arena({ rng }) {
@@ -769,7 +768,7 @@ export const FOES = {
         if (ok(...here) && e.mode === 'chase' && !(e.yank > sim.time) && h.alive && ready(bot, 'swap') && !(h.cd.dash > sim.time + 0.3) && sim.threadLine()) { sim.action(bot.i, 'swap'); return STILL; }
         return to(bot, e.yank > sim.time ? (x, y) => off(e, x, y) > 3 : ok, bad);
       }
-      if (e.yank > sim.time || behind(p.x, p.y) < -0.45) {
+      if (e.yank > sim.time) {
         const d = behind(p.x, p.y) < -0.4 && lane(...here);
         if (d && ready(bot, 'dash')) { if (askew(p)) return bot.center(here); p.dir = d; sim.action(bot.i, 'dash'); return STILL; }
         return to(bot, (x, y) => behind(x + 0.5, y + 0.5) < -0.45 && !!lane(x, y), bad);
@@ -795,12 +794,14 @@ export const FOES = {
       const pane = sim.ents.find((o) => o.type === 'receiver' && o.hitT > 0);
       e.bind = pane && ph.shield.includes(pane.out) ? Math.min(0.99, pane.hitT / pane.charge) : 0;
       if (pane && pane.active && ph.shield.includes(pane.out)) { for (const o of sim.ents) if (o.type === 'receiver') { o.active = false; o.hitT = 0; } strike(sim, e); return; }
-      // Glasskärvor från muren bakom Nova, så länge hon står och siktar
+      // En skärva som når fram släcker rutan, så någon måste ta emot dem
+      if (held && shotHits(e, nova)) { for (const o of sim.ents) if (o.type === 'receiver') o.hitT = 0; }
+      // Glasskärvor i ryggen på Nova, så länge hon står och siktar
       e.fire = held && pane ? (e.fire || 0) + dt : Math.max(0, (e.fire || 0) - dt);
       if (e.fire > ph.every) {
         e.fire = 0;
         let r = 1;
-        while (r < 9 && !wall(sim, nova.x - nova.dir[0] * (r + 1), nova.y - nova.dir[1] * (r + 1))) r++;
+        while (r < 4 && !wall(sim, nova.x - nova.dir[0] * (r + 1), nova.y - nova.dir[1] * (r + 1))) r++;
         shoot(sim, e, nova.x - nova.dir[0] * r, nova.y - nova.dir[1] * r, nova.x, nova.y, 5);
       }
     },
@@ -810,7 +811,13 @@ export const FOES = {
       rows.forEach((y, i) => ents.push({ type: 'receiver', x: 1, y, out: 'ac'[i], charge: 2.6 }, { type: 'receiver', x: 15, y, out: 'bd'[i], charge: 2.6 }));
       return finish(a, ents, { kind: 'rose', range: 13, hold: 1, dir: 'd', to: [13, 1], phases: out.map((o, i) => ({ shield: [o], speed: 0.8 + i * 0.25, every: 1 - i * 0.08 })) });
     },
-    danger(sim, e, bad) { flying(sim, e, bad); round(bad, e.px, e.py, 1.6); return false; },
+    danger(sim, e, bad, p) {
+      // Skölden tar emot skärvorna, så Ask och den som står i lä bakom Ask behöver inte väja
+      const m = sim.mate(p);
+      if (!p.shield && !(m.alive && m.shield && hyp(m.x - p.x, m.y - p.y) < 1.5)) flying(sim, e, bad);
+      round(bad, e.px, e.py, 1.6);
+      return false;
+    },
     plan(bot, e, bad) {
       const { sim, p, human: h } = bot, here = cell(p), pane = sim.ents.find((o) => o.type === 'receiver' && now(e).shield.includes(o.out)), nova = p.role === 'nova';
       if (nova ? !p.prism : !p.shield) sim.action(bot.i, nova ? 'prism' : 'shield');
@@ -828,8 +835,9 @@ export const FOES = {
     },
   }),
 
-  // ---------- 18. The Long Way Back: Recall + Reel. Låt relikskrinet svälja Nova, och ta henne ut på det sätt låset visar. ----------
+  // ---------- 18. The Long Way Back: Recall + Reel. Relikskrinet sväljer Nova. Låset har två hakar: en för Recall och en för Reel, i den ordning skylten visar. ----------
   mimic: foe({
+    way: (e) => (e.one ? now(e).then : now(e).way),
     step(sim, e, dt, ph) {
       const nova = sim.players[0], t = sim.nearest(e.px, e.py, 99);
       if (e.mode === 'chase') {
@@ -837,25 +845,32 @@ export const FOES = {
         if (e.modeT > ph.every) { set(e, 'aim'); sim.ev({ t: 'bossAim', x: e.px, y: e.py }); }
       } else if (e.mode === 'aim') {
         if (nova.alive && dist(e, nova) < 1.05) {
-          e.gulp = 1; set(e, 'gulp');
+          e.gulp = 1; e.one = false; set(e, 'gulp');
           sim.jump(nova, e.px, e.py);
           sim.ev({ t: 'gulp', x: e.px, y: e.py });
         } else if (e.modeT > ph.open) set(e, 'chase');
       } else if (e.mode === 'gulp') {
-        if (!nova.alive) { e.gulp = 0; set(e, 'chase'); } else if (e.modeT > 3.4) { e.gulp = 0; set(e, 'chase'); sim.kill(nova, 'boss'); }
+        if (!nova.alive) { e.gulp = 0; e.one = false; set(e, 'chase'); } else if (e.modeT > MIMIC_T) { e.gulp = 0; e.one = false; set(e, 'chase'); sim.kill(nova, 'boss'); }
       }
     },
     after(sim, e, p, a) {
       const nova = sim.players[0];
       if (!e.gulp || (a !== 'recall' && a !== 'reel') || dist(e, nova) < 1.2) return;
-      e.gulp = 0; nova.safe = sim.time + 1;
-      if (now(e).way === a) strike(sim, e); else { refused(sim, e); set(e, 'chase'); }
+      const right = FOES.mimic.way(e) === a;
+      if (right && !e.one) { // första haken släpper, men tungan drar henne tillbaka in
+        e.one = true; e.modeT = 0;
+        sim.jump(nova, e.px, e.py);
+        sim.ev({ t: 'chime', n: 1, x: e.px, y: e.py });
+        return;
+      }
+      e.gulp = 0; e.one = false; nova.safe = sim.time + 1;
+      if (right) strike(sim, e); else { refused(sim, e); set(e, 'chase'); }
     },
     hits: (sim, e, p) => (e.mode === 'chase' || (p.role === 'ask' && e.mode === 'aim')) && dist(e, p) < 0.95,
     arena({ rng }) {
       const a = open(18, 13).boss(12, 6), first = rng.pick(['recall', 'reel']), other = first === 'reel' ? 'recall' : 'reel';
       a.dots(rng.pick([[[5, 4], [5, 8], [13, 4], [13, 8]], [[8, 3], [8, 9], [15, 6]], [[6, 3], [10, 10], [14, 3], [4, 9]]]));
-      return finish(a, [], { kind: 'mimic', range: 12, hold: 1, phases: [first, other, first, other].map((way, i) => ({ way, speed: 1.4 + i * 0.25, every: 3 - i * 0.2, open: 4.5 - i * 0.3 })) });
+      return finish(a, [], { kind: 'mimic', range: 12, hold: 1, phases: [first, other, first].map((way, i) => ({ way, then: way === 'reel' ? 'recall' : 'reel', speed: 1.4 + i * 0.25, every: 3 - i * 0.2, open: 4.5 - i * 0.3 })) });
     },
     danger(sim, e, bad, p) {
       if (e.mode === 'gulp') return false;
@@ -864,13 +879,13 @@ export const FOES = {
       return false;
     },
     plan(bot, e, bad) {
-      const { sim, p, human: h } = bot, here = cell(p), way = now(e).way;
+      const { sim, p, human: h } = bot, here = cell(p), way = FOES.mimic.way(e);
       if (e.mode === 'stun') return STILL;
       if (p.role === 'nova') {
         if (e.mode === 'gulp') { if (way === 'recall' && e.modeT > 0.4 && p.mark && ready(bot, 'recall')) sim.action(bot.i, 'recall'); return STILL; }
         const far = p.mark && hyp(p.mark[0] + 0.5 - e.px, p.mark[1] + 0.5 - e.py) > 2;
-        if (way === 'recall' && !p.mark && ready(bot, 'recall') && off(e, ...here) > 3) { sim.action(bot.i, 'recall'); return STILL; }
-        if (e.mode === 'aim' && e.modeT < now(e).open - 0.8 && (way === 'recall' ? far : h.alive && !(h.cd.reel > sim.time) && sim.clearLine(e.px, e.py, h.x, h.y) && hyp(e.px - h.x, e.py - h.y) < 10)) return bot.toward(e.px, e.py, 0);
+        if (!p.mark && ready(bot, 'recall') && off(e, ...here) > 3) { sim.action(bot.i, 'recall'); return STILL; }
+        if (e.mode === 'aim' && e.modeT < now(e).open - 0.8 && far && h.alive && !(h.cd.reel > sim.time) && sim.clearLine(e.px, e.py, h.x, h.y) && hyp(e.px - h.x, e.py - h.y) < 10) return bot.toward(e.px, e.py, 0);
         return away(bot, e, bad, 2.6, 6);
       }
       if (e.mode === 'gulp' && way === 'reel' && e.modeT > 0.4 && ready(bot, 'reel') && sim.reelSpot(p)) { sim.action(bot.i, 'reel'); return STILL; }
@@ -914,7 +929,7 @@ export const FOES = {
       const { sim, p, human: h } = bot, here = cell(p);
       if (e.mode === 'stun') return STILL;
       if (p.role === 'nova') {
-        const bells = sim.ents.filter((t) => t.type === 'terminal' && t.id !== e.last), near = (x, y) => { const t = sim.linkTarget({ x: x + 0.5, y: y + 0.5 }); return t && t.id !== e.last && t; };
+        const bells = sim.ents.filter((t) => t.type === 'terminal' && t.id !== e.last), near = (x, y) => { const t = sim.linkTarget({ x: x + 0.5, y: y + 0.5 }); return t && t.id !== e.last && hyp(x - t.x, y - t.y) < 5.6 && t; }; // en bit innanför räckvidden, så att det räcker även om hon står snett
         if (e.mode !== 'chase') return away(bot, e, bad, 3, 12);
         const t = near(...here);
         if (t && sim.linkTarget(p) === t && ready(bot, 'link') && !(h.cd.magnet > sim.time + 1) && hyp(p.x - t.x - 0.5, p.y - t.y - 0.5) > 2.6) { sim.action(bot.i, 'link'); return STILL; }
@@ -946,7 +961,7 @@ export const FOES = {
       sim.hunt(e, ...(t ? [t.x, t.y] : hub(e)), ph.speed, dt);
     },
     after(sim, e, p, a) {
-      if (a !== 'stomp' || !sim.ents.some((o) => o.type === 'pillar' && o.up && !o.removed)) return;
+      if (a !== 'stomp' || !sim.echoes[0] || !sim.ents.some((o) => o.type === 'pillar' && o.up && !o.removed)) return;
       const hit = sim.ents.find((o) => o.type === 'pillar' && !o.removed && o.up && hyp(o.x + 0.5 - e.px, o.y + 0.5 - e.py) < 0.8);
       if (!hit) return;
       // Den kretsen brister, och de andra sjunker ner igen
@@ -996,11 +1011,12 @@ export const FOES = {
         if (b.type !== 'block' || b.removed || sim.tile(b.x, b.y) !== '%' || hyp(b.x + 0.5 - e.px, b.y + 0.5 - e.py) > 1.15) continue;
         b.removed = true; b.idle = 0; b.lx = b.x; b.ly = b.y;
         sim.ev({ t: 'slam', x: b.x + 0.5, y: b.y + 0.5 });
-        if (e.iceAt && b.mt >= e.iceAt) { strike(sim, e); return; }
+        if (b.mt >= e.iceAt && b.mt <= e.iceTo) { e.iceTo = 0; // bara en sten som knuffats dit medan det var fruset
+          strike(sim, e); return; }
         refused(sim, e);
       }
     },
-    after(sim, e, p, a) { if (a === 'freeze' && sim.frozen(e)) e.iceAt = sim.time; },
+    after(sim, e, p, a) { if (a === 'freeze' && sim.frozen(e)) { e.iceAt = sim.time; e.iceTo = e.frozenUntil; } },
     hits: (sim, e, p) => dist(e, p) < 0.95,
     arena({ rng }) {
       const a = open(18, 15), x0 = 5, y0 = 3, x1 = 13, y1 = 11;
@@ -1027,7 +1043,7 @@ export const FOES = {
       }
       const on = (q) => jobs.find((j) => j.x === Math.floor(q.x) && j.y === Math.floor(q.y));
       if (p.role === 'nova') {
-        const loaded = sim.ents.some((b) => b.type === 'block' && !b.removed && rail(b.x, b.y) && b.mt >= (e.iceAt || Infinity));
+        const loaded = sim.ents.some((b) => b.type === 'block' && !b.removed && rail(b.x, b.y) && b.mt >= e.iceAt && b.mt <= e.iceTo);
         if (!sim.frozen(e) && !loaded && on(h) && ready(bot, 'freeze') && !rail(...here)) {
           const dir = p.dir;
           for (const d of D4) { p.dir = d; if (sim.freezeTarget(p) === e) { sim.action(bot.i, 'freeze'); return STILL; } }
@@ -1161,13 +1177,13 @@ export const FOES = {
     plan(bot, e, bad) {
       const { sim, p } = bot, here = cell(p);
       if (e.mode === 'stun') { if (p.role === 'nova' && !p.prism) sim.action(bot.i, 'prism'); return STILL; }
-      if (p.role === 'ask') return e.mode === 'stuck' ? strikeAt(bot, e, 'smash', bad) : away(bot, e, bad, 3, 9);
+      if (p.role === 'ask') return e.mode === 'stuck' ? strikeAt(bot, e, 'smash', bad) : away(bot, e, bad, sim.time % 14 < 9 ? 3 : 5.5, 10); // flyttar sig ibland, så att ingen fastnar i att vänta
       if (!p.prism) sim.action(bot.i, 'prism');
       if (e.mode === 'stuck') { p.dir = D4.map((d) => [d, d[0] * (e.px - p.x) + d[1] * (e.py - p.y)]).sort((a, b) => a[1] - b[1])[0][0]; return STILL; } // vänd bort strålen, Ask är på väg fram
       const lane = (x, y) => sim.ents.some((o) => o.type === 'emitter' && ('lr'.includes(o.dir) ? o.y === y : o.x === x)) && sim.tile(x, y) === '.';
       const flat = 'lr'.includes(sim.ents.find((o) => o.type === 'emitter').dir), d = flat ? Math.abs(e.px - p.x) : Math.abs(e.py - p.y);
       if (lane(...here) && d < 0.75 && dist(e, p) > 1.9 && sim.clearLine(p.x, p.y, e.px, e.py)) { p.dir = flat ? [0, Math.sign(e.py - p.y)] : [Math.sign(e.px - p.x), 0]; return STILL; }
-      return to(bot, (x, y) => lane(x, y) && (flat ? Math.abs(e.px - x - 0.5) : Math.abs(e.py - y - 0.5)) < 0.6 && off(e, x, y) > 2.4 && sim.clearLine(x + 0.5, y + 0.5, e.px, e.py), bad, false);
+      return seek(bot, e, bad, (x, y) => lane(x, y) && (flat ? Math.abs(e.px - x - 0.5) : Math.abs(e.py - y - 0.5)) < 0.6 && off(e, x, y) > 2.4 && sim.clearLine(x + 0.5, y + 0.5, e.px, e.py), false);
     },
   }),
 };

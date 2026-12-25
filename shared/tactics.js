@@ -13,3 +13,9 @@ export function to(bot, ok, bad, stay = true) {
   const path = bot.search(ok, bad, 900);
   return path && path.length > 1 ? bot.steer(path[1]) : STILL;
 }
+// Som to(), men finns ingen ruta som duger just nu går boten mot bossens hem i stället för att bli stående i ett hörn
+export function seek(bot, e, bad, ok, stay) {
+  const v = to(bot, ok, bad, stay), here = cell(bot.p);
+  if (v !== STILL || ok(...here)) return v;
+  return to(bot, (x, y) => Math.hypot(x - e.x, y - e.y) < 4, bad);
+}

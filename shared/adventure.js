@@ -46,10 +46,9 @@ export function migrateRun(r) {
   return { ...r, v: 3, stage };
 }
 
-// Handbyggda salar: värld -> { sal: valbara banor }
+// Handbyggda salar: värld -> { sal: valbara banor }. Bara de som behöver bådas krafter, utom den allra första som bara lär ut Tråden.
 const LANDMARKS = {
-  0: { 1: ['01-awakening', 'the-thread'], 5: ['02-corridor-of-darkness', 'red-line'] },
-  5: { 5: ['09-stopwatch', 'held-breath'] },
+  0: { 1: ['01-awakening', 'the-thread'], 5: ['02-corridor-of-darkness'] },
   18: { 5: ['10-the-archivist', '14-magnet-causeway'] },
 };
 // Varje värld har ett eget rum där de två krafterna måste mötas. Det är världens prov, i den femte salen.
@@ -69,6 +68,8 @@ const ROOMS_FOR = {
 };
 // Valvets egna mekanismer, som inte kräver någon kraft, och de krafter som skulle göra dem för lätta
 const COMMON = ['mist', 'breath', 'lamps', 'constellation', 'portals', 'nest', 'melody', 'cipher', 'twins', 'veils', 'spikes', 'lanes'];
+// De svåraste kommer först när man hunnit bli varm i kläderna
+const TOUGH = ['nest', 'twins', 'cipher', 'breath'];
 const SPOILS = { phase: ['lanes', 'portals'], swap: ['veils', 'lanes', 'portals'], mask: ['veils', 'lamps', 'melody'], dash: ['spikes', 'breath', 'mist'], toss: ['spikes', 'breath', 'mist', 'lanes'], reel: ['lanes', 'veils'], recall: ['breath'], bridge: ['breath', 'mist'] };
 
 const plans = new Map();
@@ -79,10 +80,12 @@ export function planFor(seed) {
   const talk = [0, 1, 2, 3, 4].map((t) => rng.shuffle(BANTER.filter(([q]) => q === t)));
   let deck = [], last = [];
   // Mekanismerna delas ut som en kortlek, och de sju senaste kommer aldrig tillbaka direkt
-  const common = (powers) => {
-    const can = (r) => !last.includes(r) && !powers.some((a) => (SPOILS[a] || []).includes(r));
-    let i = deck.findIndex(can);
-    if (i < 0) { deck = [...deck, ...rng.shuffle(COMMON)]; i = deck.findIndex(can); }
+  const common = (powers, k) => {
+    const can = (r, gap = 7) => !last.slice(-gap).includes(r) && !powers.some((a) => (SPOILS[a] || []).includes(r));
+    let i = k < 3 ? deck.findIndex((r) => can(r) && !TOUGH.includes(r)) : -1;
+    if (i < 0) i = deck.findIndex((r) => can(r));
+    if (i < 0 || (k < 3 && TOUGH.includes(deck[i]))) { deck = [...deck, ...rng.shuffle(COMMON)]; i = deck.findIndex((r) => can(r) && (k > 2 || !TOUGH.includes(r))); }
+    for (let gap = 6; i < 0; gap--) i = deck.findIndex((r) => can(r, gap));
     const r = deck.splice(i, 1)[0];
     last = [...last, r].slice(-7);
     return r;
@@ -98,7 +101,7 @@ export function planFor(seed) {
     const marks = LANDMARKS[k] || {}, names = rng.shuffle(c.halls), nova = c.powers.nova[0], ask = c.powers.ask[0], both = [nova, ask], all = both.concat(c.powers.nova, c.powers.ask);
     const flip = rng.int(0, 1), done = new Set();
     // Ett pusselrum för kraften som inte redan varit med i världen, annars dess hinder och en mekanism
-    const task = (a) => { const r = trial(a); if (done.has(r)) return [PASS[a], common(all)]; done.add(r); return [r]; };
+    const task = (a) => { const r = trial(a); if (done.has(r)) return [PASS[a], common(all, k)]; done.add(r); return [r]; };
     for (let h = 1; h <= HALLS; h++) {
       const quiet = [...plan].reverse().findIndex((p) => p.intro?.length);
       const intro = c.beats[h] || (quiet !== 0 && rng() < 0.6 && talk[c.region].length ? talk[c.region].pop()[1] : []);
@@ -118,9 +121,11 @@ export function planFor(seed) {
       }
       else if (h === 3 && duetIn(k, h)) picks = rng.shuffle([DUET_OF[k], PASS[both[flip]]]);
       else if (h === 5 && duetIn(k, h)) picks = rng.shuffle([[DUET_OF[k]], task(both[1 - flip])]).flat();
-      else if (h === 1 || (h === 2 && marks[1])) picks = [...rng.shuffle(both.map((a) => PASS[a])), common(all)]; // lär ut båda krafterna
-      else if (h === 4) picks = rng.shuffle([`relay-${nova}-${ask}`, common(all)]); // var sin bana, sida vid sida
+      else if (h === 1 || (h === 2 && marks[1])) picks = [...rng.shuffle(both.map((a) => PASS[a])), common(all, k)]; // lär ut båda krafterna
+      else if (h === 4) picks = rng.shuffle([`relay-${nova}-${ask}`, common(all, k)]); // var sin bana, sida vid sida
       else { const a = both[(h + flip) % 2], b = both[(h + flip + 1) % 2]; picks = rng.shuffle([task(a), [PASS[b]]]).flat(); }
+      // Längre in på resan blir salarna längre: ett rum till på samma tre hjärtan, först i två av salarna och sedan i alla
+      if (!walk && picks.length < 4 && (k >= 16 || (k >= 8 && (h === 3 || h === 5)))) picks.splice(rng.int(0, picks.length), 0, common(all, k));
       // Ingen väktare precis före skuggornas näste: den som flyr bakåt ska inte springa rakt in i den
       const s = picks.indexOf('sentinel');
       if (s >= 0 && picks[s + 1] === 'nest') { picks[s] = 'nest'; picks[s + 1] = 'sentinel'; }
@@ -150,13 +155,29 @@ function finale(seed) {
   return { ...acts[0], id: last.id, name: last.name, theme: last.theme, abilities: last.abilities, intro: last.intro, outro: last.outro, hint: last.hint, acts: [...acts, last], solution: last.solution };
 }
 export function faceHall(kind, seed) {
-  const L = lair(kind, seed), n = kind === 'kiln' ? 2 : 1; // ugnen behöver alla tre galler
-  return { ...L, intro: [], outro: [], entities: L.entities.map((e) => (e.type === 'boss' ? { ...e, phases: [e.phases[n]] } : e)) };
+  const L = lair(kind, seed, 1); // sista världen: i sin svåraste form
+  return { ...L, intro: [], outro: [], entities: L.entities.map((e) => (e.type === 'boss' ? { ...e, phases: [e.phases[e.phases.length - 1]] } : e)) };
 }
 export const bossHall = (kind, seed) => (kind === 'unlit' ? finale(seed) : lair(kind, seed));
 
-function lair(kind, seed) {
-  const rng = rngOf(seed), r = (ARENAS[kind] || FOES[kind].arena)({ rng });
+// Bossarna blir svårare värld för värld: först få lager, långa varningar och gott om tid, till sist tvärtom.
+// t = hur långt in på resan, 0 i första världen och 1 i den sista
+const mix = (a, b, t) => a + (b - a) * t;
+const CURVE = { every: [1.6, 0.9], dash: [1.5, 0.9], open: [1.5, 0.9], bite: [1.3, 0.9], air: [1.25, 0.95], speed: [0.7, 1.1], turn: [0.75, 1.05] };
+// Vissa bossar är av naturen svårare eller lättare än sin plats på resan. Uppmätt med tools/curve.mjs.
+const LEAN = { magpie: -0.6, rime: -0.9, librarian: -1, maestro: -1, unlit: -0.3, yeti: 0.3, judge: 0.45, rose: 0.45, cantor: 0.5, train: 0.6, mimic: 0.3, sundered: 0.1, drake: -0.1 };
+const FIXED = new Set(['thorn', 'clock', 'jack', 'kiln', 'candle', 'mimic', 'unlit']); // här bestämmer salen hur många lager det är
+export function grade(kind, phases, t) {
+  const n = FIXED.has(kind) ? phases.length : t < 0.16 ? 2 : t < 0.62 ? 3 : 4;
+  const list = Array.from({ length: n }, (_, i) => phases[i] || { ...phases[i - 2], ...pick(phases[phases.length - 1]) });
+  return list.map((p) => { const o = { ...p }; for (const [k, [a, b]] of Object.entries(CURVE)) if (o[k]) o[k] = +(o[k] * mix(a, b, t + (LEAN[kind] || 0))).toFixed(3); return o; });
+}
+// Ett extra lager ärver tempot från det sista, men uppgiften från ett tidigare
+const pick = (p) => Object.fromEntries(Object.entries(p).filter(([k]) => CURVE[k]));
+
+function lair(kind, seed, at) {
+  const rng = rngOf(seed), r = (ARENAS[kind] || FOES[kind].arena)({ rng }), t = at ?? Math.min(1, BOSS_KINDS.indexOf(kind) / 23);
+  for (const e of r.ents) if (e.type === 'boss' && e.phases) e.phases = grade(kind, e.phases, t);
   const sh = fold(r.g, [], { flipX: rng() < 0.5, flipY: rng() < 0.5, transpose: rng() < 0.5 && r.g[0].length <= 22 });
   const i = BOSS_KINDS.indexOf(kind), c = WORLDS[i];
   return {

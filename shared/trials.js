@@ -149,17 +149,13 @@ export const PASSAGES = {
     for (let x = 3; x < far; x++) { col(g, x, '#'); g[y][x] = x === 3 ? '_' : '.'; }
     return { g, raw: true, door: null, ents: [{ type: 'crate', x: far, y, grp: ch() }], solve: [['go', { 0: [1, 4], 1: [2, y] }], ready(1, 'magnet'), ['face', 1, 'r'], ['act', 1, 'magnet'], ['wait', 1]] };
   },
-  // En snabb väktare i en trång gång
+  // En väktare går fram och tillbaka i en gång som är för smal för två. Bara en fryst väktare går att passera.
   sentinel({ rng, lvl }) {
-    const w = 7, g = blank(w), up = rng() < 0.5;
-    for (let x = 2; x <= 4; x++) for (const y of [1, 2, 6, 7]) g[y][x] = '#';
+    const n = rng.int(3, 4), w = n + 5, g = blank(w);
+    for (let x = 2; x < 2 + n; x++) for (const y of [1, 2, 3, 5, 6, 7]) g[y][x] = '#';
     return {
-      g, door: null, ents: [{ type: 'sentry', x: 3, y: up ? 3 : 5, to: [3, up ? 5 : 3], speed: Math.min(3.4, 2.4 + lvl * 0.04) }],
-      solve: [
-        ['go', { 0: [1, 4], 1: [1, 5] }], ready(0, 'freeze'), ['face', 0, 'r'],
-        ['untilAt', (s, at) => { const e = s.freezeTarget(s.players[0]), [cx, cy] = at.pt(3, MID), d = e ? Math.hypot(e.px - cx - 0.5, e.py - cy - 0.5) : 0; return e?.type === 'sentry' && d > 0.75 && d < 2; }],
-        ['act', 0, 'freeze'], ['go', { 0: [5, 4], 1: [5, 5] }],
-      ],
+      g, raw: true, door: null, ents: [{ type: 'sentry', x: 2, y: MID, to: [1 + n, MID], speed: Math.min(3.4, 1.8 + lvl * 0.06) }],
+      solve: [['go', { 0: [0, 4], 1: [0, 5] }], ready(0, 'freeze'), ['face', 0, 'r'], ['until', (s) => s.freezeTarget(s.players[0])?.type === 'sentry'], ['act', 0, 'freeze'], ['go', { 0: [3 + n, 3], 1: [3 + n, 5] }]],
     };
   },
   // Två terminaler bakom glas. Link väljer alltid den närmaste, så Nova måste ställa sig rätt för var och en.

@@ -195,9 +195,14 @@ const ART = {
         ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + dx / 2 - dy * 0.12, y + dy / 2 + dx * 0.12, bx, by); ctx.stroke(); ctx.setLineDash([]);
       }
     }
-    if (!s.asleep && !s.stun) {
+    if (!s.asleep && !s.stun && e.mode !== 'stuck') {
       ctx.strokeStyle = (e.half ? 1 : 0) ^ (e.layer % 2) ? ASK : NOVA; ctx.lineWidth = ts * 0.07; ctx.globalAlpha = 0.85;
       ctx.beginPath(); ctx.ellipse(x, y + ts * 0.8, ts * 0.72, ts * 0.22, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    // Fastklamrade: en guldring kring dem när Tråden biter, en bruten ring i Novas färg när de står i mörkret
+    if (e.mode === 'stuck' && !s.asleep) {
+      ctx.strokeStyle = e.shut ? NOVA : '#ffd36b'; ctx.lineWidth = ts * 0.1; ctx.globalAlpha = 0.65 + 0.3 * Math.sin(t * 6); if (e.shut) ctx.setLineDash([ts * 0.2, ts * 0.18]);
+      ctx.beginPath(); ctx.arc(x, y, ts * 1.02, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
     const scorn = !!e.half;
     body(s, `mask:${scorn ? 1 : 0}:${frozen ? 'f' : s.asleep ? 's' : 'a'}`, 2.4, (g, u) => {
@@ -253,11 +258,14 @@ const ART = {
 };
 
 // En källa som Mother Thorn dricker ur: en damm med grönt ljus, eller en sten som täpper till den
-export function drawWell(R, ctx, e, cx, cy) {
+export function drawWell(R, ctx, e, cx, cy, sim) {
   const ts = R.ts, t = R.t;
   ctx.fillStyle = '#1b2a1c'; ctx.beginPath(); ctx.arc(cx, cy, ts * 0.46, 0, TAU); ctx.fill();
   ctx.strokeStyle = '#7d8a78'; ctx.lineWidth = ts * 0.08; ctx.stroke();
   if (e.sealed) return;
-  ctx.fillStyle = '#2f8f6a'; ctx.beginPath(); ctx.arc(cx, cy, ts * 0.36, 0, TAU); ctx.fill();
+  // I mörkret stänger ingen sten källan: då är vattnet mörkt och en bruten ring i Novas färg visar vad som fattas
+  const lit = !sim || sim.lit(e.x, e.y);
+  ctx.fillStyle = lit ? '#2f8f6a' : '#1c4a3c'; ctx.beginPath(); ctx.arc(cx, cy, ts * 0.36, 0, TAU); ctx.fill();
+  if (!lit) { ctx.strokeStyle = NOVA; ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 4); ctx.lineWidth = ts * 0.06; ctx.setLineDash([ts * 0.14, ts * 0.12]); ctx.beginPath(); ctx.arc(cx, cy, ts * 0.46, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
   for (let i = 0; i < 2; i++) { const k = (t * 0.5 + i / 2) % 1; ctx.strokeStyle = `rgba(200,255,190,${0.8 * (1 - k)})`; ctx.lineWidth = ts * 0.04; ctx.beginPath(); ctx.arc(cx, cy, ts * (0.06 + 0.3 * k), 0, TAU); ctx.stroke(); }
 }

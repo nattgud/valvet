@@ -66,7 +66,7 @@ function slideSolve(g, block, goal, start, helper, limit = 150) {
 }
 
 function ice({ rng, ch, lvl, h, w = 13 }) {
-  const mid = (h - 1) / 2, want = grow(lvl, 2, 5), o = ch();
+  const mid = (h - 1) / 2, want = grow(lvl, 2, 5, 6), o = ch();
   let best = null;
   for (let t = 0; t < 90; t++) {
     const g = blank(w, h);
@@ -130,7 +130,7 @@ function twins({ rng, ch, lvl, h }) {
       const path = [];
       for (let s = last; s; s = prev.get(K(...s[0]) + '|' + K(...s[1]))) path.unshift(s[0]);
       if (!best || (path.length > best.path.length && path.length < 34)) best = { f, statue, goal: last[1], path };
-      if (best.path.length >= grow(lvl, 14, 24, 1)) break;
+      if (best.path.length >= grow(lvl, 14, 24, 2)) break;
     }
     for (const [k, c] of best.f) { const [x, y] = k.split(',').map(Number); g[y][x] = c; }
     const o = ch();
@@ -145,7 +145,7 @@ function twins({ rng, ch, lvl, h }) {
 
 // ---------- Melodin: stenar som bara svarar på rätt person, i rätt ordning ----------
 function melody({ rng, ch, lvl, h }) {
-  const w = 13, mid = (h - 1) / 2, g = blank(w, h), o = ch(), n = grow(lvl, 4, 7, 5);
+  const w = 13, mid = (h - 1) / 2, g = blank(w, h), o = ch(), n = grow(lvl, 4, 7, 7);
   const ys = [];
   for (let y = 1; y < h - 1; y += 2) ys.push(y === mid ? y + 1 : y);
   const spots = rng.shuffle([3, 5, 7, 9].flatMap((x) => [...new Set(ys)].filter((y) => Math.abs(y - mid) > 0).map((y) => [x, y])))
@@ -163,7 +163,7 @@ function melody({ rng, ch, lvl, h }) {
     ents.push({ type: 'chime', x, y, out: o, n: i + 1, sym, role: name(r) }, { type: 'glyph', x: 2 + i, y: 0, sym, n: i + 1, role: name(r) });
     solve.push(['go', { [r]: [x, y] }]);
   });
-  const decoys = Math.min(spots.length - n, grow(lvl, 0, 3, 5));
+  const decoys = Math.min(spots.length - n, grow(lvl, 0, 3, 7));
   for (let i = 0; i < decoys; i++) {
     const r = rng.int(0, 1), left = signs.filter((s) => !ents.some((e) => e.type === 'chime' && e.role === name(r) && e.sym === s));
     if (left.length) ents.push({ type: 'chime', x: spots[n + i][0], y: spots[n + i][1], out: o, n: 0, sym: left[0], role: name(r) });
@@ -173,7 +173,7 @@ function melody({ rng, ch, lvl, h }) {
 
 // ---------- Kodlåset: den ena håller ljuset på väggens tecken, den andra vrider visarna ----------
 function cipher({ rng, ch, lvl, h }) {
-  const w = 12, g = blank(w, h), o = ch(), p = ch(), n = grow(lvl, 3, 4, 6), ents = [], solve = [];
+  const w = 12, g = blank(w, h), o = ch(), p = ch(), n = grow(lvl, 3, 4, 12), ents = [], solve = [];
   const side = rng.int(0, 1), up = rng() < 0.5, py = up ? 1 : h - 2, wy = up ? 0 : h - 1;
   for (let i = 0; i < 3; i++) if (rng() < 0.7) g[rng.int(2, h - 3)][4] = '#';
   g[(h - 1) / 2][4] = '.';
@@ -195,7 +195,7 @@ function lamps({ rng, ch, lvl, h }) {
   for (const x of [3, 6, 9]) for (const y of [mid - 3, mid, mid + 3]) ents.push({ type: 'lamp', x, y, out: o, on: true, role: rng() < 0.5 ? 'nova' : 'ask' });
   ents[0].role = 'nova'; ents[8].role = 'ask';
   const flip = (e) => { for (const q of ents) if (q === e || (q.x === e.x && Math.abs(q.y - e.y) === 3) || (q.y === e.y && Math.abs(q.x - e.x) === 3)) q.on = !q.on; };
-  const press = [], n = grow(lvl, 2, 5, 4);
+  const press = [], n = grow(lvl, 2, 5, 6);
   for (const role of ['nova', 'ask']) press.push(rng.pick(ents.filter((e) => e.role === role)));
   for (const e of rng.shuffle(ents)) if (press.length < n && !press.includes(e)) press.push(e);
   press.forEach(flip);
@@ -206,7 +206,7 @@ function lamps({ rng, ch, lvl, h }) {
 // ---------- Slöjorna: bara den med rätt färg kommer igenom, och spakarna byter plats på färgerna ----------
 function veils({ rng, ch, lvl, h, k = 3 }) {
   const mid = (h - 1) / 2, w = 2 * k + 6, o1 = ch(), o2 = ch(), a = ch();
-  const want = grow(lvl, 2, 4, 5);
+  const want = grow(lvl, 2, 4, 8);
   let best = null;
   for (let t = 0; t < 120; t++) {
     const g = blank(w, h);
@@ -261,7 +261,7 @@ function veils({ rng, ch, lvl, h, k = 3 }) {
 
 // ---------- Ett andetag: gå över alla spruckna stenar, men varje sten bara en gång ----------
 function breath({ rng, ch, lvl, h, w = 12 }) {
-  const mid = (h - 1) / 2, o = ch(), p = ch(), x0 = 3, x1 = w - 4, want = grow(lvl, 13, 24, 1);
+  const mid = (h - 1) / 2, o = ch(), p = ch(), x0 = 3, x1 = w - 4, want = grow(lvl, 13, 24, 2);
   let best = null;
   for (let t = 0; t < 300; t++) {
     let c = [x0, rng.int(1, h - 2)];
@@ -290,7 +290,7 @@ function breath({ rng, ch, lvl, h, w = 12 }) {
 
 // ---------- Dimman: medan den ena står på plattan syns det vilka stenar som bär ----------
 function mist({ rng, ch, h, lvl, w = 12 }) {
-  const mid = (h - 1) / 2, p = ch(), o = ch(), x0 = 3, x1 = w - 4, g = blank(w, h), want = grow(lvl, 9, 15, 2) + (w - 12);
+  const mid = (h - 1) / 2, p = ch(), o = ch(), x0 = 3, x1 = w - 4, g = blank(w, h), want = grow(lvl, 9, 15, 3) + (w - 12);
   let path = null;
   for (let t = 0; t < 200; t++) {
     let c = [x0, rng.int(1, h - 2)];
