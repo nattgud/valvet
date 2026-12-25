@@ -62,7 +62,7 @@ const GUARDS = [
     bossIntro: [V('THE HEAD LIBRARIAN HAS ASKED FOR SILENCE. TWICE.'), S('She sits behind a ring of tall shelves and has not looked up in a hundred years.'), A('I have very loud boots.'), N('And I have a very bright idea.')],
     bossOutro: [S('She takes off her glasses, and puts an ember on the counter with a small stamped card.'), N('Due back: never.'), A('She does have a sense of humour.')],
     tip: 'Her shelves keep the light out. They would not survive a good Stomp.',
-    hint: 'One laser is lit at a time. Nova: with Prism on, step into it right in line with her, and face her. Ask: Stomp, and the shelves sink so that the light gets in. She throws books at Ask then, so hide behind the pillars that came up.',
+    hint: 'One laser is lit at a time. Nova: with Prism on, step into it right in line with her, and face her. Ask: Stomp, and the shelves sink so that the light gets in. Soon she puts that laser out and another one lights up, so Nova has to run there. She throws books the whole time. Ask can hide behind the pillars that came up.',
   },
   {
     boss: 'yeti', color: '#cfeaff', bossName: 'The Big Cold',
@@ -125,21 +125,21 @@ const GUARDS = [
     bossIntro: [S('A round window wanders along the wall, and its light burns a line across the floor.'), N('It cries glass.'), A('I will catch the tears. You turn the light.')],
     bossOutro: [S('The window comes to rest where it once belonged, and the whole floor turns to colours.'), A('It is beautiful when it is not trying to kill us.')],
     tip: 'Its own light would mend the coloured panes, if somebody turned it.',
-    hint: 'One pane glows in the side walls. Nova: with Prism on, step into the light in line with that pane, and face it. The Rose throws splinters at your back while you aim. Ask: raise the Shield and stand right behind Nova.',
+    hint: 'One pane glows in the side walls. Nova: with Prism on, step into the light in line with that pane, and face it. The Rose throws splinters at your back while you aim, and later from the sides too. Ask: raise the Shield and stand next to Nova, on the side the splinters come from.',
   },
   {
     boss: 'mimic', color: '#d9c089', bossName: 'The Reliquary',
     bossIntro: [S('A golden chest on short legs. It opens, and there are far too many teeth.'), N('The lock is on the inside.'), A('No.'), N('It has two signs on the lid that show how to get out.'), A('Still no. ...Hold on to the Thread.')],
     bossOutro: [S('The last lock clicks. The chest sits down, tame as a footstool, with an ember in its open mouth.'), A('Never do that again.'), N('Three times was plenty.')],
     tip: 'Two hooks hold the lock. The signs on the lid show the order.',
-    hint: 'When it opens its mouth, Nova walks in and gets swallowed. Two signs on the lid show how she must get out, first one way and then the other. A bookmark: Nova uses Recall, so leave a mark far away first. A reel: Ask uses Reel. After the first one the tongue pulls her back in, so use the second right away. The wrong way out does not hurt the lock.',
+    hint: 'When it opens its mouth, Nova walks in and gets swallowed. Two signs on the lid show how she must get out, first one way and then the other. A bookmark: Nova uses Recall, so leave a mark far away first. A reel: Ask uses Reel. After the first one the tongue pulls her back in, so use the second right away. The wrong way out does not hurt the lock. While the lid is open it spits coins at Ask.',
   },
   {
     boss: 'cantor', color: '#9fe8e0', bossName: 'The Blind Cantor',
     bossIntro: [S('The singer has no eyes, and an iron plate over the heart. The head turns at every step you take.'), N('Stand still.'), A('I am standing still.'), N('Stand still more quietly.')],
     bossOutro: [S('The last plate falls with a clang, and the song under it is warm and very old.'), N('Listen. The choir is answering.')],
     tip: 'It hears every step, and every bell. It wears iron.',
-    hint: 'The Cantor walks towards sound. Stand still and it does not know where you are. Nova: Link a bell, and it hurries there to sing along. The same bell never works twice in a row. Ask: stand in a straight line and tear off an iron plate with the Magnet.',
+    hint: 'The Cantor walks towards sound. Stand still and it does not know where you are. Later it throws itself at the last sound it heard, and it takes two different bells to make it sing. Nova: Link a bell, and it hurries there to sing along. The same bell never works twice in a row. Ask: stand in a straight line and tear off an iron plate with the Magnet.',
   },
   {
     boss: 'candle', color: '#ffe08a', bossName: 'The Last Candle',
@@ -153,7 +153,7 @@ const GUARDS = [
     bossIntro: [S('The rails go round and round, and so does the engine. There has not been a driver for a very long time.'), A('I will put a stone on the track.'), N('It sees stones. It simply rams them.'), A('Not if it is not looking.')],
     bossOutro: [S('A long hiss of steam, and the Express finally stands at a platform.'), N('This is our stop.'), A('Mind the gap.')],
     tip: 'It crushes any stone it sees coming. While it is frozen it sees nothing.',
-    hint: 'Ask: stand ready beside a stone block. Nova: Freeze the engine when Ask is in place. Ask: push the stone onto the rails while the engine is frozen, and get off the track. It thaws, drives on and crashes into the stone.',
+    hint: 'Ask: stand ready beside a stone block. Nova: Freeze the engine when Ask is in place. Ask: push the stone onto the rails while the engine is frozen, and get off the track. It thaws, drives on and crashes into the stone. Every hit makes it hook on another wagon, so mind the whole train.',
   },
   {
     boss: 'kiln', color: '#ffa08a', bossName: 'The Hungry Kiln',

@@ -163,17 +163,20 @@ export const bossHall = (kind, seed) => (kind === 'unlit' ? finale(seed) : lair(
 // Bossarna blir svårare värld för värld: först få lager, långa varningar och gott om tid, till sist tvärtom.
 // t = hur långt in på resan, 0 i första världen och 1 i den sista
 const mix = (a, b, t) => a + (b - a) * t;
-const CURVE = { every: [1.6, 0.9], dash: [1.5, 0.9], open: [1.5, 0.9], bite: [1.3, 0.9], air: [1.25, 0.95], speed: [0.7, 1.1], turn: [0.75, 1.05] };
+const CURVE = { every: [1.5, 0.65], dash: [1.5, 0.7], open: [1.45, 0.75], bite: [1.3, 0.8], air: [1.25, 0.85], speed: [0.72, 1.3], turn: [0.75, 1.2] };
 // Vissa bossar är av naturen svårare eller lättare än sin plats på resan. Uppmätt med tools/curve.mjs.
-const LEAN = { magpie: -0.6, rime: -0.9, librarian: -1, maestro: -1, unlit: -0.3, yeti: 0.3, judge: 0.45, rose: 0.45, cantor: 0.5, train: 0.6, mimic: 0.3, sundered: 0.1, drake: -0.1 };
+// Små steg: ingen boss får bli lättare än de som stod två världar tidigare.
+const LEAN = { rime: -0.25, maestro: -0.15, unlit: -0.5, drake: -0.1, duke: 0.1, yeti: 0.3, train: 0.2, judge: 0.15, rose: -0.05, cantor: 0.15, mimic: 0.15 };
+const LAYERS = [2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5];
 const FIXED = new Set(['thorn', 'clock', 'jack', 'kiln', 'candle', 'mimic', 'unlit']); // här bestämmer salen hur många lager det är
 export function grade(kind, phases, t) {
-  const n = FIXED.has(kind) ? phases.length : t < 0.16 ? 2 : t < 0.62 ? 3 : 4;
-  const list = Array.from({ length: n }, (_, i) => phases[i] || { ...phases[i - 2], ...pick(phases[phases.length - 1]) });
+  const N = phases.length, n = FIXED.has(kind) ? N : LAYERS[Math.round(t * 23)];
+  const list = Array.from({ length: n }, (_, i) => phases[i] || { ...phases[N - 1 - ((i - N + 1) % 2)], ...pick(phases[N - 1], 1 + (i - N + 1) * 0.05) });
   return list.map((p) => { const o = { ...p }; for (const [k, [a, b]] of Object.entries(CURVE)) if (o[k]) o[k] = +(o[k] * mix(a, b, t + (LEAN[kind] || 0))).toFixed(3); return o; });
 }
-// Ett extra lager ärver tempot från det sista, men uppgiften från ett tidigare
-const pick = (p) => Object.fromEntries(Object.entries(p).filter(([k]) => CURVE[k]));
+// Ett extra lager är lite snabbare än det förra, med uppgiften från ett tidigare
+const FASTER = new Set(['speed', 'turn']);
+const pick = (p, f) => Object.fromEntries(Object.entries(p).filter(([k]) => CURVE[k]).map(([k, v]) => [k, FASTER.has(k) ? v * f : v / f]));
 
 function lair(kind, seed, at) {
   const rng = rngOf(seed), r = (ARENAS[kind] || FOES[kind].arena)({ rng }), t = at ?? Math.min(1, BOSS_KINDS.indexOf(kind) / 23);

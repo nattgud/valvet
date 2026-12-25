@@ -69,11 +69,11 @@ export const ARENAS = {
     put(9, 0, 'Z'); put(8, -1, 'E'); put(9, -1, '.'); put(10, -1, 'E');
     put(9, 18, '.'); put(8, 19, 'N'); put(9, 19, '.'); put(10, 19, 'K'); put(9, 20, 'P');
     const a = parse(rows.map((r) => r.join(''))), order = rng.shuffle(['a', 'b', 'c', 'd']), ents = [];
-    [[3, 3], [15, 3], [3, 15], [15, 15]].forEach(([x, y], i) => { a.g[y + 2][x] = '#'; if (order.indexOf('abcd'[i]) < 3) ents.push({ type: 'terminal', x, y: y + 2, out: 'abcd'[i] }); }); // ett skal per fas, en terminal per skal
+    [[3, 3], [15, 3], [3, 15], [15, 15]].forEach(([x, y], i) => { a.g[y + 2][x] = '#'; ents.push({ type: 'terminal', x, y: y + 2, out: 'abcd'[i] }); }); // ett skal per fas, en terminal per skal
     const s = rng() < 0.5 ? 1 : -1;
     return finish(a, ents, {
       kind: 'clock', name: 'The Great Hand', range: 8.6, hold: 1.2, ang: s > 0 ? Math.PI * 0.75 : Math.PI * 0.25,
-      phases: [{ speed: 0.34 * s, hands: 1, shield: [order[0]] }, { speed: -0.42 * s, hands: 1, shield: [order[1]] }, { speed: 0.36 * s, hands: 2, shield: [order[2]] }],
+      phases: [{ speed: 0.34 * s, hands: 1, shield: [order[0]] }, { speed: -0.42 * s, hands: 1, shield: [order[1]] }, { speed: 0.36 * s, hands: 2, shield: [order[2]] }, { speed: -0.44 * s, hands: 2, shield: [order[3]] }],
     });
   },
 

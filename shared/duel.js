@@ -199,7 +199,9 @@ function sundered(bot, e, bad) {
     let ux = o.px - e.px, uy = o.py - e.py; const l = Math.hypot(ux, uy) || 1, s = (h.x - cx) * ux + (h.y - cy) * uy > 0 ? -1 : 1;
     ux *= s / l; uy *= s / l;
     const gx = cx + ux * 2, gy = cy + uy * 2;
-    return to(bot, (x, y) => Math.hypot(x + 0.5 - gx, y + 0.5 - gy) < 0.8, new Set());
+    const v = to(bot, (x, y) => Math.hypot(x + 0.5 - gx, y + 0.5 - gy) < 0.8, new Set());
+    if (v === STILL && Math.hypot(p.x - gx, p.y - gy) > 1.2) bot.skipT = sim.time + 5; // de sitter mot en vägg: släpp dem och försök någon annanstans
+    return v;
   }
   const mine = both.find((q) => BOSSES.sundered.prey(q) === p.role), other = mine === e ? o : e;
   // Har ingenting hänt på länge: gå till var sin sida om bossens hem
@@ -207,7 +209,7 @@ function sundered(bot, e, bad) {
   if (!nova) {
     // Dra den ena halvan när den andra står i vägen, eller alldeles intill
     const hit = (q, z) => { const d = Math.hypot(q.px - p.x, q.py - p.y) || 1, k = Math.max(0, 1 - 2.2 / d); return distToLine([q.px, q.py, q.px + (p.x - q.px) * k, q.py + (p.y - q.py) * k], z.px, z.py) < 2.5; };
-    if (ready(bot, 'magnet')) {
+    if (ready(bot, 'magnet') && !(bot.skipT > sim.time)) {
       const saved = p.dir;
       for (const v of D4) { p.dir = v; const q = sim.halfTarget(p); if (q && hit(q, q === e ? o : e)) { sim.action(bot.i, 'magnet'); return STILL; } }
       p.dir = saved;

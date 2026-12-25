@@ -23,7 +23,7 @@ This plan describes how Valvet grows from today's 40 halls into a full-size co-o
 - **The journey (built):** 25 worlds of five halls and a boss, then the Beacon. Every world has its own look, its own pair of powers, its own signature room that needs both powers together, and its own boss. The last world walks through one room from each of the other 24, and the powers change at every door. The last boss wears five of the earlier bosses, each with its own hall and powers, before it shows its own form.
 - **Hearts (built):** three shared hearts per hall, five per boss. Out of hearts = the hall or the fight starts over. Gold flame = a whole world without that happening. Hard mode = three times in a world and the world starts over.
 - **Both players, always:** no room and no layer of a boss can be beaten without both players’ powers. `tools/test-alone.mjs` and `tools/test-both.mjs` guard this; a new room or boss must pass them.
-- **Harder and harder:** `lair` in `shared/adventure.js` sets the speed and the number of layers of a boss from how far into the journey it stands, and halls get more and longer puzzles. `tools/curve.mjs` measures the bosses.
+- **Harder and harder:** `lair` in `shared/adventure.js` sets the speed and the number of layers of a boss from how far into the journey it stands, and halls get more and longer puzzles. `tools/curve.mjs` measures the bosses with players who are used to them and players who are new. A boss that new players beat without falling is too easy for the later worlds.
 - **Powers are found on the way.** Every built hall needs at least one power from each player, and never one that has not been found yet.
 - The act tables below are the original plan and are kept as a source of ideas.
 

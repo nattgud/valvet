@@ -451,10 +451,12 @@ export class Sim {
       if (!free(Math.floor(x + ox), Math.floor(y + oy)) || !free(Math.floor(x - ox), Math.floor(y - oy))) straight = false;
     }
     if (!straight) {
-      if (!(e.roundT > this.time)) e.roundT = this.time + 0.5;
       const sx = Math.floor(e.px), sy = Math.floor(e.py), W = this.w;
-      const from = new Map([[Math.floor(ty) * W + Math.floor(tx), -1]]);
-      const q = [[Math.floor(tx), Math.floor(ty)]];
+      // Den håller fast vid samma mål en halv sekund. Annars byter den sida om en pelare varje gång den jagade korsar en rutgräns, och står still.
+      if (!(e.roundT > this.time) || !e.goal) { e.roundT = this.time + 0.5; e.goal = [Math.floor(tx), Math.floor(ty)]; }
+      if (e.goal[0] === sx && e.goal[1] === sy) e.goal = [Math.floor(tx), Math.floor(ty)];
+      const from = new Map([[e.goal[1] * W + e.goal[0], -1]]);
+      const q = [e.goal];
       let found = false;
       for (let i = 0; i < q.length && !found; i++) {
         const [x, y] = q[i];

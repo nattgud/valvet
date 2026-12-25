@@ -433,16 +433,34 @@ export const FOES = {
     root: true, blind: true, bulk: 0.8, stun: 2.4,
     always(sim, e) { e.shut = sim.ents.some((o) => o.type === 'pillar' && o.shelf && o.up); if (e.mode === 'stun' && !e.shut) FOES.librarian.shelve(sim, e); },
     shelve(sim, e) { for (const o of sim.ents) if (o.type === 'pillar') o.up = !!o.shelf; e.openT = 0; e.fire = 0; e.shut = true; sim.ev({ t: 'stomp', x: e.px, y: e.py }); },
-    signals: (e) => (e.mode === 'dead' || e.mode === 'sleep' ? [] : [now(e).lamp]),
+    signals: (e) => { const l = now(e).lamps; return e.mode === 'dead' || e.mode === 'sleep' ? [] : [l[Math.min(FOES.librarian.lit(e), l.length - 1)]]; },
+    // Hur många av lagrets lampor hon redan har fått nog av
+    lit: (e) => (e.lampOf === e.layer ? e.lampN || 0 : 0),
     step(sim, e, dt, ph) {
-      if (e.shut) { e.openT = 0; bind(sim, e, false, dt); return; }
-      e.openT = (e.openT || 0) + dt; e.fire = (e.fire || 0) + dt;
+      const L = ph.lamps, done = FOES.librarian.lit(e);
+      e.fire = (e.fire || 0) + dt;
+      if (e.shut) {
+        // Bakom hyllorna kastar hon över kanten, mot en i taget
+        e.openT = 0; e.bind = Math.max(done / L.length, e.bind - dt * 0.3);
+        if (e.fire > ph.every * 1.25) FOES.librarian.toss(sim, e, alive(sim), 1, 1.9);
+        return;
+      }
+      if (!e.openT) e.fire = Math.max(0, ph.every - 0.7); // hon svarar nästan genast när hyllorna sjunker
+      e.openT = (e.openT || 0) + dt;
       if (e.openT > ph.open) return FOES.librarian.shelve(sim, e);
-      const ask = sim.players[1], t = ask.alive ? ask : sim.nearest(e.px, e.py, 99);
-      if (e.fire > ph.every && t) { e.fire = 0; shoot(sim, e, e.px, e.py, t.x, t.y, 4.6); } // den som bråkar får skäll
+      if (e.fire > ph.every) FOES.librarian.toss(sim, e, e.layer ? alive(sim) : alive(sim).filter((p) => p.i), ph.books, 0);
       const burning = sim.beams.some((b) => b.pts.some((q, i) => i && seg([...b.pts[i - 1], ...q], e.px, e.py) < 0.85));
       if (burning) sim.ev({ t: 'sear', x: e.px, y: e.py });
-      bind(sim, e, burning, dt);
+      if (bind(sim, e, burning, dt, e.hold * L.length)) return;
+      e.bind = Math.max(e.bind, done / L.length);
+      // När det svider släcker hon lampan, och en annan tänds: ljuset måste böjas från ett nytt håll
+      if (done < L.length - 1 && e.bind >= (done + 1) / L.length) { e.lampOf = e.layer; e.lampN = done + 1; sim.ev({ t: 'chip', x: e.px, y: e.py }); }
+    },
+    toss(sim, e, who, books, from) {
+      e.fire = 0; e.n = (e.n || 0) + 1;
+      const t = who[e.n % who.length]; if (!t) return;
+      const a = Math.atan2(t.y - e.py, t.x - e.px);
+      for (let i = 0; i < books; i++) { const b = a + (i - (books - 1) / 2) * 0.42, c = Math.cos(b), s = Math.sin(b); shoot(sim, e, e.px + c * from, e.py + s * from, e.px + c * 9, e.py + s * 9, 4.8); }
     },
     hits: (sim, e, p) => shotHits(e, p) || (!e.shut && dist(e, p) < 1.1),
     arena({ rng }) {
@@ -450,7 +468,7 @@ export const FOES = {
       for (let y = 6; y <= 8; y++) for (let x = 8; x <= 10; x++) if (x !== 9 || y !== 7) ents.push({ type: 'pillar', x, y, up: true, shelf: true, grp: 's' });
       for (const [x, y] of rng.pick([[[5, 5], [13, 5], [5, 9], [13, 9], [7, 11], [11, 11]], [[6, 4], [12, 4], [6, 10], [12, 10], [4, 8], [14, 8]], [[5, 4], [13, 4], [4, 9], [14, 9], [7, 12], [11, 12]]])) ents.push({ type: 'pillar', x, y, grp: 's' });
       ents.push({ type: 'emitter', x: 0, y: 2, dir: 'r', needs: ['p'] }, { type: 'emitter', x: 3, y: 0, dir: 'd', needs: ['q'] }, { type: 'emitter', x: 15, y: 14, dir: 'u', needs: ['r'] });
-      return finish(a, ents, { kind: 'librarian', range: 8, hold: 1.2, outs: ['p', 'q', 'r'], phases: rng.shuffle(['p', 'q', 'r']).map((lamp, i) => ({ lamp, every: 1.9 - i * 0.25, open: 8 - i })) });
+      return finish(a, ents, { kind: 'librarian', range: 8, hold: 1.2, outs: ['p', 'q', 'r'], phases: rng.shuffle([0, 1, 2]).map((k, i) => ({ lamps: [0, 1, 2].slice(0, i + 1).map((j) => 'pqr'[(k + j) % 3]), books: i ? 2 * i - 1 : 1, every: 2.5 - i * 0.2, open: 7 + i * 2 })) });
     },
     danger(sim, e, bad, p) { flying(sim, e, bad); if (!e.shut) round(bad, e.px, e.py, 1.9); return false; },
     // Där strålen korsar hennes rad eller kolumn ska prismat stå
@@ -795,20 +813,29 @@ export const FOES = {
       e.bind = pane && ph.shield.includes(pane.out) ? Math.min(0.99, pane.hitT / pane.charge) : 0;
       if (pane && pane.active && ph.shield.includes(pane.out)) { for (const o of sim.ents) if (o.type === 'receiver') { o.active = false; o.hitT = 0; } strike(sim, e); return; }
       // En skärva som når fram släcker rutan, så någon måste ta emot dem
-      if (held && shotHits(e, nova)) { for (const o of sim.ents) if (o.type === 'receiver') o.hitT = 0; }
+      if (held && e.shots.some(([x, y]) => hyp(x - nova.x, y - nova.y) < 0.8)) { for (const o of sim.ents) if (o.type === 'receiver') o.hitT = 0; }
       // Glasskärvor i ryggen på Nova, så länge hon står och siktar
-      e.fire = held && pane ? (e.fire || 0) + dt : Math.max(0, (e.fire || 0) - dt);
+      e.fire = held && pane ? (e.fire || 0) + dt : Math.max(Math.min(0, e.fire || 0), (e.fire || 0) - dt);
       if (e.fire > ph.every) {
-        e.fire = 0;
+        const [i, j] = FOES.rose.flank(sim, e, nova);
+        e.n = (e.n || 0) + 1;
+        e.fire = e.layer && e.n % 3 === 0 ? -0.6 : 0; // en paus när hon byter sida, så att Ask hinner flytta sig
+        const shutAt = (x, y) => wall(sim, x, y) || !!sim.solidAt(Math.floor(x), Math.floor(y)); // aldrig inne i en ruta på väggen
         let r = 1;
-        while (r < 4 && !wall(sim, nova.x - nova.dir[0] * (r + 1), nova.y - nova.dir[1] * (r + 1))) r++;
-        shoot(sim, e, nova.x - nova.dir[0] * r, nova.y - nova.dir[1] * r, nova.x, nova.y, 5);
+        while (r < 4 && !shutAt(nova.x + i * (r + 1), nova.y + j * (r + 1))) r++;
+        shoot(sim, e, nova.x + i * r, nova.y + j * r, nova.x, nova.y, Math.min(5, r * 1.8));
       }
+    },
+    // Varifrån nästa skärva kommer: första lagret alltid i ryggen, sedan byter hon sida efter tre skärvor
+    flank(sim, e, nova) {
+      const [i, j] = nova.dir, D = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] }[e.dir]; // aldrig från ljusets håll: där skulle skölden skugga strålen
+      const S = [[-i, -j], [j, -i], [-i, -j], [-j, i]].filter(([x, y]) => !(x === -D[0] && y === -D[1]) && [1, 2].every((r) => !wall(sim, nova.x + x * r, nova.y + y * r)));
+      return e.layer && S.length ? S[Math.floor((e.n || 0) / 3) % S.length] : [-i, -j];
     },
     hits: (sim, e, p) => shotHits(e, p) || dist(e, p) < 0.95,
     arena({ rng }) {
-      const a = open(16, 13).boss(4, 1), rows = rng.pick([[3, 9], [4, 10], [3, 10], [4, 9]]), out = rng.shuffle(['a', 'b', 'c', 'd']), ents = [];
-      rows.forEach((y, i) => ents.push({ type: 'receiver', x: 1, y, out: 'ac'[i], charge: 2.6 }, { type: 'receiver', x: 15, y, out: 'bd'[i], charge: 2.6 }));
+      const a = open(16, 13).boss(4, 1), rows = rng.pick([[3, 9], [4, 9], [3, 8], [4, 8]]), out = rng.shuffle(['a', 'b', 'c', 'd']), ents = [];
+      rows.forEach((y, i) => ents.push({ type: 'receiver', x: 1, y, out: 'ac'[i], charge: 2.8 }, { type: 'receiver', x: 15, y, out: 'bd'[i], charge: 2.8 }));
       return finish(a, ents, { kind: 'rose', range: 13, hold: 1, dir: 'd', to: [13, 1], phases: out.map((o, i) => ({ shield: [o], speed: 0.8 + i * 0.25, every: 1 - i * 0.08 })) });
     },
     danger(sim, e, bad, p) {
@@ -829,9 +856,9 @@ export const FOES = {
         if (here[0] === at[0] && here[1] === at[1]) { p.dir = ok || !p.dir ? v : [-v[0], -v[1]]; if (hyp(at[0] + 0.5 - p.x, at[1] + 0.5 - p.y) < 0.35) return STILL; }
         return to(bot, (x, y) => x === at[0] && y === at[1], new Set([...bad].filter((k) => k !== key(...at))));
       }
-      const back = [at[0] - v[0], at[1] - v[1]];
+      const f = h.alive && here && Math.floor(h.x) === at[0] && Math.floor(h.y) === at[1] ? FOES.rose.flank(sim, e, h) : [-v[0], -v[1]], back = [at[0] + f[0], at[1] + f[1]];
       if (h.alive && Math.floor(h.x) === at[0] && Math.floor(h.y) === at[1]) return to(bot, (x, y) => x === back[0] && y === back[1], new Set());
-      return to(bot, (x, y) => hyp(x - back[0] + v[0], y - back[1] + v[1]) < 1.6 && !(x === at[0] && y === at[1]), bad);
+      return to(bot, (x, y) => hyp(x - at[0], y - at[1]) < 1.6 && !(x === at[0] && y === at[1]), bad);
     },
   }),
 
@@ -842,16 +869,24 @@ export const FOES = {
       const nova = sim.players[0], t = sim.nearest(e.px, e.py, 99);
       if (e.mode === 'chase') {
         if (t) sim.hunt(e, t.x, t.y, ph.speed, dt); else sim.hunt(e, ...hub(e), 2, dt);
-        if (e.modeT > ph.every) { set(e, 'aim'); sim.ev({ t: 'bossAim', x: e.px, y: e.py }); }
+        if (e.modeT > ph.every) { set(e, 'aim'); e.fire = 0; sim.ev({ t: 'bossAim', x: e.px, y: e.py }); }
       } else if (e.mode === 'aim') {
+        FOES.mimic.spit(sim, e, dt, ph);
         if (nova.alive && dist(e, nova) < 1.05) {
           e.gulp = 1; e.one = false; set(e, 'gulp');
           sim.jump(nova, e.px, e.py);
           sim.ev({ t: 'gulp', x: e.px, y: e.py });
         } else if (e.modeT > ph.open) set(e, 'chase');
       } else if (e.mode === 'gulp') {
-        if (!nova.alive) { e.gulp = 0; e.one = false; set(e, 'chase'); } else if (e.modeT > MIMIC_T) { e.gulp = 0; e.one = false; set(e, 'chase'); sim.kill(nova, 'boss'); }
+        FOES.mimic.spit(sim, e, dt, ph);
+        if (!nova.alive) { e.gulp = 0; e.one = false; set(e, 'chase'); } else if (e.modeT > ph.chew) { e.gulp = 0; e.one = false; set(e, 'chase'); sim.kill(nova, 'boss'); }
       }
+    },
+    // Med öppen lucka spottar skrinet mynt efter Ask
+    spit(sim, e, dt, ph) {
+      const ask = sim.players[1];
+      e.fire = (e.fire || 0) + dt;
+      if (e.fire > ph.coins && ask.alive) { e.fire = 0; shoot(sim, e, e.px, e.py, ask.x, ask.y, 5); }
     },
     after(sim, e, p, a) {
       const nova = sim.players[0];
@@ -866,13 +901,14 @@ export const FOES = {
       e.gulp = 0; e.one = false; nova.safe = sim.time + 1;
       if (right) strike(sim, e); else { refused(sim, e); set(e, 'chase'); }
     },
-    hits: (sim, e, p) => (e.mode === 'chase' || (p.role === 'ask' && e.mode === 'aim')) && dist(e, p) < 0.95,
+    hits: (sim, e, p) => (p.role === 'ask' && shotHits(e, p)) || ((e.mode === 'chase' || (p.role === 'ask' && e.mode === 'aim')) && dist(e, p) < 0.95),
     arena({ rng }) {
       const a = open(18, 13).boss(12, 6), first = rng.pick(['recall', 'reel']), other = first === 'reel' ? 'recall' : 'reel';
       a.dots(rng.pick([[[5, 4], [5, 8], [13, 4], [13, 8]], [[8, 3], [8, 9], [15, 6]], [[6, 3], [10, 10], [14, 3], [4, 9]]]));
-      return finish(a, [], { kind: 'mimic', range: 12, hold: 1, phases: [first, other, first].map((way, i) => ({ way, then: way === 'reel' ? 'recall' : 'reel', speed: 1.4 + i * 0.25, every: 3 - i * 0.2, open: 4.5 - i * 0.3 })) });
+      return finish(a, [], { kind: 'mimic', range: 12, hold: 1, phases: [first, other, first, other, first].map((way, i) => ({ way, then: way === 'reel' ? 'recall' : 'reel', speed: 1.5 + i * 0.25, every: 3 - i * 0.15, open: 4.5 - i * 0.2, chew: MIMIC_T - i * 0.25, coins: 1.5 - i * 0.15 })) });
     },
     danger(sim, e, bad, p) {
+      if (p.role === 'ask') flying(sim, e, bad);
       if (e.mode === 'gulp') return false;
       if (e.mode === 'aim' && p.role === 'nova') return false;
       round(bad, e.px, e.py, 1.9);
@@ -906,13 +942,29 @@ export const FOES = {
       e.face = e.last || 0;
       if (e.mode === 'lured') {
         sim.hunt(e, ...e.heard, 4.4, dt);
-        if (hyp(e.px - e.heard[0], e.py - e.heard[1]) < 1.35) opened(sim, e); else if (e.modeT > 5) set(e, 'chase');
+        if (hyp(e.px - e.heard[0], e.py - e.heard[1]) < 1.35) {
+          // I de senare lagren räcker det inte med en klocka: en annan måste ringa också
+          e.rung = e.rungOf === e.layer ? e.rung + 1 : 1; e.rungOf = e.layer;
+          if (e.rung >= (e.layer < 2 ? 1 : 2)) { e.rung = 0; opened(sim, e); } else { refused(sim, e); set(e, 'chase'); }
+        } else if (e.modeT > 5) set(e, 'chase');
       } else if (e.mode === 'stuck') { if (e.modeT > ph.open) set(e, 'chase'); }
       else {
         // Står ni alldeles stilla hör hen er inte
         const loud = alive(sim).filter((p) => hyp(p.mx, p.my) > 0.25).sort((a, b) => dist(e, a) - dist(e, b))[0];
-        if (loud) { e.tx = loud.x; e.ty = loud.y; e.known = true; }
-        sim.hunt(e, ...(e.known ? [e.tx, e.ty] : hub(e)), ph.speed, dt);
+        if (e.mode === 'aim') { if (e.modeT > 0.85) set(e, 'dash'); }
+        else if (e.mode === 'dash') {
+          // Kastet går dit ljudet var, inte dit ni är nu
+          const d = hyp(e.tx - e.px, e.ty - e.py), k = Math.min(1, (9.5 * dt) / (d || 1)), x = e.px + (e.tx - e.px) * k, y = e.py + (e.ty - e.py) * k;
+          if (d < 0.15 || e.modeT > 0.9 || wall(sim, x, y)) { e.known = false; set(e, 'rest'); } else { e.px = x; e.py = y; }
+        } else if (e.mode === 'rest') { if (e.modeT > 1) set(e, 'chase'); }
+        else {
+          if (loud) { e.tx = loud.x; e.ty = loud.y; e.known = true; }
+          sim.hunt(e, ...(e.known ? [e.tx, e.ty] : hub(e)), ph.speed, dt);
+          if (loud && e.layer && e.modeT > ph.dash && dist(e, loud) < 7) {
+            const d = dist(e, loud) || 1; e.tx += ((loud.x - e.px) / d) * 1.2; e.ty += ((loud.y - e.py) / d) * 1.2;
+            set(e, 'aim'); sim.ev({ t: 'bossAim', x: e.px, y: e.py });
+          }
+        }
       }
     },
     takes: (sim, e, p, a) => a === 'magnet' && e.mode === 'stuck' && ahead(e, p, 7.5, 0.95) > 1.2 && sim.clearLine(p.x, p.y, e.px, e.py),
@@ -922,15 +974,15 @@ export const FOES = {
       const a = open(18, 13).boss(12, 6);
       a.dots(rng.pick([[[6, 4], [6, 8], [12, 3], [12, 9]], [[8, 6], [5, 3], [5, 9], [13, 4]], [[7, 3], [7, 9], [13, 8]]]));
       const bells = rng.pick([[[4, 0], [14, 0], [4, 12], [14, 12]], [[8, 0], [3, 12], [15, 12], [15, 0]], [[3, 0], [10, 12], [15, 0], [3, 12]]]);
-      return finish(a, bells.map(([x, y], i) => ({ type: 'terminal', x, y, out: 'abcd'[i], chime: true })), { kind: 'cantor', range: 12, hold: 1, phases: [{ speed: 1.9, open: 5 }, { speed: 2.2, open: 4.4 }, { speed: 2.5, open: 3.8 }] });
+      return finish(a, bells.map(([x, y], i) => ({ type: 'terminal', x, y, out: 'abcd'[i], chime: true })), { kind: 'cantor', range: 12, hold: 1, phases: [{ speed: 1.9, open: 5, dash: 2 }, { speed: 2.2, open: 4.4, dash: 1.7 }, { speed: 2.5, open: 3.8, dash: 1.4 }] });
     },
-    danger(sim, e, bad) { if (e.mode === 'stuck') return false; round(bad, e.px, e.py, 2); if (e.mode === 'lured') along(sim, bad, [e.px, e.py, ...e.heard], 1.4); return false; },
+    danger(sim, e, bad) { if (e.mode === 'stuck') return false; round(bad, e.px, e.py, 2); if (e.mode === 'aim' || e.mode === 'dash') along(sim, bad, [e.px, e.py, e.tx, e.ty], 1.5); if (e.mode === 'lured') along(sim, bad, [e.px, e.py, ...e.heard], 1.4); return false; },
     plan(bot, e, bad) {
       const { sim, p, human: h } = bot, here = cell(p);
       if (e.mode === 'stun') return STILL;
       if (p.role === 'nova') {
         const bells = sim.ents.filter((t) => t.type === 'terminal' && t.id !== e.last), near = (x, y) => { const t = sim.linkTarget({ x: x + 0.5, y: y + 0.5 }); return t && t.id !== e.last && hyp(x - t.x, y - t.y) < 5.6 && t; }; // en bit innanför räckvidden, så att det räcker även om hon står snett
-        if (e.mode !== 'chase') return away(bot, e, bad, 3, 12);
+        if (e.mode === 'lured' || e.mode === 'stuck') return away(bot, e, bad, 3, 12);
         const t = near(...here);
         if (t && sim.linkTarget(p) === t && ready(bot, 'link') && !(h.cd.magnet > sim.time + 1) && hyp(p.x - t.x - 0.5, p.y - t.y - 0.5) > 2.6) { sim.action(bot.i, 'link'); return STILL; }
         return to(bot, (x, y) => { const q = near(x, y); return !!q && bells.includes(q) && hyp(x - q.x, y - q.y) > 2.8; }, bad);
@@ -1002,6 +1054,14 @@ export const FOES = {
       return (e.loop = out);
     },
     always(sim, e, dt) { homing(sim, dt, 22); }, // ett helt varv måste hinna gå
+    // Vagnarna bakom loket: [x, y, vinkel]. En till för varje lager. Räknas ut från lokets plats, så att klienten kan rita dem.
+    cars(sim, e) {
+      const L = FOES.train.track(sim, e), n = L.length, i = L.findIndex(([x, y]) => x === Math.floor(e.px) && y === Math.floor(e.py));
+      if (i < 0 || e.mode === 'dead') return [];
+      const at = (s) => { const q = ((s % n) + n) % n, a = L[Math.floor(q)], b = L[(Math.floor(q) + 1) % n], k = q % 1; return [a[0] + (b[0] - a[0]) * k + 0.5, a[1] + (b[1] - a[1]) * k + 0.5, Math.atan2(b[1] - a[1], b[0] - a[0])]; };
+      const [ax, ay] = L[i], [bx, by] = L[(i + 1) % n], [cx, cy] = L[(i + n - 1) % n], f = (e.px - ax - 0.5) * (bx - ax) + (e.py - ay - 0.5) * (by - ay), g = (e.px - ax - 0.5) * (cx - ax) + (e.py - ay - 0.5) * (cy - ay), s = i + (f > 0.001 ? f : -Math.max(0, g));
+      return Array.from({ length: Math.min(3, e.layer) }, (_, k) => at(s - 1.7 - k * 1.45));
+    },
     step(sim, e, dt, ph) {
       const L = FOES.train.track(sim, e), n = L.length;
       e.s = ((e.s || 0) + ph.speed * dt) % n;
@@ -1017,7 +1077,7 @@ export const FOES = {
       }
     },
     after(sim, e, p, a) { if (a === 'freeze' && sim.frozen(e)) { e.iceAt = sim.time; e.iceTo = e.frozenUntil; } },
-    hits: (sim, e, p) => dist(e, p) < 0.95,
+    hits: (sim, e, p) => dist(e, p) < 0.95 || FOES.train.cars(sim, e).some(([x, y]) => hyp(x - p.x, y - p.y) < 0.85),
     arena({ rng }) {
       const a = open(18, 15), x0 = 5, y0 = 3, x1 = 13, y1 = 11;
       a.fill(x0, y0, x1, y0, '%').fill(x0, y1, x1, y1, '%').fill(x0, y0, x0, y1, '%').fill(x1, y0, x1, y1, '%').boss(rng.int(7, 11), rng.pick([y0, y1]));
@@ -1026,6 +1086,7 @@ export const FOES = {
       return finish(a, spots.map(stone), { kind: 'train', range: 10, hold: 1, phases: [{ speed: 2.4 }, { speed: 3 }, { speed: 3.6 }] });
     },
     danger(sim, e, bad) {
+      for (const [x, y] of FOES.train.cars(sim, e)) round(bad, x, y, 1.25);
       if (sim.frozen(e)) return false;
       const L = FOES.train.track(sim, e), v = now(e).speed;
       for (let t = 0; t < 1.5; t += 0.15) { const [x, y] = L[Math.floor((e.s || 0) + v * t) % L.length]; round(bad, x + 0.5, y + 0.5, 1.25); }

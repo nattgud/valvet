@@ -1,6 +1,7 @@
 // De tjugo bossarna från shared/foes.js, ritade var för sig. Varje boss har en egen siluett och visar sitt läge:
 // när den är öppen för ett anfall snurrar samma gyllene ring runt alla, och det som ska användas just nu pulserar.
 import { ICE, GOLD, NOVA, ASK, poly, eyes, body } from './bossart.js';
+import { FOES } from '../shared/foes.js';
 
 const TAU = Math.PI * 2, INK = '#1a1020';
 const blob = (g, x, y, rx, ry, fill, line = INK, w = 0, rot = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); if (fill) { g.fillStyle = fill; g.fill(); } if (w) { g.strokeStyle = line; g.lineWidth = w; g.stroke(); } };
@@ -54,7 +55,7 @@ export function foeUnder(s) {
   }
 }
 
-const SHOT = { librarian: '#e8d9b0', angler: '#5a4a9a', jack: '#ff9ecb', rose: '#ffc4dd', kiln: '#ff9a4a' };
+const SHOT = { librarian: '#e8d9b0', angler: '#5a4a9a', jack: '#ff9ecb', rose: '#ffc4dd', kiln: '#ff9a4a', mimic: '#ffcf4a' };
 export function foeOver(s) {
   const { R, ctx, e, ts, t } = s;
   for (const [sx, sy, vx, vy] of e.shots || []) {
@@ -367,6 +368,14 @@ export const FOE_ART = {
   train(s) {
     const { R, ctx, e, ts, dt, t, frozen } = s, a = turning(s);
     if (!s.asleep && !frozen && !s.stun && Math.random() < dt * 22) R.part(e.px, e.py, (Math.random() - 0.5) * 0.5, -0.7, 1.1, '#cfc4c0', 0.1, -0.2, true);
+    for (const [cx, cy, ca] of s.sim && !s.asleep ? FOES.train.cars(s.sim, e) : []) {
+      const [x, y] = R.toScreen(cx, cy);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(ca);
+      box(ctx, -ts * 0.62, -ts * 0.4, ts * 1.24, ts * 0.8, ts * 0.1, '#6a2a34', '#0e060a', ts * 0.06);
+      box(ctx, -ts * 0.46, -ts * 0.26, ts * 0.92, ts * 0.52, ts * 0.06, frozen ? '#bff0ff' : '#2a1a14', '#c9963a', ts * 0.04);
+      line(ctx, [[ts * 0.62, 0], [ts * 0.85, 0]], '#c9963a', ts * 0.09);
+      ctx.restore();
+    }
     const flip = Math.cos(a) < -0.01;
     body(s, `train:${st(s)}`, 3.4, (g, u) => {
       const r = u * 0.9;

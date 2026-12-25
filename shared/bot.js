@@ -255,6 +255,10 @@ export class Bot {
     for (const e of sim.ents) {
       if ((e.type !== 'shade' && e.type !== 'boss') || !sim.present(e) || sim.frozen(e)) continue;
       if (e.type === 'shade' ? !e.awake : e.mode === 'stun' || e.mode === 'sleep') continue;
+      if (this.heedless && e.type === 'boss') { // bara i tools/curve.mjs: en spelare som inte ser attackerna, men inte går rakt in i bossen
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.hypot(Math.floor(e.px) + dx + 0.5 - e.px, Math.floor(e.py) + dy + 0.5 - e.py) < 1.5) bad.add(key(Math.floor(e.px) + dx, Math.floor(e.py) + dy));
+        continue;
+      }
       if (BOSSES[e.kind] && !bossDanger(sim, e, bad, this.p)) continue;
       const R = e.type === 'boss' ? 2.1 : 1.35, n = Math.ceil(R);
       for (let dy = -n; dy <= n; dy++) for (let dx = -n; dx <= n; dx++) {
